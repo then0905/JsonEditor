@@ -43,11 +43,13 @@ class JsonDataManager:
             self._recent_files = self._full_config.get("_recent_files", [])
             self._ref_cache    = {}   # {norm_abs_path: [list of row dicts]}
             self._ref_dict     = {}   # {(norm_abs_path, key_col, val_col): {key: val}}
+            self.hooks         = {}   # 跨檔服務（"text_store": TextStore），由 App 設定
         else:
             self._full_config  = shared["full_config"]
             self._recent_files = shared["recent_files"]
             self._ref_cache    = shared["ref_cache"]
             self._ref_dict     = shared["ref_dict"]
+            self.hooks         = shared.setdefault("hooks", {})
         self.config = {}          # current file config
         self.json_path = None
         self.tables = {}          # {table_name: DataFrame}
@@ -68,6 +70,7 @@ class JsonDataManager:
             "recent_files": self._recent_files,
             "ref_cache": self._ref_cache,
             "ref_dict": self._ref_dict,
+            "hooks": self.hooks,
         }
 
     # ──────────────────────────────────────────────
@@ -175,6 +178,11 @@ class JsonDataManager:
     # ──────────────────────────────────────────────
 
     def get_ref_text(self, ref_json_abs: str, ref_key: str, key_val, ref_val: str) -> str:
+        # 文字檔已開在某個分頁 → 讀記憶體資料（含未存修改）
+        store = self.hooks.get("text_store")
+        if store is not None and store.is_open(ref_json_abs):
+            hit = store.resolve(ref_json_abs, ref_key, key_val, ref_val)
+            return hit if hit is not None else ""
         norm     = os.path.normpath(ref_json_abs)
         dict_key = (norm, ref_key, ref_val)
 
