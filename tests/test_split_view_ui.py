@@ -124,6 +124,19 @@ def test_mouse_press_sets_active_pane():
     print("  PASS  test_mouse_press_sets_active_pane")
 
 
+def test_narrow_action_bar_moves_buttons_to_second_row():
+    env, win, (item, itext, ctext) = make_app()
+    win._switch_doc(0)
+    ed = win._editors["Item"]
+    ed._action_bar.resize(260, 50); ed._fit_action_bar()
+    assert ed._btn_box.parent() is ed._action_row2 and not ed._action_row2.isHidden()
+    ed._action_bar.resize(1400, 50); ed._fit_action_bar()
+    assert ed._btn_box.parent() is ed._action_bar and ed._action_row2.isHidden()
+    assert all(b.text() == t for b, t in ed._action_btns)          # 寬了文字放回來
+    _close(win)
+    print("  PASS  test_narrow_action_bar_moves_buttons_to_second_row")
+
+
 def test_ctrl_d_quick_copies_in_active_editor():
     env, win, (item, itext, ctext) = make_app()
     win._switch_doc(0)

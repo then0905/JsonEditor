@@ -31,6 +31,7 @@ from json_data_manager import JsonDataManager, new_row_defaults
 from copy_rename import plan_changes as _cr_plan, text_plans as _cr_text_plans, increment_id
 from text_store import TextStore, norm_path
 from fill_apply import FillJob
+from row_filter import match as _rf_match, value_counts as _rf_counts
 from validation import (new_rule as _v_new_rule, normalize_rule as _v_norm,
                         OPS as _V_OPS, OP_LABELS as _V_OP_LABELS,
                         COUNT_OP_LABELS as _V_COUNT_OPS,
@@ -3037,6 +3038,7 @@ class TableEditor(QWidget):
         super().__init__(parent)
         self.table_name = table_name
         self.manager    = manager
+        self._conds = []                  # 條件過濾：[(欄, 值, 是否陣列欄)]
         self._allow_remember = False      # 只有快速複製允許「不再詢問」
         self._rename_memory = None        # (勾選的 (scope, col), 建立文字的 (scope, col))
         self.df         = manager.tables[table_name]
@@ -3132,7 +3134,18 @@ class TableEditor(QWidget):
         self._filter_edit.textChanged.connect(self._apply_filter)
         alo.addWidget(search_icon)
         alo.addWidget(self._filter_edit, 1)
+        self._cond_btn = _mk_btn("條件", "ghost", icon="plus")
+        self._cond_btn.setFixedHeight(32)
+        self._cond_btn.setToolTip("加過濾條件：欄位 ＝ 值（可疊加）")
+        self._cond_btn.clicked.connect(self._cond_menu)
+        alo.addWidget(self._cond_btn)
         alo.addWidget(_vsep())
+        # 動作按鈕放在獨立容器：寬度連「只留圖示」都放不下時，整組移到第二列
+        self._btn_box = QWidget()
+        self._btn_box.setStyleSheet("background:transparent; border:none;")
+        blo = QHBoxLayout(self._btn_box)
+        blo.setContentsMargins(0, 0, 0, 0); blo.setSpacing(6)
+        alo.addWidget(self._btn_box)
 
         self._action_btns = []      # [(按鈕, 原文字)]：窄的時候只留圖示
         self._action_compact = False
@@ -3153,7 +3166,7 @@ class TableEditor(QWidget):
             if not text:
                 b.setFixedWidth(36)
             b.clicked.connect(slot)
-            alo.addWidget(b)
+            blo.addWidget(b)
             if text:
                 self._action_btns.append((b, text))
 
@@ -3163,6 +3176,25 @@ class TableEditor(QWidget):
         items_page = QWidget(); items_page.setStyleSheet("background:transparent;")
         ipv = QVBoxLayout(items_page); ipv.setContentsMargins(0, 0, 0, 0); ipv.setSpacing(0)
         ipv.addWidget(action_bar)
+        self._action_row2 = QWidget()
+        self._action_row2.setStyleSheet(
+            f"background: {_C['sidebar']}; border-bottom: 1px solid {_C['border']};")
+        self._action_row2.setFixedHeight(44)
+        self._row2_lo = QHBoxLayout(self._action_row2)
+        self._row2_lo.setContentsMargins(10, 0, 10, 0)
+        self._row2_lo.addStretch(1)
+        self._action_row2.hide()
+        ipv.addWidget(self._action_row2)
+
+        # 條件標籤列（有條件時才顯示）＋計數
+        self._chip_bar = QWidget()
+        self._chip_bar.setStyleSheet("background:transparent;")
+        self._chip_flow = FlowLayout(self._chip_bar, spacing=6)
+        self._chip_flow.setContentsMargins(10, 6, 10, 4)
+        self._count_lbl = QLabel("")
+        self._count_lbl.setStyleSheet(f"color:{_C['txt2']}; font-size:11px; background:transparent;")
+        self._chip_bar.hide()
+        ipv.addWidget(self._chip_bar)
 
         # Card list
         self._card_list = QListWidget()
@@ -3511,6 +3543,8 @@ class TableEditor(QWidget):
             if query and query not in pk_raw.lower() and query not in pk_disp.lower() \
                      and query not in sub_raw.lower() and query not in sub_disp.lower():
                 continue
+            if self._conds and not _rf_match(row, self._conds):
+                continue
 
             cat_val = str(row[self.cls_key]) if (all_mode and self.cls_key in self.df.columns) \
                       else str(self.current_cls_val)
@@ -3527,8 +3561,117 @@ class TableEditor(QWidget):
                 self._card_list.setCurrentItem(item)
 
         self._card_list.blockSignals(False)
+        shown = self._card_list.count()
+        self._count_lbl.setText(f"顯示 {shown}／{len(self.df)}")
+        self._chip_bar.setVisible(bool(self._conds))
+        if self._conds and self.current_master_idx is not None:
+            visible = {self._card_list.item(i).data(Qt.UserRole) for i in range(shown)}
+            if self.current_master_idx not in visible:
+                self._clear_form()
         if hasattr(self, "_compare_view"):
             self._compare_view.refresh()
+
+    def _clear_form(self):
+        """目前項目被過濾掉 → 表單清空，避免繼續改到看不見的那一筆。"""
+        self.flush_pending_edits()
+        self.current_master_idx = None
+        self._panel_hdr.setText("— 請選擇項目 —")
+        self._panel_hdr.setStyleSheet(
+            f"color: {_C['txt2']}; font-size: 13px; font-weight: 500; background: transparent;")
+        if self._field_panel is not None:
+            self._field_panel.hide()
+        self.current_master_pk = "\x00"          # 讓子表清空
+        self._refresh_sub_tables()
+        self.current_master_pk = None
+
+    # ── 條件過濾 ───────────────────────────────────────────────────────────
+    def _is_array_col(self, col):
+        cc = (self.cfg.get("columns", {}) or {}).get(col)
+        if isinstance(cc, dict) and cc.get("type") == "array":
+            return True
+        if col not in self.df.columns:
+            return False
+        return bool(self.df[col].astype(str).str.contains(",", regex=False).any())
+
+    def condition_choices(self, col):
+        """[(值, 次數, 顯示文字)]：次數多的在前；text_ref 欄顯示「key（文字）」。"""
+        if col not in self.df.columns:
+            return []
+        out = []
+        cols_cfg = self.cfg.get("columns", {})
+        for v, n in _rf_counts(list(self.df[col]), self._is_array_col(col)):
+            disp = v if v != "" else "（空白）"
+            txt = self._resolve_textref(col, v, cols_cfg) if v else v
+            if txt and txt != v:
+                disp = f"{v}（{txt}）"
+            out.append((v, n, disp))
+        return out
+
+    def add_condition(self, col, value):
+        cond = (col, str(value), self._is_array_col(col))
+        if cond not in self._conds:
+            self._conds.append(cond)
+        self._rebuild_chips()
+        self._load_item_list()
+
+    def remove_condition(self, i):
+        if 0 <= i < len(self._conds):
+            del self._conds[i]
+        self._rebuild_chips()
+        self._load_item_list()
+
+    def _rebuild_chips(self):
+        while self._chip_flow.count():
+            it = self._chip_flow.takeAt(0)
+            w = it.widget() if it is not None else None
+            if w is not None and w is not self._count_lbl:
+                w.hide(); w.deleteLater()
+        cols_cfg = self.cfg.get("columns", {})
+        for i, (col, val, _arr) in enumerate(self._conds):
+            txt = self._resolve_textref(col, val, cols_cfg) if val else "（空白）"
+            b = QPushButton(f"{col} ＝ {txt or val}  ✕")
+            b.setCursor(Qt.PointingHandCursor)
+            b.setToolTip(f"{col} ＝ {val}（點一下移除）")
+            b.setStyleSheet(
+                f"QPushButton{{color:{_C['txtAcc']}; background:{_C['code']}; border:1px solid "
+                f"{_C['accent']}; border-radius:10px; padding:2px 10px; font-size:11px;}}"
+                f"QPushButton:hover{{border-color:{_C['red']};}}")
+            b.clicked.connect(lambda _=False, k=i: self.remove_condition(k))
+            self._chip_flow.addWidget(b)
+        self._chip_flow.addWidget(self._count_lbl)
+        self._count_lbl.show()
+
+    def _cond_menu(self):
+        menu = QMenu(self)
+        for col in self.df.columns:
+            menu.addAction(col, lambda c=col: self._pick_cond_value(c))
+        menu.exec(QCursor.pos())
+
+    def _pick_cond_value(self, col):
+        choices = self.condition_choices(col)
+        dlg = QDialog(self)
+        dlg.setWindowTitle(f"過濾條件：{col} ＝ ？")
+        dlg.setStyleSheet(APP_QSS)
+        dlg.resize(420, 480)
+        lo = QVBoxLayout(dlg)
+        search = QLineEdit(); search.setPlaceholderText("搜尋值…"); search.setClearButtonEnabled(True)
+        lst = QListWidget()
+        for v, n, disp in choices:
+            it = QListWidgetItem(f"{disp}　　{n}")
+            it.setData(Qt.UserRole, v)
+            lst.addItem(it)
+        search.textChanged.connect(lambda t: [
+            lst.item(i).setHidden(t.lower() not in lst.item(i).text().lower())
+            for i in range(lst.count())])
+        lst.itemDoubleClicked.connect(lambda *_: dlg.accept())
+        row = QHBoxLayout(); row.addStretch(1)
+        b_cancel = _mk_btn("取消", "ghost"); b_cancel.clicked.connect(dlg.reject)
+        b_ok = _mk_btn("加入條件", "primary"); b_ok.clicked.connect(dlg.accept)
+        row.addWidget(b_cancel); row.addWidget(b_ok)
+        lo.addWidget(search); lo.addWidget(lst, 1); lo.addLayout(row)
+        search.setFocus()
+        if dlg.exec() and lst.currentItem() is not None:
+            self.add_condition(col, lst.currentItem().data(Qt.UserRole))
 
     def _apply_filter(self, _text=""):
         self._load_item_list()
@@ -3882,6 +4025,7 @@ class TableEditor(QWidget):
             self._field_container.layout().addWidget(self._field_panel)
             self._field_panel.build_for(self.df, self.cfg, self.table_name, self.manager)
 
+        self._field_panel.show()
         self._field_panel.load_row(row_data, df_idx)
         self._field_panel.refresh_binding()
         self._field_panel.refresh_array_suggestions()
@@ -4457,17 +4601,28 @@ class TableEditor(QWidget):
         return False
 
     def _fit_action_bar(self):
-        """項目工具列放不下時，從右邊的按鈕開始改成只留圖示（文字移到 tooltip），
-        直到放得下為止；變寬時再依序把文字放回來。"""
+        """項目工具列放不下時：先從右邊的按鈕開始改成只留圖示（文字移到 tooltip）；
+        連只留圖示都放不下（例如分割視窗）→ 整組按鈕移到第二列。變寬時依序還原。"""
         bar = self._action_bar
         btns = self._action_btns
         if not btns or getattr(self, "_fitting", False):
             return
         self._fitting = True
         try:
-            lay = bar.layout()
+            row2, box = self._action_row2, self._btn_box
 
-            def apply(n_text):
+            def place(in_row2):
+                if in_row2 and box.parent() is not row2:
+                    bar.layout().removeWidget(box)
+                    self._row2_lo.insertWidget(0, box)
+                    row2.show()
+                elif not in_row2 and box.parent() is not bar:
+                    self._row2_lo.removeWidget(box)
+                    bar.layout().addWidget(box)
+                    row2.hide()
+                box.show()
+
+            def apply(n_text, in_row2):
                 for k, (b, text) in enumerate(btns):
                     want = k < n_text
                     if want and b.text() != text:
@@ -4481,12 +4636,16 @@ class TableEditor(QWidget):
                         b.setText("")
                         b.setFixedWidth(36)
                         b.setToolTip(text + ("：" + orig if orig else ""))
+                box.layout().invalidate()
+                lay = row2.layout() if in_row2 else bar.layout()
                 lay.invalidate()
                 return lay.sizeHint().width() <= bar.width()
 
-            for n in range(len(btns), -1, -1):
-                if apply(n):
-                    break
+            for in_row2 in (False, True):
+                place(in_row2)
+                for n in range(len(btns), -1, -1):
+                    if apply(n, in_row2):
+                        return
         finally:
             self._fitting = False
 
