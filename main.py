@@ -30,6 +30,7 @@ from PySide6.QtGui import (
 from json_data_manager import JsonDataManager, new_row_defaults
 from copy_rename import plan_changes as _cr_plan, text_plans as _cr_text_plans, increment_id
 from text_store import TextStore, norm_path
+from fill_apply import FillJob
 from validation import (new_rule as _v_new_rule, normalize_rule as _v_norm,
                         OPS as _V_OPS, OP_LABELS as _V_OP_LABELS,
                         COUNT_OP_LABELS as _V_COUNT_OPS,
@@ -2721,6 +2722,310 @@ def _default_rename_confirm(parent, old_id, new_id, changes, plans, src_texts):
     return (*dlg.result_value, dlg.remember) if allow else dlg.result_value
 
 
+class FillRuleDialog(QDialog):
+    """對照補齊：上半部設定規則（存進 config fill_rules），下半部預覽還缺的資料，
+    勾選後一次建立。規則代換的純邏輯在 fill_rules.py / fill_apply.py。"""
+
+    def __init__(self, parent, editor, rule=None):
+        super().__init__(parent)
+        self._ed = editor
+        rule = dict(rule or {})
+        self.setWindowTitle(f"對照補齊 ─ {editor.table_name}")
+        self.setStyleSheet(APP_QSS)
+        self.resize(940, 760)
+        self._plan = None
+        self._loading = True
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(300)
+        self._timer.timeout.connect(self._recompute)
+
+        lo = QVBoxLayout(self)
+        grid = QGridLayout(); grid.setHorizontalSpacing(10); grid.setVerticalSpacing(6)
+        lo.addLayout(grid)
+
+        def _lbl(t):
+            l = QLabel(t)
+            l.setStyleSheet(f"color:{_C['txt2']}; background:transparent;")
+            return l
+
+        self._name = QLineEdit(rule.get("name") or "")
+        self._name.setPlaceholderText("例如：技能書")
+        grid.addWidget(_lbl("規則名稱"), 0, 0); grid.addWidget(self._name, 0, 1, 1, 3)
+
+        self._base = QComboBox(); self._base.setEditable(True)
+        df = editor.df
+        if editor.pk_key in df.columns:
+            self._base.addItems([str(v) for v in df[editor.pk_key]])
+        self._base.setCurrentText(str(rule.get("base_pk") or ""))
+        grid.addWidget(_lbl("底稿"), 1, 0); grid.addWidget(self._base, 1, 1, 1, 3)
+
+        self._src_file = QComboBox()
+        here = os.path.dirname(editor.manager.json_path or "")
+        files = sorted(f for f in os.listdir(here) if f.lower().endswith(".json")) if here else []
+        self._src_file.addItems(files)
+        if rule.get("source_path"):
+            self._src_file.setCurrentText(os.path.basename(rule["source_path"]))
+        self._src_table = QComboBox()
+        grid.addWidget(_lbl("來源"), 2, 0)
+        grid.addWidget(self._src_file, 2, 1); grid.addWidget(self._src_table, 2, 2, 1, 2)
+
+        self._id_pat = QLineEdit(rule.get("id_pattern") or "")
+        self._id_pat.setPlaceholderText("例如：SkillBook_{SkillID}")
+        grid.addWidget(_lbl("ID 規則"), 3, 0); grid.addWidget(self._id_pat, 3, 1, 1, 3)
+
+        self._fields_bar = QWidget(); self._fields_bar.setStyleSheet("background:transparent;")
+        self._fields_flow = FlowLayout(self._fields_bar, spacing=4)
+        grid.addWidget(_lbl("可用欄位"), 4, 0, Qt.AlignTop); grid.addWidget(self._fields_bar, 4, 1, 1, 3)
+        grid.setColumnStretch(1, 1); grid.setColumnStretch(2, 1)
+
+        cap = QLabel("文字規則（產生的文字內容；空白＝照抄底稿文字）")
+        cap.setStyleSheet(f"color:{_C['txt3']}; font-size:11px; font-weight:600; "
+                          f"background:transparent; padding-top:6px;")
+        lo.addWidget(cap)
+        tg = QGridLayout(); tg.setHorizontalSpacing(10); lo.addLayout(tg)
+        self._text_edits = {}
+        tpats = rule.get("text_patterns") or {}
+        tcols = [c for c, cc in (editor.cfg.get("columns", {}) or {}).items()
+                 if isinstance(cc, dict) and cc.get("type") == "text_ref" and c in df.columns]
+        for i, col in enumerate(tcols):
+            e = QLineEdit(tpats.get(col, ""))
+            e.setPlaceholderText("例如：{Name}技能書")
+            tg.addWidget(_lbl(col), i, 0); tg.addWidget(e, i, 1)
+            self._text_edits[col] = e
+        tg.setColumnStretch(1, 1)
+
+        fcap = QHBoxLayout()
+        fl = QLabel("欄位規則（不換 ID，直接填這個值）")
+        fl.setStyleSheet(f"color:{_C['txt3']}; font-size:11px; font-weight:600; "
+                         f"background:transparent; padding-top:6px;")
+        add_f = _mk_btn("加欄位", "ghost", icon="plus"); add_f.setFixedHeight(26)
+        add_f.clicked.connect(lambda: self._add_field_row("", ""))
+        fcap.addWidget(fl); fcap.addWidget(add_f); fcap.addStretch(1)
+        lo.addLayout(fcap)
+        self._field_box = QVBoxLayout(); self._field_box.setSpacing(4)
+        lo.addLayout(self._field_box)
+        self._field_rows = []
+        for col, pat in (rule.get("field_patterns") or {}).items():
+            self._add_field_row(col, pat)
+
+        self._hint = QLabel(""); self._hint.setWordWrap(True)
+        self._hint.setStyleSheet("background:transparent;")
+        lo.addWidget(self._hint)
+        self._counts = QLabel("")
+        self._counts.setStyleSheet(f"color:{_C['txt2']}; background:transparent;")
+        lo.addWidget(self._counts)
+
+        self._table = QTableWidget(0, 5)
+        self._table.setHorizontalHeaderLabels(["", "新 ID", "來源", "名稱", "欄位規則"])
+        self._table.verticalHeader().setVisible(False)
+        self._table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self._table.setSelectionBehavior(QTableWidget.SelectRows)
+        self._table.horizontalHeader().setStretchLastSection(True)
+        self._table.setColumnWidth(0, 28); self._table.setColumnWidth(1, 230)
+        self._table.setColumnWidth(2, 140); self._table.setColumnWidth(3, 240)
+        self._table.itemChanged.connect(self._update_create_text)
+        lo.addWidget(self._table, 1)
+
+        self._extra = QLabel(""); self._extra.setWordWrap(True)
+        self._extra.setStyleSheet(f"color:{_C['yellow']}; font-size:11px; background:transparent;")
+        lo.addWidget(self._extra)
+
+        row = QHBoxLayout()
+        self._all_cb = QCheckBox("全選"); self._all_cb.setChecked(True)
+        self._all_cb.toggled.connect(self._toggle_all)
+        row.addWidget(self._all_cb); row.addStretch(1)
+        b_save = _mk_btn("儲存規則", "ghost"); b_save.clicked.connect(self._save_only)
+        b_cancel = _mk_btn("取消", "ghost"); b_cancel.clicked.connect(self.reject)
+        self._create_btn = _mk_btn("建立 0 筆", "primary")
+        self._create_btn.clicked.connect(self._create)
+        for b in (b_save, b_cancel, self._create_btn):
+            b.setFixedHeight(32); b.setAutoDefault(False); row.addWidget(b)
+        lo.addLayout(row)
+
+        self._last_edit = self._id_pat
+        for e in [self._id_pat, *self._text_edits.values()]:
+            e.installEventFilter(self)
+            e.textChanged.connect(self._schedule)
+        self._name.textChanged.connect(self._schedule)
+        self._base.currentTextChanged.connect(self._schedule)
+        self._src_file.currentTextChanged.connect(self._on_src_file)
+        self._src_table.currentTextChanged.connect(self._on_src_table)
+        self._on_src_file(self._src_file.currentText(), keep=rule.get("source_table"))
+        self._loading = False
+        self._recompute()
+
+    # ── 規則表單 ──
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.FocusIn and isinstance(obj, QLineEdit):
+            self._last_edit = obj
+        return False
+
+    def _add_field_row(self, col, pat):
+        w = QWidget(); w.setStyleSheet("background:transparent;")
+        h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0)
+        cb = QComboBox()
+        cb.addItems([c for c in self._ed.df.columns if c != self._ed.pk_key])
+        cb.setCurrentText(col)
+        e = QLineEdit(pat); e.setPlaceholderText("固定值，或 {欄位}")
+        x = _mk_btn("✕", "ghost"); x.setFixedSize(30, 28)
+        h.addWidget(cb); h.addWidget(e, 1); h.addWidget(x)
+        entry = (w, cb, e)
+        self._field_rows.append(entry)
+        self._field_box.addWidget(w)
+        e.installEventFilter(self)
+        e.textChanged.connect(self._schedule)
+        cb.currentTextChanged.connect(self._schedule)
+        x.clicked.connect(lambda: self._del_field_row(entry))
+        self._schedule()
+
+    def _del_field_row(self, entry):
+        if entry in self._field_rows:
+            self._field_rows.remove(entry)
+        if self._last_edit is entry[2]:
+            self._last_edit = self._id_pat
+        entry[0].hide(); entry[0].deleteLater()
+        self._schedule()
+
+    def _src_mgr(self):
+        fn = self._src_file.currentText()
+        if not fn:
+            return None
+        ab = _ref_abs_path(self._ed.manager, fn)
+        if norm_path(ab) == norm_path(self._ed.manager.json_path or ""):
+            return self._ed.manager
+        store = self._ed._text_store()
+        return store.manager_for(ab) if store is not None else None
+
+    def _on_src_file(self, _t, keep=None):
+        m = self._src_mgr()
+        self._src_table.blockSignals(True)
+        self._src_table.clear()
+        if m is not None:
+            self._src_table.addItems(list(m.tables))
+            if keep and keep in m.tables:
+                self._src_table.setCurrentText(keep)
+        self._src_table.blockSignals(False)
+        self._on_src_table(self._src_table.currentText())
+
+    def _on_src_table(self, _t):
+        while self._fields_flow.count():
+            it = self._fields_flow.takeAt(0)
+            if it is not None and it.widget() is not None:
+                it.widget().hide(); it.widget().deleteLater()
+        m = self._src_mgr()
+        df = m.tables.get(self._src_table.currentText()) if m is not None else None
+        for col in (list(df.columns) if df is not None else []):
+            b = QPushButton("{" + col + "}")
+            b.setCursor(Qt.PointingHandCursor)
+            b.setStyleSheet(f"QPushButton{{font-family:Consolas; font-size:11px; padding:2px 6px; "
+                            f"color:{_C['txtAcc']}; background:{_C['code']}; border:none; "
+                            f"border-radius:4px;}}")
+            b.setToolTip("插入到目前輸入框")
+            b.clicked.connect(lambda _=False, c=col: self._insert_field(c))
+            self._fields_flow.addWidget(b)
+        self._schedule()
+
+    def _insert_field(self, col):
+        e = self._last_edit or self._id_pat
+        e.insert("{" + col + "}")
+        e.setFocus()
+
+    def rule(self) -> dict:
+        return {
+            "name": self._name.text().strip() or self._id_pat.text().strip() or "對照補齊",
+            "base_pk": self._base.currentText().strip(),
+            "source_path": self._src_file.currentText(),
+            "source_table": self._src_table.currentText(),
+            "id_pattern": self._id_pat.text().strip(),
+            "text_patterns": {c: e.text() for c, e in self._text_edits.items() if e.text().strip()},
+            "field_patterns": {cb.currentText(): e.text() for _w, cb, e in self._field_rows
+                               if cb.currentText()},
+        }
+
+    # ── 預覽 ──
+    def _schedule(self, *_):
+        if not self._loading:
+            self._timer.start()
+
+    def _recompute(self):
+        self._timer.stop()
+        rule = self.rule()
+        plan, details = self._ed.fill_preview(rule)
+        self._plan = plan
+        first_text = next(iter(rule["text_patterns"]), None) or next(iter(self._text_edits), None)
+        self._table.blockSignals(True)
+        self._table.setRowCount(len(plan.missing))
+        warn = QColor(_C["yellow"])
+        for r, it in enumerate(plan.missing):
+            d = details.get(it.new_id, {})
+            txt, fb = d.get("texts", {}).get(first_text, ("", False)) if first_text else ("", False)
+            fields = "、".join(f"{k}={v}" for k, v in d.get("fields", {}).items())
+            chk = QTableWidgetItem()
+            chk.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
+            chk.setCheckState(Qt.Checked if self._all_cb.isChecked() else Qt.Unchecked)
+            cells = [chk, QTableWidgetItem(it.new_id), QTableWidgetItem(it.src_id),
+                     QTableWidgetItem(txt + ("　找不到來源文字" if fb else "")),
+                     QTableWidgetItem(fields)]
+            for c, item in enumerate(cells):
+                if fb and c:
+                    item.setForeground(warn)
+                self._table.setItem(r, c, item)
+        self._table.blockSignals(False)
+        self._counts.setText(
+            f"還缺 {len(plan.missing)}　　已存在 {len(plan.existing)}　　多出來的 {len(plan.extra)}"
+            + (f"　　略過（來源值空白）{plan.skipped_blank}" if plan.skipped_blank else ""))
+        if plan.errors:
+            self._hint.setText("　".join(plan.errors))
+            self._hint.setStyleSheet(f"color:{_C['red']}; background:transparent;")
+        elif plan.base_src is None:
+            self._hint.setText("底稿 ID 對不上 ID 規則：底稿裡寫著來源 ID 的地方不會自動換（其他照常）")
+            self._hint.setStyleSheet(f"color:{_C['yellow']}; background:transparent;")
+        else:
+            self._hint.setText("")
+        ex = plan.extra
+        self._extra.setText("" if not ex else
+                            f"多出來的（來源已不存在，只列出、不會刪）：{'、'.join(ex[:20])}"
+                            + (f" …共 {len(ex)} 筆" if len(ex) > 20 else ""))
+        self._update_create_text()
+
+    def _checked_ids(self):
+        out = []
+        for r in range(self._table.rowCount()):
+            c = self._table.item(r, 0)
+            if c is not None and c.checkState() == Qt.Checked:
+                out.append(self._table.item(r, 1).text())
+        return out
+
+    def _toggle_all(self, on):
+        self._table.blockSignals(True)
+        for r in range(self._table.rowCount()):
+            self._table.item(r, 0).setCheckState(Qt.Checked if on else Qt.Unchecked)
+        self._table.blockSignals(False)
+        self._update_create_text()
+
+    def _update_create_text(self, *_):
+        n = len(self._checked_ids())
+        self._create_btn.setText(f"建立 {n} 筆")
+        self._create_btn.setEnabled(n > 0 and not (self._plan and self._plan.errors))
+
+    def _save_only(self):
+        self._ed.save_fill_rule(self.rule())
+        self.accept()
+
+    def _create(self):
+        if self._timer.isActive():
+            self._recompute()
+        if self._plan is None or self._plan.errors:
+            return
+        rule = self.rule()
+        ids = self._checked_ids()
+        self._ed.save_fill_rule(rule)
+        made, n_txt = self._ed.apply_fill(rule, ids)
+        self._ed._after_fill(made, n_txt, ids[0] if ids else None)
+        self.accept()
+
+
 class TableEditor(QWidget):
     status_message = Signal(str, str)
     _sub_clipboard = None  # {"sub": tab_name, "rows": [ {col: val, ...} ]} — shared across items/tables
@@ -2834,6 +3139,8 @@ class TableEditor(QWidget):
         for text, role, icon, tip, slot in [
             ("新增", "success", "circle-plus", "",   self.add_master_item),
             ("複製", "",        "copy",        "",   self.copy_master_item),
+            ("對照補齊", "",    "table",
+             "照另一張表（或本表）的每一列補齊缺的資料：ID、名稱、說明由規則產生", self._fill_menu),
             ("",     "ghost",   "arrow-up",    "上移", lambda: self.move_master_item(-1)),
             ("",     "ghost",   "arrow-down",  "下移", lambda: self.move_master_item(1)),
             ("刪除", "danger",  "trash",       "",   self.delete_master_item),
@@ -3273,6 +3580,76 @@ class TableEditor(QWidget):
         self.status_message.emit(
             f"已複製 {old_id} → {new_id}" + (f"（{'、'.join(extra)}）" if extra else ""),
             _C["green"])
+
+    # ── 對照補齊 ───────────────────────────────────────────────────────────
+    def _fill_rules(self):
+        rules = self.cfg.get("fill_rules")
+        if not isinstance(rules, list):
+            rules = []
+            self.cfg["fill_rules"] = rules
+            self.manager.config[self.table_name] = self.cfg
+        return rules
+
+    def save_fill_rule(self, rule):
+        rules = self._fill_rules()
+        for i, r in enumerate(rules):
+            if r.get("name") == rule.get("name"):
+                rules[i] = rule
+                break
+        else:
+            rules.append(rule)
+        self.manager.save_config()
+
+    def _fill_job(self, rule):
+        job = FillJob(self.manager, self.table_name, self.pk_key, rule,
+                      self._text_store(), _ref_abs_path)
+        job.compute()
+        return job
+
+    def fill_preview(self, rule):
+        """回傳 (FillPlan, {新 ID: {"texts": {欄: (文字, 退回原始值)}, "fields": {欄: 值}}})。"""
+        job = self._fill_job(rule)
+        details = {}
+        for it in job.plan.missing:
+            _m, _s, texts, fields = job.build(it)
+            details[it.new_id] = {"texts": texts, "fields": fields}
+        return job.plan, details
+
+    def apply_fill(self, rule, chosen_ids):
+        """建立勾選的新資料（含子表列與文字）。回傳 (建立筆數, 建立文字筆數)。"""
+        self.flush_pending_edits()
+        job = self._fill_job(rule)
+        made, n_txt = job.apply(chosen_ids)
+        if made:
+            self.df = self.manager.tables[self.table_name]
+        return made, n_txt
+
+    def _after_fill(self, made, n_txt, first_id):
+        if not made:
+            self.status_message.emit("沒有建立任何資料", _C["yellow"]); return
+        hit = self.df.index[self.df[self.pk_key].astype(str) == str(first_id)]
+        if len(hit):
+            self._select_new_item(hit[0])
+        else:
+            self._reload_all()
+        self.status_message.emit(f"已補齊 {made} 筆（建立文字 {n_txt} 筆）", _C["green"])
+
+    def _fill_menu(self):
+        rules = self._fill_rules()
+        if not rules:
+            self.open_fill_dialog(None); return
+        menu = QMenu(self)
+        for r in rules:
+            menu.addAction(r.get("name") or r.get("id_pattern") or "（未命名）",
+                           lambda rr=r: self.open_fill_dialog(rr))
+        menu.addSeparator()
+        menu.addAction("新增規則…", lambda: self.open_fill_dialog(None))
+        menu.exec(QCursor.pos())
+
+    def open_fill_dialog(self, rule):
+        self.flush_pending_edits()
+        dlg = FillRuleDialog(self, self, rule)
+        dlg.exec()
 
     def quick_copy(self):
         """Ctrl+D：選取的每一筆各複製一份，新 ID = 尾碼 +1（不用輸入）。
