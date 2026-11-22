@@ -59,14 +59,14 @@ def _tref(path):
 
 
 class Env:
-    def __init__(self, items=ITEMS):
+    def __init__(self, items=ITEMS, skills=SKILLS):
         self.tmp = tempfile.mkdtemp(prefix="fill_")
         self.item = os.path.join(self.tmp, "Item.json")
         self.itext = os.path.join(self.tmp, "ItemText.json")
         self.skill = os.path.join(self.tmp, "Skill.json")
         self.stext = os.path.join(self.tmp, "SkillText.json")
         _dump(self.item, items); _dump(self.itext, ITEM_TEXT)
-        _dump(self.skill, SKILLS); _dump(self.stext, SKILL_TEXT)
+        _dump(self.skill, skills); _dump(self.stext, SKILL_TEXT)
         cfgp = os.path.join(self.tmp, "config.json")
         self.mgr = JsonDataManager(config_path=cfgp)
         self.mgr.load_json(self.item)
@@ -253,6 +253,41 @@ def test_fill_581_perf():
     print(f"  perf: {made} 筆、文字 {n_txt} 筆、{dt:.2f} 秒")
     assert made == len(plan.missing) >= 500
     assert dt < 3.0, dt
+
+
+def test_fill_src_id_prefix_not_double_replaced():
+    env = Env(skills=SKILLS + [{"SkillID": "S1_EX", "Job": "Sword", "Name": "TM_S1_EX_Name"}])
+    ed = env.editor()
+    ed.apply_fill(RULE, ["Book_S1_EX"])
+    r = _row(env.mgr, "Book_S1_EX")
+    assert r["Name"] == "TM_Book_S1_EX_Name", r["Name"]
+    sdf = env.mgr.sub_tables["Item.Eff"]
+    assert sdf[sdf["CodeID"].astype(str) == "Book_S1_EX"].iloc[0]["Memo"] == "learn S1_EX"
+
+
+def test_fill_rule_rename_and_delete():
+    env = Env(); ed = env.editor()
+    ed.save_fill_rule(dict(RULE))
+    ed.save_fill_rule(dict(RULE, name="技能書"), orig_name="書")       # 改名不多一條
+    assert [r["name"] for r in ed._fill_rules()] == ["技能書"]
+    ed.delete_fill_rule("技能書")
+    assert ed._fill_rules() == []
+
+
+def test_fill_empty_copied_text_is_flagged():
+    env = Env(); ed = env.editor()
+    _, details = ed.fill_preview(dict(RULE, base_pk="Potion_1"))
+    assert details["Book_S2"]["texts"]["Intro"] == ("", True)        # 底稿沒文字 → 標黃
+
+
+def test_fill_dialog_new_rule_does_not_open_files():
+    env = Env(); ed = env.editor()
+    before = set(env.open)
+    dlg = M.FillRuleDialog(ed, ed, None)
+    assert dlg._src_file.currentText() == ""
+    assert set(env.open) == before
+    dlg2 = M.FillRuleDialog(ed, ed, dict(RULE, source_path="../Other/Skill.json"))
+    assert dlg2._src_file.currentText() == "../Other/Skill.json"     # 別資料夾的來源不被換掉
 
 
 if __name__ == "__main__":

@@ -2806,6 +2806,7 @@ class FillRuleDialog(QDialog):
         super().__init__(parent)
         self._ed = editor
         rule = dict(rule or {})
+        self._orig_name = rule.get("name")
         self.setWindowTitle(f"對照補齊 ─ {editor.table_name}")
         self.setStyleSheet(APP_QSS)
         self.resize(940, 760)
@@ -2839,9 +2840,14 @@ class FillRuleDialog(QDialog):
         self._src_file = QComboBox()
         here = os.path.dirname(editor.manager.json_path or "")
         files = sorted(f for f in os.listdir(here) if f.lower().endswith(".json")) if here else []
+        sp = rule.get("source_path") or ""
+        if not sp:
+            self._src_file.addItem("")                 # 新規則：先不選，選了才開檔
         self._src_file.addItems(files)
-        if rule.get("source_path"):
-            self._src_file.setCurrentText(os.path.basename(rule["source_path"]))
+        if sp:
+            if sp not in files:
+                self._src_file.addItem(sp)             # 別資料夾的來源：保留原路徑
+            self._src_file.setCurrentText(sp)
         self._src_table = QComboBox()
         grid.addWidget(_lbl("來源"), 2, 0)
         grid.addWidget(self._src_file, 2, 1); grid.addWidget(self._src_table, 2, 2, 1, 2)
@@ -2911,6 +2917,10 @@ class FillRuleDialog(QDialog):
         self._all_cb = QCheckBox("全選"); self._all_cb.setChecked(True)
         self._all_cb.toggled.connect(self._toggle_all)
         row.addWidget(self._all_cb); row.addStretch(1)
+        if self._orig_name:
+            b_del = _mk_btn("刪除規則", "danger"); b_del.setFixedHeight(32)
+            b_del.setAutoDefault(False); b_del.clicked.connect(self._delete_rule)
+            row.addWidget(b_del)
         b_save = _mk_btn("儲存規則", "ghost"); b_save.clicked.connect(self._save_only)
         b_cancel = _mk_btn("取消", "ghost"); b_cancel.clicked.connect(self.reject)
         self._create_btn = _mk_btn("建立 0 筆", "primary")
@@ -2971,7 +2981,9 @@ class FillRuleDialog(QDialog):
         if norm_path(ab) == norm_path(self._ed.manager.json_path or ""):
             return self._ed.manager
         store = self._ed._text_store()
-        return store.manager_for(ab) if store is not None else None
+        if store is None or (not os.path.exists(ab) and not store.is_open(ab)):
+            return None
+        return store.manager_for(ab)
 
     def _on_src_file(self, _t, keep=None):
         m = self._src_mgr()
@@ -3086,8 +3098,15 @@ class FillRuleDialog(QDialog):
         self._create_btn.setEnabled(n > 0 and not (self._plan and self._plan.errors))
 
     def _save_only(self):
-        self._ed.save_fill_rule(self.rule())
+        self._ed.save_fill_rule(self.rule(), orig_name=self._orig_name)
         self.accept()
+
+    def _delete_rule(self):
+        if QMessageBox.question(self, "刪除規則", f"刪除規則「{self._orig_name}」？（已建立的資料不會被刪）",
+                                QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
+            return
+        self._ed.delete_fill_rule(self._orig_name)
+        self.reject()
 
     def _create(self):
         if self._timer.isActive():
@@ -3096,7 +3115,7 @@ class FillRuleDialog(QDialog):
             return
         rule = self.rule()
         ids = self._checked_ids()
-        self._ed.save_fill_rule(rule)
+        self._ed.save_fill_rule(rule, orig_name=self._orig_name)
         made, n_txt = self._ed.apply_fill(rule, ids)
         self._ed._after_fill(made, n_txt, ids[0] if ids else None)
         self.accept()
@@ -3830,14 +3849,24 @@ class TableEditor(QWidget):
             self.manager.config[self.table_name] = self.cfg
         return rules
 
-    def save_fill_rule(self, rule):
+    def save_fill_rule(self, rule, orig_name=None):
+        """依原始名稱（改名時）或名稱取代；同名的其他規則一併移除，避免重複。"""
         rules = self._fill_rules()
-        for i, r in enumerate(rules):
-            if r.get("name") == rule.get("name"):
-                rules[i] = rule
-                break
-        else:
+        key = orig_name or rule.get("name")
+        pos = next((i for i, r in enumerate(rules) if r.get("name") == key), None)
+        if pos is None:
+            pos = next((i for i, r in enumerate(rules) if r.get("name") == rule.get("name")), None)
+        if pos is None:
             rules.append(rule)
+        else:
+            rules[pos] = rule
+            rules[:] = [r for i, r in enumerate(rules)
+                        if i == pos or r.get("name") != rule.get("name")]
+        self.manager.save_config()
+
+    def delete_fill_rule(self, name):
+        rules = self._fill_rules()
+        rules[:] = [r for r in rules if r.get("name") != name]
         self.manager.save_config()
 
     def _fill_job(self, rule):
@@ -4663,6 +4692,12 @@ class TableEditor(QWidget):
     # ── Refresh ───────────────────────────────────────────────────────────────
 
     def _reload_all(self, select_cls=None, select_idx=None):
+        if self._multi_idxs is not None:
+            # 列 index 會重排 → 多選記的 index 失效，先退出多選、清掉選取
+            self._exit_multi()
+            self._card_list.blockSignals(True)
+            self._card_list.clearSelection()
+            self._card_list.blockSignals(False)
         # master mutations (add/copy/delete/paste/column ops) reset row indexes
         # → the validator's violation map must be rebuilt for this table
         self.manager.validator.validate_table(self.table_name)

@@ -96,6 +96,30 @@ def increment_id(old: str, existing: set) -> str | None:
             return cand
 
 
+def plan_changes_pairs(master_row: dict, sub_rows: dict, pairs, master_cols_cfg: dict,
+                       sub_cols_cfg: dict, skip_master: set, skip_sub: dict) -> list[Change]:
+    """多組 (舊, 新) 一次代換：同一個值只對「原始值」掃一次，長的舊字串優先，
+    不會在前一組換完的結果上再換一次。"""
+    mapping = {}
+    for old, new in pairs:
+        old, new = str(old or ""), str(new or "")
+        if old and old != new and old not in mapping:
+            mapping[old] = new
+    if not mapping:
+        return []
+    olds = sorted(mapping, key=len, reverse=True)
+    pat = re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(re.escape(o) for o in olds)
+                     + r")(?![A-Za-z0-9])")
+    repl = lambda m: mapping[m.group(0)]
+    changes = _scan(master_row, pat, repl, master_cols_cfg or {}, set(skip_master or ()), "", -1)
+    for sub_name, rows in (sub_rows or {}).items():
+        cfg = (sub_cols_cfg or {}).get(sub_name) or {}
+        skip = set((skip_sub or {}).get(sub_name) or ())
+        for i, r in enumerate(rows):
+            changes += _scan(r, pat, repl, cfg, skip, sub_name, i)
+    return changes
+
+
 def text_plans(changes: list[Change]) -> list[TextPlan]:
     """被換掉 ID 的 text_ref 欄位 → 需要在文字檔建立的新文字（沒設路徑的略過）。"""
     out = []

@@ -214,6 +214,19 @@ def test_quick_copy_multi_selection():
     print("  PASS  test_quick_copy_multi_selection")
 
 
+def test_quick_copy_in_multi_select_exits_multi():
+    env = Env(); ed = env.editor()
+    M.TableEditor.rename_confirm = staticmethod(_accept_all)
+    _select(ed, {"Potion_Hp_01", "Potion_Mp_01"})
+    ed._on_selection_changed()
+    assert ed._multi_idxs is not None
+    ed.quick_copy()
+    assert ed._multi_idxs is None
+    sel = [str(ed.df.at[it.data(M.Qt.UserRole), "CodeID"]) for it in ed._card_list.selectedItems()]
+    assert sel == ["Potion_Mp_02"], sel
+    print("  PASS  test_quick_copy_in_multi_select_exits_multi")
+
+
 def test_copy_selects_new_items_class():
     """分類欄＝主鍵時，新項目在另一個分類 → 左側分類要跟著切過去，不能停在來源。"""
     env = Env(); ed = env.editor()

@@ -11,7 +11,7 @@ import os
 
 import pandas as pd
 
-from copy_rename import plan_changes
+from copy_rename import plan_changes_pairs
 from fill_rules import FillPlan, placeholders, plan_fill, render, render_text
 from text_store import norm_path
 
@@ -147,13 +147,12 @@ class FillJob:
                 new = str(item.src_row.get(n, ""))
                 if old and new and old != new:
                     pairs.append((old, new))
-        for old, new in pairs:
-            for c in plan_changes(master, subs, old, new, self.cols_cfg, sub_cols,
-                                  {self.pk}, skip_sub):
-                if not c.scope:
-                    master[c.col] = c.new
-                else:
-                    subs[c.scope][c.row][c.col] = c.new
+        for c in plan_changes_pairs(master, subs, pairs, self.cols_cfg, sub_cols,
+                                    {self.pk}, skip_sub):
+            if not c.scope:
+                master[c.col] = c.new
+            else:
+                subs[c.scope][c.row][c.col] = c.new
 
         fields = {}
         for col, pat in (r.get("field_patterns") or {}).items():
@@ -172,8 +171,8 @@ class FillJob:
             if col in tpats:
                 texts[col] = render_text(tpats[col], item.src_row, self._resolve_src)
             else:
-                texts[col] = (self.m.get_ref_text(ts[0], ts[1], old_key, ts[2]) if old_key else "",
-                              False)
+                txt = self.m.get_ref_text(ts[0], ts[1], old_key, ts[2]) if old_key else ""
+                texts[col] = (txt, txt == "")          # 底稿沒文字 → 新文字會是空的，預覽標黃
         return master, subs, texts, fields
 
     # ── 3. 套用 ──────────────────────────────────────────────────────────────
