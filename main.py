@@ -5879,6 +5879,18 @@ class App(QMainWindow):
         slo.addWidget(self._path_lbl)
         clo.addWidget(status_bar)
 
+    def _keep_thread(self, worker):
+        """背景執行緒在「完成通知」發出後仍在收尾；若此時 Python 端已放掉參考，
+        QThread 會在執行中被銷毀而讓整個程式閃退。這裡保留參考到真正結束為止。"""
+        if not hasattr(self, "_threads"):
+            self._threads = set()
+        self._threads.add(worker)
+
+        def _release(w=worker):
+            w.wait()
+            self._threads.discard(w)
+        worker.finished.connect(_release)
+
     def _show_welcome(self):
         self._stack.setCurrentWidget(self._welcome)
 
@@ -6007,6 +6019,7 @@ class App(QMainWindow):
 
         worker.done.connect(_done)
         worker.error.connect(_err)
+        self._keep_thread(worker)
         worker.start()
 
     # ── Multi-document management ───────────────────────────────────────────────
@@ -6442,6 +6455,7 @@ class App(QMainWindow):
 
         worker.done.connect(_done)
         worker.error.connect(_err)
+        self._keep_thread(worker)
         worker.start()
 
     def _refresh_all_ref_displays(self):
