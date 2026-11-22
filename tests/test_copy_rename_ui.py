@@ -134,6 +134,31 @@ def test_copy_master_item_uses_same_flow():
     print("  PASS  test_copy_master_item_uses_same_flow")
 
 
+def test_copy_includes_sub_rows_after_source():
+    env = Env(); ed = env.editor()
+    M.TableEditor.rename_confirm = staticmethod(_accept_all)
+    ed.current_master_idx = 0
+    orig = M.QInputDialog.getText
+    M.QInputDialog.getText = staticmethod(lambda *a, **k: ("Potion_Hp_07", True))
+    try:
+        ed.copy_master_item()
+    finally:
+        M.QInputDialog.getText = orig
+    df = env.mgr.tables["Item"]
+    assert list(df["CodeID"])[:3] == ["Potion_Hp_01", "Potion_Hp_07", "Potion_Mp_01"]
+    sdf = env.mgr.sub_tables["Item.ItemEffectDataList"]
+    rows = sdf[sdf["CodeID"].astype(str) == "Potion_Hp_07"]
+    assert len(rows) == 1 and rows.iloc[0]["Memo"] == "Potion_Hp_07 回血"
+    assert len(sdf[sdf["CodeID"].astype(str) == "Potion_Hp_01"]) == 1     # 來源不動
+    print("  PASS  test_copy_includes_sub_rows_after_source")
+
+
+def test_template_button_removed():
+    env = Env(); ed = env.editor()
+    assert "範本" not in [t for _, t in ed._action_btns]
+    print("  PASS  test_template_button_removed")
+
+
 def test_copy_selects_new_items_class():
     """分類欄＝主鍵時，新項目在另一個分類 → 左側分類要跟著切過去，不能停在來源。"""
     env = Env(); ed = env.editor()

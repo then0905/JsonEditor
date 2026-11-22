@@ -46,12 +46,12 @@ def test_set_and_list_template():
     # config 有存
     cfg = mgr.config["SkillData"]
     assert cfg["templates"][0]["name"] == "標準攻擊技"
-    # 卡片顯示 ⭐
+    # 範本 UI 已併入複製／對照補齊：卡片不再顯示 ⭐（config 保留不刪）
     ed.current_cls_val = M._ALL_GROUPS
     ed._load_item_list()
     texts = [ed._card_list.item(i).data(M.ItemCardDelegate.R_PK)
              for i in range(ed._card_list.count())]
-    assert any(t.startswith("⭐") for t in texts), texts
+    assert not any(t.startswith("⭐") for t in texts), texts
     print("  PASS  test_set_and_list_template")
 
 
