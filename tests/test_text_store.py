@@ -97,6 +97,37 @@ def test_manager_get_ref_text_prefers_open_doc():
     assert boot.get_ref_text(tpath, "TextID", "TM_A_Name", "TextContent") == "甲新"  # 記憶體
 
 
+def test_set_texts_batch_inserts_after_and_skips_existing():
+    tmp, tpath, boot, store, opened, changed = setup()
+    src = os.path.join(tmp, "Item.json")
+    n = store.set_texts(tpath, "TextID", "TextContent",
+                        [("TM_A2_Name", "甲2"), ("TM_B_Name", "不該覆蓋"), ("TM_A3_Name", "甲3")],
+                        after_key="TM_A_Intro", source=src)
+    assert n == 2
+    m = store._find(tpath)
+    assert _keys(m) == ["TM_A_Name", "TM_A_Intro", "TM_A2_Name", "TM_A3_Name", "TM_B_Name"]
+    df = next(iter(m.tables.values()))
+    assert list(df["TextContent"])[4] == "乙"                  # 既有 key 不覆蓋
+    assert changed == [tpath] and m.dirty
+    assert store.linked_dirty(src)
+
+
+def test_set_texts_missing_after_key_appends():
+    tmp, tpath, boot, store, opened, changed = setup()
+    store.set_texts(tpath, "TextID", "TextContent", [("TM_Z", "z")], after_key="TM_None")
+    assert _keys(store._find(tpath))[-1] == "TM_Z"
+
+
+def test_manager_for_opens_background_once():
+    tmp, tpath, boot, store, opened, changed = setup()
+    calls = []
+    orig = store._open_bg_cb
+    store._open_bg_cb = lambda p: (calls.append(p), orig(p))[1]
+    m1 = store.manager_for(tpath)
+    m2 = store.manager_for(tpath)
+    assert m1 is m2 and len(calls) == 1
+
+
 if __name__ == "__main__":
     fns = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     for f in fns:

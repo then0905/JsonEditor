@@ -101,6 +101,48 @@ class TextStore:
         self._on_changed(path)
         return True
 
+    def manager_for(self, path):
+        """已開的那份 manager；沒開則在背景開。"""
+        return self._open_bg(path)
+
+    def set_texts(self, path, key_col, val_col, items, after_key=None, source=None) -> int:
+        """批次建立文字列：已存在的 key 略過（不覆蓋），其餘依序一次插在 after_key 之後
+        （找不到則表尾）。索引／驗證／on_changed 都只做一次。回傳建立筆數。"""
+        mgr = self._open_bg(path)
+        if mgr is None:
+            return 0
+        tname, df = self._table(mgr, key_col)
+        if df is None:
+            return 0
+        have = set(df[key_col].astype(str))
+        rows, seen = [], set()
+        for key, text in items:
+            key = str(key)
+            if key in have or key in seen:
+                continue
+            seen.add(key)
+            row = {c: "" for c in df.columns}
+            row[key_col] = key
+            if val_col in row:
+                row[val_col] = text
+            rows.append(row)
+        if rows:
+            ai = self._row_of(df, key_col, after_key) if after_key else None
+            pos = (df.index.get_loc(ai) + 1) if ai is not None else len(df)
+            new_df = pd.concat([df.iloc[:pos], pd.DataFrame(rows), df.iloc[pos:]],
+                               ignore_index=True)
+            mgr.tables[tname] = new_df
+            mgr.dirty = True
+            try:
+                mgr._build_search_index(tname, new_df)
+                mgr.validator.validate_table(tname)
+            except Exception:
+                pass
+            if source:
+                self._links.setdefault(norm_path(source), set()).add(norm_path(path))
+            self._on_changed(path)
+        return len(rows)
+
     def linked_dirty(self, source) -> list[str]:
         out = []
         for p in sorted(self._links.get(norm_path(source), ())):
