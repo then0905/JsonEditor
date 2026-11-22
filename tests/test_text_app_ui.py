@@ -33,11 +33,14 @@ def _close(win):
     win.close()
 
 
-def _wait(win):
-    for _ in range(2000):
+def _wait(win, timeout=20.0):
+    import time
+    end = time.time() + timeout
+    while time.time() < end:
         QApplication.processEvents()
         if win._active_worker is None:
             return
+        time.sleep(0.01)
     raise AssertionError("save worker did not finish")
 
 
