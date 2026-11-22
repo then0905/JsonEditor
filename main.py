@@ -28,6 +28,7 @@ from PySide6.QtGui import (
 )
 
 from json_data_manager import JsonDataManager, new_row_defaults
+from copy_rename import plan_changes as _cr_plan, text_plans as _cr_text_plans
 from validation import (new_rule as _v_new_rule, normalize_rule as _v_norm,
                         OPS as _V_OPS, OP_LABELS as _V_OP_LABELS,
                         COUNT_OP_LABELS as _V_COUNT_OPS,
@@ -2504,9 +2505,119 @@ class CompareView(QWidget):
             hdr.setSectionResizeMode(c, QHeaderView.Stretch)
 
 
+def _ref_abs_path(manager, jp: str) -> str:
+    """text_ref 的 json_path（可能相對於目前 JSON 所在資料夾）→ 絕對路徑。"""
+    jp = (jp or "").strip()
+    if not jp or os.path.isabs(jp):
+        return jp
+    base = os.path.dirname(manager.json_path) if manager is not None and manager.json_path else ""
+    return os.path.join(base, jp) if base else jp
+
+
+class RenamePreviewDialog(QDialog):
+    """複製 / 從範本新增時，預覽「舊 ID → 新 ID」的欄位替換與將建立的文字。
+    結果：result_value = (changes, plans)；「全部不換」= ([], [])；取消 = None。"""
+
+    def __init__(self, parent, old_id, new_id, changes, plans, src_texts=None):
+        super().__init__(parent)
+        self.setWindowTitle("複製：自動換 ID")
+        self.setStyleSheet(APP_QSS)
+        self.setMinimumWidth(640)
+        self.result_value = None
+        self._changes, self._plans = changes, plans
+        src_texts = src_texts or {}
+        lo = QVBoxLayout(self)
+        hdr = QLabel(f"複製 <b>{old_id}</b> → <b>{new_id}</b>　以下欄位含舊 ID，勾選的會換成新 ID")
+        hdr.setStyleSheet(f"color:{_C['txt']}; font-size:13px; background:transparent;")
+        lo.addWidget(hdr)
+
+        body = QWidget(); body.setStyleSheet(f"background:{_C['panel']};")
+        blo = QVBoxLayout(body); blo.setContentsMargins(10, 8, 10, 8); blo.setSpacing(4)
+
+        def _cap(text):
+            l = QLabel(text)
+            l.setStyleSheet(f"color:{_C['txt3']}; font-size:11px; font-weight:600; "
+                            f"background:transparent; padding-top:6px;")
+            blo.addWidget(l)
+
+        _cap("欄位替換")
+        self._change_cbs = []
+        for c in changes:
+            where = "母表" if not c.scope else f"{c.scope} 第{c.row + 1}列"
+            cb = QCheckBox(f"{where}　{c.col}　　{c.old}　→　{c.new}")
+            cb.setChecked(True)
+            blo.addWidget(cb)
+            self._change_cbs.append(cb)
+
+        self._plan_cbs = []
+        if plans:
+            by_file = {}
+            for p in plans:
+                by_file.setdefault(os.path.basename(p.path), []).append(p)
+            for fname, ps in by_file.items():
+                _cap(f"將建立的文字（{fname}）")
+                for p in ps:
+                    txt = src_texts.get(id(p), "")
+                    short = (txt[:24] + "…") if len(txt) > 24 else txt
+                    cb = QCheckBox(f"{p.new_key}　←　「{short}」")
+                    cb.setChecked(True)
+                    blo.addWidget(cb)
+                    self._plan_cbs.append((p, cb))
+            # 取消某欄位替換 → 它對應的文字也不建立
+            for c, ccb in zip(changes, self._change_cbs):
+                linked = [pcb for p, pcb in self._plan_cbs if p.change is c]
+                if linked:
+                    def _sync(on, ls=linked):
+                        for pcb in ls:
+                            pcb.setEnabled(on)
+                            if not on:
+                                pcb.setChecked(False)
+                    ccb.toggled.connect(_sync)
+        blo.addStretch(1)
+
+        sc = QScrollArea(); sc.setWidgetResizable(True)
+        sc.setStyleSheet(f"QScrollArea{{border:1px solid {_C['border']}; border-radius:6px;}}")
+        sc.setWidget(body)
+        sc.setMinimumHeight(min(120 + 26 * (len(changes) + len(plans)), 460))
+        lo.addWidget(sc, 1)
+
+        row = QHBoxLayout()
+        row.addStretch(1)
+        b_none = _mk_btn("全部不換", "ghost")
+        b_none.setToolTip("只換主鍵，其他欄位維持原值（與舊版複製相同）")
+        b_cancel = _mk_btn("取消", "ghost")
+        b_ok = _mk_btn("確定", "primary")
+        b_none.clicked.connect(self._none)
+        b_cancel.clicked.connect(self.reject)
+        b_ok.clicked.connect(self._ok)
+        for b in (b_none, b_cancel, b_ok):
+            b.setFixedHeight(32); b.setAutoDefault(False)
+            row.addWidget(b)
+        lo.addLayout(row)
+
+    def _none(self):
+        self.result_value = ([], [])
+        self.accept()
+
+    def _ok(self):
+        chosen = [c for c, cb in zip(self._changes, self._change_cbs) if cb.isChecked()]
+        plans = [p for p, cb in self._plan_cbs if cb.isChecked() and cb.isEnabled()]
+        self.result_value = (chosen, plans)
+        self.accept()
+
+
+def _default_rename_confirm(parent, old_id, new_id, changes, plans, src_texts):
+    dlg = RenamePreviewDialog(parent, old_id, new_id, changes, plans, src_texts)
+    dlg.exec()
+    return dlg.result_value
+
+
 class TableEditor(QWidget):
     status_message = Signal(str, str)
     _sub_clipboard = None  # {"sub": tab_name, "rows": [ {col: val, ...} ]} — shared across items/tables
+    # 複製換 ID 的確認函式（None = 開 RenamePreviewDialog）；測試可換成替身
+    # 簽名：(parent, old_id, new_id, changes, plans, src_texts) -> (changes, plans) | None
+    rename_confirm = None
 
     def __init__(self, table_name, manager, parent=None):
         super().__init__(parent)
@@ -3035,12 +3146,87 @@ class TableEditor(QWidget):
         if new_id in self.df[self.pk_key].astype(str).values:
             QMessageBox.warning(self, "錯誤", "此 ID 已存在"); return
         new_row = self.df.loc[self.current_master_idx].copy()
+        old_id = str(new_row[self.pk_key])
         new_row[self.pk_key] = new_id
+        decided = self._confirm_copy_rename(old_id, new_id, new_row, {})
+        if decided is None:
+            return
         self.df = pd.concat([self.df, pd.DataFrame([new_row])], ignore_index=True)
         self.manager.tables[self.table_name] = self.df
         self.manager.dirty = True
+        made = self._create_copy_texts(decided[1])
         new_df_idx = self.df[self.df[self.pk_key].astype(str) == str(new_id)].index[0]
         self._reload_all(select_cls=self.current_cls_val, select_idx=new_df_idx)
+        self.status_message.emit(
+            f"已複製 {old_id} → {new_id}"
+            + (f"（換 ID {len(decided[0])} 處、建立文字 {made} 筆）" if decided[0] else ""),
+            _C["green"])
+
+    # ── 複製換 ID ＋ 文字自動建立 ─────────────────────────────────────────────
+
+    def _text_store(self):
+        return getattr(self.manager, "hooks", {}).get("text_store")
+
+    def _text_key_exists(self, abs_path, key_col, key):
+        store = self._text_store()
+        if store is not None and store.is_open(abs_path):
+            return store.exists(abs_path, key_col, key)
+        # 以 key 欄自己當 val 欄查：存在則回傳 key 本身，不存在回 ""
+        return self.manager.get_ref_text(abs_path, key_col, key, key_col) == str(key)
+
+    def _confirm_copy_rename(self, old_id, new_id, new_row, sub_copies):
+        """算出換 ID 候選 → 跳預覽（無候選則不跳）→ 把勾選的替換寫進 new_row /
+        sub_copies（{子表名: DataFrame}，原地修改）。回傳 (changes, plans)；None=取消。"""
+        sub_cfgs = self.cfg.get("sub_tables", {}) or {}
+        sub_rows = {n: df.to_dict("records") for n, df in sub_copies.items()}
+        sub_cols = {n: (sub_cfgs.get(n) or {}).get("columns", {}) for n in sub_copies}
+        skip_sub = {n: {(sub_cfgs.get(n) or {}).get("foreign_key") or self.pk_key}
+                    for n in sub_copies}
+        changes = _cr_plan(new_row.to_dict(), sub_rows, old_id, new_id,
+                           self.cfg.get("columns", {}), sub_cols, {self.pk_key}, skip_sub)
+        if not changes:
+            return [], []
+        plans, src_texts = [], {}
+        if self._text_store() is not None:
+            for p in _cr_text_plans(changes):
+                ab = _ref_abs_path(self.manager, p.path)
+                if not ab or not os.path.exists(ab) and not self._text_store().is_open(ab):
+                    continue
+                if self._text_key_exists(ab, p.key_col, p.new_key):
+                    continue          # 新 key 已存在 → 不重建
+                plans.append(p)
+                src_texts[id(p)] = self.manager.get_ref_text(ab, p.key_col, p.src_key, p.val_col)
+        confirm = type(self).rename_confirm or _default_rename_confirm
+        decided = confirm(self, old_id, new_id, changes, plans, src_texts)
+        if decided is None:
+            return None
+        chosen, plans = decided
+        for c in chosen:
+            if not c.scope:
+                new_row[c.col] = c.new
+            else:
+                df = sub_copies[c.scope]
+                df.iloc[c.row, df.columns.get_loc(c.col)] = c.new
+        self._pending_src_texts = src_texts
+        return chosen, plans
+
+    def _create_copy_texts(self, plans):
+        """在文字檔建立新文字（內容 = 來源文字，插在來源列之後）。回傳建立筆數。"""
+        store = self._text_store()
+        if store is None or not plans:
+            return 0
+        src_texts = getattr(self, "_pending_src_texts", {}) or {}
+        made = 0
+        for p in plans:
+            ab = _ref_abs_path(self.manager, p.path)
+            text = src_texts.get(id(p))
+            if text is None:
+                text = self.manager.get_ref_text(ab, p.key_col, p.src_key, p.val_col)
+            if store.set_text(ab, p.key_col, p.new_key, p.val_col, text,
+                              after_key=p.src_key, source=self.manager.json_path):
+                made += 1
+        self._pending_src_texts = {}
+        return made
 
     def delete_master_item(self):
         if self.current_master_idx is None: return
@@ -3590,14 +3776,40 @@ class TableEditor(QWidget):
         self._create_from_template(tpl, new_id)
 
     def _create_from_template(self, tpl, new_id):
-        """深拷貝範本母列＋其所有子表列（FK 改成 new_id），並選中新項目。"""
+        """深拷貝範本母列＋其所有子表列（FK 改成 new_id），並選中新項目。
+        含舊 ID 的值經預覽後換成新 ID，text_ref 欄位的新文字一併建立。"""
         src = self.df[self.df[self.pk_key].astype(str) == str(tpl.get("pk"))]
         if src.empty:
             return
         src_idx = src.index[0]
+        old_id = str(tpl.get("pk"))
         new_row = self.df.loc[src_idx].copy()
         new_row[self.pk_key] = new_id
         cls_val = new_row[self.cls_key] if self.cls_key in self.df.columns else None
+
+        # 子表列先深拷貝出來（FK 換成新 ID），換 ID 預覽要一起看
+        sub_copies, sub_full = {}, {}
+        prefix = self.table_name + "."
+        for full in list(self.manager.sub_tables):
+            if not full.startswith(prefix):
+                continue
+            sub_name = full[len(prefix):]
+            sub_df = self.manager.sub_tables[full]
+            fk = (self.cfg.get("sub_tables", {}).get(sub_name, {})
+                  .get("foreign_key") or self.pk_key)
+            if fk not in sub_df.columns:
+                continue
+            rows = sub_df[sub_df[fk].astype(str) == old_id]
+            if rows.empty:
+                continue
+            copies = rows.copy().reset_index(drop=True)
+            copies[fk] = new_id
+            sub_copies[sub_name] = copies
+            sub_full[sub_name] = full
+
+        decided = self._confirm_copy_rename(old_id, new_id, new_row, sub_copies)
+        if decided is None:
+            return
 
         # 插在範本同分類的最後一列後面（跟「新增項目」同邏輯）
         if cls_val is not None:
@@ -3609,26 +3821,13 @@ class TableEditor(QWidget):
         self.df = pd.concat([top, pd.DataFrame([new_row]), bot], ignore_index=True)
         self.manager.tables[self.table_name] = self.df
 
-        # 子表列跟著深拷貝（FK 換成新 ID）
         copied_subs = 0
-        prefix = self.table_name + "."
-        for full in list(self.manager.sub_tables):
-            if not full.startswith(prefix):
-                continue
-            sub_name = full[len(prefix):]
-            sub_df = self.manager.sub_tables[full]
-            fk = (self.cfg.get("sub_tables", {}).get(sub_name, {})
-                  .get("foreign_key") or self.pk_key)
-            if fk not in sub_df.columns:
-                continue
-            rows = sub_df[sub_df[fk].astype(str) == str(tpl.get("pk"))]
-            if rows.empty:
-                continue
-            copies = rows.copy()
-            copies[fk] = new_id
+        for sub_name, copies in sub_copies.items():
+            full = sub_full[sub_name]
             self.manager.sub_tables[full] = pd.concat(
-                [sub_df, copies], ignore_index=True)
+                [self.manager.sub_tables[full], copies], ignore_index=True)
             copied_subs += len(copies)
+        self._create_copy_texts(decided[1])
 
         self.manager.dirty = True
         new_df_idx = self.df[self.df[self.pk_key].astype(str) == str(new_id)].index[0]
