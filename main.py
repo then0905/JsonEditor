@@ -1521,7 +1521,9 @@ class FieldEditorWidget(QWidget):
         self._img_base_folder:    str  = ""  # configured base folder for images
         self._img_ext:            str  = ""  # file extension appended to assembled path e.g. ".png"
         self._text_ref_cfg  = {}   # col → {"json_path","key_col","val_col"} (per-column text_ref)
-        self._ref_labels    = {}   # col → QLabel (resolved lookup text for "text_ref" type)
+        self._ref_boxes     = {}   # col → QTextEdit（text_ref 的文字內容，可直接改）
+        self._ref_shared    = {}   # col → QLabel（「共用 N 筆」提示）
+        self._ref_timers    = {}   # col → QTimer（輸入停 400ms 才寫入文字檔）
         self._array_sug     = {}   # array col → {box, flow, cap, ctx, chips}（建議值區）
         self._array_sug_ctx = {}   # array col → 上次渲染的 context 值（避免重複重建）
         self._row_idx     = None
@@ -1563,7 +1565,11 @@ class FieldEditorWidget(QWidget):
         self._img_base_folder    = ""
         self._img_ext            = ""
         self._text_ref_cfg = {}
-        self._ref_labels.clear()
+        for _t in self._ref_timers.values():
+            _t.stop()
+        self._ref_boxes.clear()
+        self._ref_shared.clear()
+        self._ref_timers.clear()
         self._array_sug.clear()
         self._array_sug_ctx.clear()
         self._table_name = table_name
@@ -1742,23 +1748,32 @@ class FieldEditorWidget(QWidget):
                 w.setMaximumHeight(76)
                 w.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
-                # Read-only resolved text label (live-updating)
-                ref_lbl = QLabel("—")
-                ref_lbl.setWordWrap(True)
-                ref_lbl.setStyleSheet(
-                    f"color:#FFFFFF; font-size:13px; font-weight:700; font-style:normal; "
-                    f"background:{_C['code']}; border-radius:4px; padding:4px 8px;"
-                )
-                self._ref_labels[col] = ref_lbl
+                # 文字內容框：直接改＝寫進外部文字檔（經 TextStore）
+                box = QTextEdit()
+                box.setObjectName("ref-text-box")
+                box.setMaximumHeight(76)
+                box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+                box.setToolTip("文字內容：直接修改會寫進外部文字檔（存檔時一起存）")
+                shared_lbl = QLabel("")
+                shared_lbl.setStyleSheet(
+                    f"color:{_C['txt3']}; font-size:10px; background:transparent;")
+                shared_lbl.hide()
+                self._ref_boxes[col] = box
+                self._ref_shared[col] = shared_lbl
+                timer = QTimer(box); timer.setSingleShot(True); timer.setInterval(400)
+                timer.timeout.connect(lambda c=col: self._commit_ref_text(c))
+                self._ref_timers[col] = timer
+                box.textChanged.connect(timer.start)
 
-                def _on_text_ref(c=col, widget=w, lbl=ref_lbl):
+                def _on_text_ref(c=col, widget=w):
                     val = widget.toPlainText()
                     self.field_changed.emit(c, val)
-                    self._update_ref_label(c, lbl, val)
+                    self._update_ref_box(c, val)
 
                 w.textChanged.connect(_on_text_ref)
                 glo.addWidget(w)
-                glo.addWidget(ref_lbl)
+                glo.addWidget(box)
+                glo.addWidget(shared_lbl)
                 self._widgets[col] = w
                 sep = QFrame(); sep.setFixedHeight(1)
                 sep.setStyleSheet(f"background: {_C['border']}; border: none;")
@@ -1811,11 +1826,11 @@ class FieldEditorWidget(QWidget):
             QTimer.singleShot(900, lambda l=lbl, b=base: l.setStyleSheet(b))
 
     def refresh_ref_labels(self):
-        """Re-resolve every text_ref display label from its current field value.
-        Used when a referenced external text table was saved."""
+        """Re-resolve every text_ref text box from its current key.
+        Used when a referenced external text table was saved or edited."""
         if not self._built:
             return
-        for col, lbl in self._ref_labels.items():
+        for col in self._ref_boxes:
             w = self._widgets.get(col)
             if w is None:
                 continue
@@ -1823,7 +1838,7 @@ class FieldEditorWidget(QWidget):
                 val = w.toPlainText()
             except Exception:
                 val = ""
-            self._update_ref_label(col, lbl, val)
+            self._update_ref_box(col, val)
 
     # ── Validation ────────────────────────────────────────────────────────────
 
@@ -1848,21 +1863,81 @@ class FieldEditorWidget(QWidget):
 
     # ── Text-ref lookup ───────────────────────────────────────────────────────
 
-    def _update_ref_label(self, col: str, lbl: "QLabel", key_val: str) -> None:
-        src = self._text_ref_cfg.get(col, {})
-        jp  = (src.get("json_path") or "").strip()
-        if not jp:
-            lbl.setText("（此欄未設定外部文字表）")
+    def _ref_src(self, col):
+        """(絕對路徑, key_col, val_col)；未設定文字表則路徑為 ""。"""
+        src = self._text_ref_cfg.get(col, {}) or {}
+        ab = _ref_abs_path(self._manager, src.get("json_path") or "")
+        return ab, (src.get("key_col") or "TextID"), (src.get("val_col") or "TextContent")
+
+    def _text_store(self):
+        return getattr(self._manager, "hooks", {}).get("text_store") if self._manager else None
+
+    def _update_ref_box(self, col: str, key_val: str, force: bool = False) -> None:
+        box = self._ref_boxes.get(col)
+        if box is None or not self._manager:
             return
-        if not self._manager:
+        timer = self._ref_timers.get(col)
+        if timer is not None and timer.isActive():
+            if not force:
+                return            # 使用者正在打字，等寫入後再同步
+            timer.stop()
+        ab, key_col, val_col = self._ref_src(col)
+        key_val = (key_val or "").strip()
+        store = self._text_store()
+        if not ab:
+            text, ph, ro = "", "（此欄未設定外部文字表）", True
+        elif not key_val:
+            text, ph, ro = "", "（先填上方的 key）", True
+        else:
+            text = self._manager.get_ref_text(ab, key_col, key_val, val_col)
+            exists = text != "" or self._manager.get_ref_text(ab, key_col, key_val, key_col) == key_val
+            ph = "" if exists else f"找不到對應文字　輸入文字即建立 {key_val}"
+            ro = store is None
+        if box.toPlainText() != text:
+            box.blockSignals(True)
+            box.setPlainText(text)
+            box.blockSignals(False)
+        box.setPlaceholderText(ph)
+        box.setReadOnly(ro)
+        # 共用提示：同一個 key 被這張表多列使用
+        lbl = self._ref_shared.get(col)
+        if lbl is not None:
+            n = 0
+            df = self._manager.tables.get(self._table_name) if self._table_name else None
+            if key_val and df is not None and col in df.columns:
+                n = int((df[col].astype(str) == key_val).sum())
+            if n > 1:
+                lbl.setText(f"共用 {n} 筆　修改文字會影響所有使用 {key_val} 的資料")
+                lbl.show()
+            else:
+                lbl.hide()
+
+    def _commit_ref_text(self, col: str) -> None:
+        """文字框停止輸入 400ms → 寫進外部文字檔（不存在則建立在表尾）。"""
+        box, w = self._ref_boxes.get(col), self._widgets.get(col)
+        store = self._text_store()
+        if box is None or w is None or store is None or box.isReadOnly():
             return
-        json_dir = os.path.dirname(self._manager.json_path) if self._manager.json_path else ""
-        abs_ref  = jp if os.path.isabs(jp) else (os.path.join(json_dir, jp) if json_dir else jp)
-        resolved = self._manager.get_ref_text(
-            abs_ref, src.get("key_col", "TextID") or "TextID",
-            key_val, src.get("val_col", "TextContent") or "TextContent"
-        )
-        lbl.setText(resolved if resolved else "（找不到對應文字）")
+        key = w.toPlainText().strip()
+        ab, key_col, val_col = self._ref_src(col)
+        if not key or not ab:
+            return
+        text = box.toPlainText()
+        cur = self._manager.get_ref_text(ab, key_col, key, val_col)
+        exists = cur != "" or self._manager.get_ref_text(ab, key_col, key, key_col) == key
+        if exists and cur == text:
+            return
+        if not exists and text == "":
+            return
+        store.set_text(ab, key_col, key, val_col, text, source=self._manager.json_path)
+        box.setPlaceholderText("")
+
+    def flush_ref_text(self) -> None:
+        """存檔前把還在等待的文字輸入寫進去。"""
+        for col, t in list(self._ref_timers.items()):
+            if t.isActive():
+                t.stop()
+                self._commit_ref_text(col)
 
     # ── Load row ──────────────────────────────────────────────────────────────
 
@@ -2004,9 +2079,7 @@ class FieldEditorWidget(QWidget):
                 elif col_type == "text_ref":
                     val_str = str(val) if val is not None else ""
                     w.setPlainText(val_str)
-                    ref_lbl = self._ref_labels.get(col)
-                    if ref_lbl:
-                        self._update_ref_label(col, ref_lbl, val_str)
+                    self._update_ref_box(col, val_str, force=True)
                 else:
                     w.setPlainText(str(val) if val is not None else "")
 
@@ -3407,6 +3480,8 @@ class TableEditor(QWidget):
         for panel in self._sub_panels.values():
             if panel is not None:
                 panel.flush_pending_edit()
+        if self._field_panel is not None:
+            self._field_panel.flush_ref_text()     # 還在等待的文字框輸入
 
     def _refresh_sub_tables(self, revalidate=False):
         """Reload each sub-table panel with rows matching the currently selected master pk."""
