@@ -63,7 +63,7 @@
 - 測試：`tests/test_field_binding.py`、`tests/test_field_binding_ui.py`。
 
 ### 複製換 ID＋文字自動建立（copy_rename / text_store）
-- 複製項目、從範本新增 → `copy_rename.plan_changes` 找出含舊 ID 的值（完整詞比對、
+- 複製項目（含子表列，插在來源正後方；`TableEditor._clone_item`）→ `copy_rename.plan_changes` 找出含舊 ID 的值（完整詞比對、
   只看 string/text_ref/enum/array 欄、跳過主鍵與子表外鍵）→ `RenamePreviewDialog` 勾選。
   測試用 `TableEditor.rename_confirm` 換掉對話框。
 - 被換掉的 text_ref 欄位 → 在文字檔建立新 key（內容複製來源文字、插在來源列之後）；
@@ -86,7 +86,38 @@
   點到另一邊正在顯示的檔案 → 左右對調。分割時檔名前加「左｜」「右｜」。
 - `self._active` 仍是「作用中檔案索引」的一般整數；操作非作用中檔案用 `_ensure_editor_for(doc)`。
 - 同一個檔案不會同時出現在兩邊（每個檔案只有一組分頁元件／編輯器）。
-- 項目工具列寬度不夠（例如分割）時，`_fit_action_bar` 從右邊按鈕開始改成只留圖示。
+- 項目工具列寬度不夠（例如分割）時，`_fit_action_bar` 從右邊按鈕開始改成只留圖示；
+  連只留圖示都放不下 → 整組按鈕（`_btn_box`）移到第二列 `_action_row2`。改按鈕文字後要
+  `box.updateGeometry()`，否則外層版面用快取的舊尺寸判斷。
+
+### 對照補齊（fill_rules / fill_apply）
+- 規則存表級 config `fill_rules:[{name, base_pk, source_path, source_table, id_pattern,
+  text_patterns:{欄:樣式}, field_patterns:{欄:樣式}}]`；`source_path` 相對目標 JSON。
+- `fill_rules.py`（純邏輯）：`{欄位}` 代換 `render`、反推 `reverse`、
+  `plan_fill` 分出 還缺／已存在／多出來（只列不刪）。**不可寫死任何表名或欄位名**。
+- `fill_apply.FillJob`（manager/pandas）：從底稿深拷貝母列＋子表列 → 兩段整字換 ID
+  （底稿 ID→新 ID；底稿反推出的來源 ID→新來源 ID）→ `field_patterns` 直接覆蓋 →
+  文字：有 `text_patterns` 就用（`{欄}` 若在來源是 text_ref 會換成解析後文字，找不到退回原始值並標黃），
+  否則照抄底稿文字。母列一次插在底稿後、文字依欄分組 `TextStore.set_texts` 一次寫。
+- UI：`FillRuleDialog`（規則表單＋預覽表＋可用欄位點擊插入）；`TableEditor.fill_preview /
+  apply_fill / save_fill_rule`。581 筆實測 0.1 秒（含畫面重載約 1.2 秒）。
+- 範本（`templates`）已併入：工具列與右鍵不再顯示，config 保留不刪；`_create_from_template` 留作相容。
+
+### 快速複製（Ctrl+D）
+- `App` 層級快捷鍵轉給作用中編輯器 `TableEditor.quick_copy`（卡片清單是 NoFocus，掛在編輯器上會失效）。
+- 新 ID = `copy_rename.increment_id`（尾碼 +1、保留位數、遇到已存在繼續加）；結尾非數字退回輸入流程。
+- 預覽視窗可勾「這次開啟期間不再詢問」→ `TableEditor._rename_memory` 記住勾選的 (scope, col)。
+
+### 條件過濾
+- `row_filter.py`（純邏輯）：條件 `(欄, 值, 是否陣列欄)`；陣列欄（config array 或值含逗號）用「包含」，
+  其他欄字串相等；多條件＝而且。`TableEditor._conds` 只在記憶體。
+- `_load_item_list` 在分類、搜尋之後再套用；目前項目被濾掉 → `_clear_form()`。
+
+### 多選一起改
+- 卡片 Ctrl/Shift 選 ≥2 筆 → `_enter_multi`：表單 `load_multi`（相同值顯示、不同值「（多個值）」，
+  主鍵與文字內容框唯讀，子表區隱藏）。批次模式下 `field_changed` 被攔下改成 `note_pending`，
+  文字類欄位失焦才發 `multi_commit` → 確認（`TableEditor.multi_confirm` 可換替身）→ 每列 `update_cell`。
+  換選取時未送出的值直接丟棄。多選時「刪除」刪全部選取。
 
 ---
 
