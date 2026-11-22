@@ -78,6 +78,24 @@ def plan_changes(master_row: dict, sub_rows: dict, old_id: str, new_id: str,
     return changes
 
 
+_TAIL_NUM = re.compile(r"^(.*?)(\d+)$")
+
+
+def increment_id(old: str, existing: set) -> str | None:
+    """ID 最後一段數字 +1（保留位數，溢位照實際位數）；已存在就繼續加。
+    結尾不是數字 → None。"""
+    m = _TAIL_NUM.match(str(old))
+    if not m:
+        return None
+    head, num = m.group(1), m.group(2)
+    width, n = len(num), int(num)
+    while True:
+        n += 1
+        cand = f"{head}{n:0{width}d}"
+        if cand not in existing:
+            return cand
+
+
 def text_plans(changes: list[Change]) -> list[TextPlan]:
     """被換掉 ID 的 text_ref 欄位 → 需要在文字檔建立的新文字（沒設路徑的略過）。"""
     out = []

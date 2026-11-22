@@ -124,6 +124,26 @@ def test_mouse_press_sets_active_pane():
     print("  PASS  test_mouse_press_sets_active_pane")
 
 
+def test_ctrl_d_quick_copies_in_active_editor():
+    env, win, (item, itext, ctext) = make_app()
+    win._switch_doc(0)
+    ed = win._editors["Item"]
+    M.TableEditor.rename_confirm = staticmethod(lambda p, o, n, c, pl, st: (c, pl))
+    try:
+        ed.current_cls_val = M._ALL_GROUPS
+        ed._load_cls_list(); ed._load_item_list()
+        ed._card_list.item(0).setSelected(True)
+        ed.current_master_idx = ed._card_list.item(0).data(M.Qt.UserRole)
+        n = len(item.manager.tables["Item"])
+        win._quick_copy_current()
+        assert len(item.manager.tables["Item"]) == n + 1
+        assert "Potion_Hp_02" in set(item.manager.tables["Item"]["CodeID"])
+    finally:
+        M.TableEditor.rename_confirm = None
+    _close(win)
+    print("  PASS  test_ctrl_d_quick_copies_in_active_editor")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

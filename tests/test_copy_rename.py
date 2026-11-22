@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from copy_rename import plan_changes, text_plans
+from copy_rename import plan_changes, text_plans, increment_id
 
 ITEM_COLS = {
     "CodeID": {"type": "string"},
@@ -78,6 +78,15 @@ def test_text_ref_without_path_has_no_plan():
     cols = {"Name": {"type": "text_ref", "text_ref": {}}}
     ch = plan_changes({"Name": "TM_A_Name"}, {}, "A", "B", cols, {}, set(), {})
     assert len(ch) == 1 and text_plans(ch) == []
+
+
+def test_increment_id():
+    assert increment_id("Sword_01", set()) == "Sword_02"
+    assert increment_id("Booty_009", set()) == "Booty_010"
+    assert increment_id("A_99", set()) == "A_100"
+    assert increment_id("Sword_01", {"Sword_02", "Sword_03"}) == "Sword_04"
+    assert increment_id("Revive", set()) is None
+    assert increment_id("S9", set()) == "S10"
 
 
 if __name__ == "__main__":

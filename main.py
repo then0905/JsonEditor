@@ -28,7 +28,7 @@ from PySide6.QtGui import (
 )
 
 from json_data_manager import JsonDataManager, new_row_defaults
-from copy_rename import plan_changes as _cr_plan, text_plans as _cr_text_plans
+from copy_rename import plan_changes as _cr_plan, text_plans as _cr_text_plans, increment_id
 from text_store import TextStore, norm_path
 from validation import (new_rule as _v_new_rule, normalize_rule as _v_norm,
                         OPS as _V_OPS, OP_LABELS as _V_OP_LABELS,
@@ -2615,9 +2615,11 @@ class RenamePreviewDialog(QDialog):
     """複製 / 從範本新增時，預覽「舊 ID → 新 ID」的欄位替換與將建立的文字。
     結果：result_value = (changes, plans)；「全部不換」= ([], [])；取消 = None。"""
 
-    def __init__(self, parent, old_id, new_id, changes, plans, src_texts=None):
+    def __init__(self, parent, old_id, new_id, changes, plans, src_texts=None,
+                 allow_remember=False):
         super().__init__(parent)
         self.setWindowTitle("複製：自動換 ID")
+        self.remember = False
         self.setStyleSheet(APP_QSS)
         self.setMinimumWidth(640)
         self.result_value = None
@@ -2679,6 +2681,10 @@ class RenamePreviewDialog(QDialog):
         lo.addWidget(sc, 1)
 
         row = QHBoxLayout()
+        self._remember_cb = None
+        if allow_remember:
+            self._remember_cb = QCheckBox("這次開啟期間不再詢問（快速複製照這次的勾選）")
+            row.addWidget(self._remember_cb)
         row.addStretch(1)
         b_none = _mk_btn("全部不換", "ghost")
         b_none.setToolTip("只換主鍵，其他欄位維持原值（與舊版複製相同）")
@@ -2694,19 +2700,25 @@ class RenamePreviewDialog(QDialog):
 
     def _none(self):
         self.result_value = ([], [])
+        self.remember = bool(self._remember_cb and self._remember_cb.isChecked())
         self.accept()
 
     def _ok(self):
         chosen = [c for c, cb in zip(self._changes, self._change_cbs) if cb.isChecked()]
         plans = [p for p, cb in self._plan_cbs if cb.isChecked() and cb.isEnabled()]
         self.result_value = (chosen, plans)
+        self.remember = bool(self._remember_cb and self._remember_cb.isChecked())
         self.accept()
 
 
 def _default_rename_confirm(parent, old_id, new_id, changes, plans, src_texts):
-    dlg = RenamePreviewDialog(parent, old_id, new_id, changes, plans, src_texts)
+    allow = bool(getattr(parent, "_allow_remember", False))
+    dlg = RenamePreviewDialog(parent, old_id, new_id, changes, plans, src_texts,
+                              allow_remember=allow)
     dlg.exec()
-    return dlg.result_value
+    if dlg.result_value is None:
+        return None
+    return (*dlg.result_value, dlg.remember) if allow else dlg.result_value
 
 
 class TableEditor(QWidget):
@@ -2720,6 +2732,8 @@ class TableEditor(QWidget):
         super().__init__(parent)
         self.table_name = table_name
         self.manager    = manager
+        self._allow_remember = False      # 只有快速複製允許「不再詢問」
+        self._rename_memory = None        # (勾選的 (scope, col), 建立文字的 (scope, col))
         self.df         = manager.tables[table_name]
         self.cfg        = manager.config.get(table_name, {})
         cols            = list(self.df.columns)
@@ -3260,6 +3274,43 @@ class TableEditor(QWidget):
             f"已複製 {old_id} → {new_id}" + (f"（{'、'.join(extra)}）" if extra else ""),
             _C["green"])
 
+    def quick_copy(self):
+        """Ctrl+D：選取的每一筆各複製一份，新 ID = 尾碼 +1（不用輸入）。
+        結尾不是數字的退回「複製」輸入流程。"""
+        pks = []
+        for it in self._card_list.selectedItems():
+            i = it.data(Qt.UserRole)
+            if i in self.df.index:
+                pks.append((self.df.index.get_loc(i), str(self.df.at[i, self.pk_key])))
+        if not pks and self.current_master_idx in self.df.index:
+            pks = [(0, str(self.df.at[self.current_master_idx, self.pk_key]))]
+        pks = [pk for _, pk in sorted(pks)]
+        if not pks:
+            return
+        last, made_ids = None, []
+        self._allow_remember = True
+        try:
+            for pk in pks:
+                hit = self.df.index[self.df[self.pk_key].astype(str) == pk]
+                if not len(hit):
+                    continue
+                existing = set(self.df[self.pk_key].astype(str))
+                new_id = increment_id(pk, existing)
+                if new_id is None:
+                    self.current_master_idx = hit[0]
+                    self.copy_master_item()
+                    continue
+                res = self._clone_item(hit[0], new_id)
+                if res is None:
+                    break
+                last = res[0]
+                made_ids.append(new_id)
+        finally:
+            self._allow_remember = False
+        if last is not None:
+            self._select_new_item(last)
+            self.status_message.emit(f"已快速複製：{'、'.join(made_ids)}", _C["green"])
+
     def _sub_copies_for(self, old_id, new_id):
         """深拷貝 old_id 的所有子表列（FK 換成 new_id）。回傳 ({子表名: df}, {子表名: 完整名})。"""
         sub_copies, sub_full = {}, {}
@@ -3353,14 +3404,26 @@ class TableEditor(QWidget):
                     continue          # 新 key 已存在 → 不重建
                 plans.append(p)
                 src_texts[id(p)] = self.manager.get_ref_text(ab, p.key_col, p.src_key, p.val_col)
+        mem = self._rename_memory if self._allow_remember else None
         if auto:
             decided = (changes, plans)
+        elif mem is not None:
+            cols, tcols = mem
+            chosen = [c for c in changes if (c.scope, c.col) in cols]
+            decided = (chosen, [p for p in plans if p.change in chosen
+                                and (p.change.scope, p.change.col) in tcols])
         else:
             confirm = type(self).rename_confirm or _default_rename_confirm
             decided = confirm(self, old_id, new_id, changes, plans, src_texts)
         if decided is None:
             return None
-        chosen, plans = decided
+        if len(decided) == 3:
+            chosen, plans, remember = decided
+            if remember and self._allow_remember:
+                self._rename_memory = ({(c.scope, c.col) for c in chosen},
+                                       {(p.change.scope, p.change.col) for p in plans})
+        else:
+            chosen, plans = decided
         for c in chosen:
             if not c.scope:
                 new_row[c.col] = c.new
@@ -3853,6 +3916,7 @@ class TableEditor(QWidget):
         if item is None: return
         menu = QMenu(self)
         menu.addAction("複製", self.copy_master_item)
+        menu.addAction("快速複製（Ctrl+D，尾碼 +1）", self.quick_copy)
         menu.addAction("刪除", self.delete_master_item)
         sel = len(self._card_list.selectedItems())
         if sel >= 1:
@@ -4150,6 +4214,7 @@ class TableEditor(QWidget):
         self.status_message.emit(f"子表欄位 [{col}] 已刪除", _C["yellow"])
 
     def reload_after_config(self):
+        self._rename_memory = None
         self.cfg     = self.manager.config.get(self.table_name, {})
         cols         = list(self.df.columns)
         self.cls_key = self.cfg.get("classification_key", "") or (cols[0] if cols else "")
@@ -5690,6 +5755,7 @@ class App(QMainWindow):
         self.addAction(QAction(parent=self, shortcut=QKeySequence("Ctrl+O"), triggered=self.load_file))
         self.addAction(QAction(parent=self, shortcut=QKeySequence("Ctrl+W"), triggered=self._close_active_doc))
         self.addAction(QAction(parent=self, shortcut=QKeySequence("Ctrl+F"), triggered=self._show_search))
+        self.addAction(QAction(parent=self, shortcut=QKeySequence("Ctrl+D"), triggered=self._quick_copy_current))
 
         self._show_welcome()
         self._update_sync()
@@ -6653,6 +6719,19 @@ class App(QMainWindow):
         else:
             dlg.raise_(); dlg.activateWindow()
         dlg.focus_input()
+
+    def _current_editor(self):
+        if self._tab_widget is None:
+            return None
+        i = self._tab_widget.currentIndex()
+        return self._editors.get(self._tab_widget.tabText(i)) if i >= 0 else None
+
+    def _quick_copy_current(self):
+        """Ctrl+D：作用中窗格、目前分頁的母表快速複製（卡片清單不拿焦點，
+        所以掛在視窗層級轉給作用中的編輯器）。"""
+        ed = self._current_editor()
+        if isinstance(ed, TableEditor):
+            ed.quick_copy()
 
     def navigate_to(self, table_name, is_sub, row_idx, col=None):
         """Jump the main editor to a record (and field). Shared by global-search

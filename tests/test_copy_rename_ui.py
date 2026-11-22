@@ -159,6 +159,61 @@ def test_template_button_removed():
     print("  PASS  test_template_button_removed")
 
 
+def _select(ed, pks):
+    ed.current_cls_val = M._ALL_GROUPS
+    ed._load_cls_list(); ed._load_item_list()
+    lw = ed._card_list
+    lw.clearSelection()
+    for i in range(lw.count()):
+        idx = lw.item(i).data(M.Qt.UserRole)
+        if str(ed.df.at[idx, ed.pk_key]) in pks:
+            lw.item(i).setSelected(True)
+            ed.current_master_idx = idx
+
+
+def test_quick_copy_increments_and_inserts_after():
+    env = Env(); ed = env.editor()
+    M.TableEditor.rename_confirm = staticmethod(_accept_all)
+    _select(ed, {"Potion_Hp_01"})
+    ed.quick_copy()
+    df = env.mgr.tables["Item"]
+    assert list(df["CodeID"])[:3] == ["Potion_Hp_01", "Potion_Hp_02", "Potion_Mp_01"]
+    r = _row(env.mgr, "Potion_Hp_02")
+    assert r["Name"] == "TM_Potion_Hp_02_Name"
+    assert str(df.at[ed.current_master_idx, "CodeID"]) == "Potion_Hp_02"
+    print("  PASS  test_quick_copy_increments_and_inserts_after")
+
+
+def test_quick_copy_remember_skips_dialog():
+    env = Env(); ed = env.editor()
+    calls = []
+
+    def remember_all(parent, old, new, changes, plans, src_texts):
+        calls.append(new)
+        return changes, plans, True
+    M.TableEditor.rename_confirm = staticmethod(remember_all)
+    _select(ed, {"Potion_Hp_01"})
+    ed.quick_copy()
+    _select(ed, {"Potion_Hp_02"})
+    ed.quick_copy()
+    assert calls == ["Potion_Hp_02"], calls
+    r = _row(env.mgr, "Potion_Hp_03")
+    assert r["Name"] == "TM_Potion_Hp_03_Name"        # 記住的換 ID 選擇照樣套用
+    keys = [k for k, _ in env.texts(env.itext)]
+    assert "TM_Potion_Hp_03_Name" in keys
+    print("  PASS  test_quick_copy_remember_skips_dialog")
+
+
+def test_quick_copy_multi_selection():
+    env = Env(); ed = env.editor()
+    M.TableEditor.rename_confirm = staticmethod(_accept_all)
+    _select(ed, {"Potion_Hp_01", "Potion_Mp_01"})
+    ed.quick_copy()
+    ids = list(env.mgr.tables["Item"]["CodeID"])
+    assert ids == ["Potion_Hp_01", "Potion_Hp_02", "Potion_Mp_01", "Potion_Mp_02"], ids
+    print("  PASS  test_quick_copy_multi_selection")
+
+
 def test_copy_selects_new_items_class():
     """分類欄＝主鍵時，新項目在另一個分類 → 左側分類要跟著切過去，不能停在來源。"""
     env = Env(); ed = env.editor()
