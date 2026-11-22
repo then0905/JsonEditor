@@ -29,6 +29,7 @@ from PySide6.QtGui import (
 
 from json_data_manager import JsonDataManager, new_row_defaults
 from copy_rename import plan_changes as _cr_plan, text_plans as _cr_text_plans
+from text_store import TextStore, norm_path
 from validation import (new_rule as _v_new_rule, normalize_rule as _v_norm,
                         OPS as _V_OPS, OP_LABELS as _V_OP_LABELS,
                         COUNT_OP_LABELS as _V_COUNT_OPS,
@@ -5646,6 +5647,10 @@ class App(QMainWindow):
         self._snackbar_timer = QTimer(self)
         self._snackbar_timer.setSingleShot(True)
         self._snackbar_timer.timeout.connect(self._clear_status)
+        # 跨檔文字服務：text_ref 文字直接寫進已開（或背景開啟）的文字檔分頁
+        self._text_store = TextStore(self._find_open_mgr, self._open_doc_background,
+                                     self._on_text_changed)
+        self._boot_mgr.hooks["text_store"] = self._text_store
 
         self._setup_content()
 
@@ -5966,7 +5971,7 @@ class App(QMainWindow):
         worker.start()
 
     # ── Multi-document management ───────────────────────────────────────────────
-    def _add_document(self, manager):
+    def _add_document(self, manager, activate=True):
         tabw = QTabWidget()
         tabw.setObjectName("main-tabs")
         tabw.setDocumentMode(True)
@@ -5979,11 +5984,107 @@ class App(QMainWindow):
         self._file_bar.blockSignals(True)
         fi = self._file_bar.addTab(fname)
         self._file_bar.setTabToolTip(fi, manager.json_path or "")
-        self._file_bar.setCurrentIndex(fi)
+        if activate:
+            self._file_bar.setCurrentIndex(fi)
         self._file_bar.blockSignals(False)
+        if not activate:
+            # 背景開啟（例如被 text_ref 帶動寫入的文字檔）：只建分頁殼、不切過去
+            prev = self._active
+            self._active = len(self._docs) - 1
+            try:
+                tabw.blockSignals(True)
+                for tname in manager.tables.keys():
+                    self._editors[tname] = None
+                    tabw.addTab(QWidget(), tname)
+                tabw.blockSignals(False)
+                self._rebuild_note_tabs()
+            finally:
+                self._active = prev
+            self._update_doc_tab(fi)
+            return
         self._active = len(self._docs) - 1
         self._doc_stack.setCurrentWidget(tabw)
         self._refresh_ui()            # build this doc's table/note tabs
+
+    def _update_doc_tab(self, i):
+        """檔案列第 i 個分頁的檔名＋未存 *（非作用中的檔案也要即時反映）。"""
+        if not (0 <= i < len(self._docs)) or not hasattr(self, "_file_bar"):
+            return
+        m = self._docs[i].manager
+        self._file_bar.setTabText(i, os.path.basename(m.json_path or "未命名")
+                                  + (" *" if m.dirty else ""))
+
+    # ── 跨檔文字（TextStore 的 App 端回呼）──────────────────────────────────
+    def _doc_index_of(self, path):
+        n = norm_path(path)
+        for i, d in enumerate(self._docs):
+            if d.manager.json_path and norm_path(d.manager.json_path) == n:
+                return i
+        return -1
+
+    def _find_open_mgr(self, path):
+        i = self._doc_index_of(path)
+        return self._docs[i].manager if i >= 0 else None
+
+    def _open_doc_background(self, path):
+        if not path or not os.path.exists(path):
+            return None
+        mgr = JsonDataManager(shared=self._shared)
+        try:
+            mgr.load_json(path)
+        except Exception as e:
+            self.show_snackbar(f"無法開啟文字檔 {os.path.basename(path)}：{e}", color=_C["red"])
+            return None
+        self._add_document(mgr, activate=False)
+        self.show_snackbar(f"已在背景開啟 {os.path.basename(path)}（存檔時會一起存）",
+                           color=_C["green"])
+        return mgr
+
+    def _on_text_changed(self, path):
+        """文字檔被 TextStore 寫入 → 同步它已建立的編輯器、刷新各處文字顯示。"""
+        i = self._doc_index_of(path)
+        if i < 0:
+            return
+        doc = self._docs[i]
+        for tname, ed in doc.editors.items():
+            if ed is None:
+                continue
+            if ed.df is not doc.manager.tables.get(tname):
+                ed._reload_all()                  # 有插列 → df 換新
+            elif ed.current_master_idx is not None and ed.current_master_idx in ed.df.index:
+                ed._load_editor(ed.current_master_idx)
+        self._refresh_all_ref_displays()
+        self._update_doc_tab(i)
+        if i == self._active:
+            self._update_sync()
+
+    def _save_linked_texts(self, src_path):
+        """存完 src_path 後，連同被它帶動修改（且仍未存）的文字檔一起存。"""
+        saved, skipped = [], []
+        for p in self._text_store.linked_dirty(src_path):
+            i = self._doc_index_of(p)
+            if i < 0:
+                continue
+            doc = self._docs[i]
+            name = os.path.basename(p)
+            for ed in doc.editors.values():
+                if ed is not None:
+                    ed.flush_pending_edits()
+            doc.manager.validator.validate_all()
+            if any(v["severity"] == "error" for v in doc.manager.validator.summary()):
+                skipped.append(name)
+                continue
+            try:
+                doc.manager.save_json()
+            except Exception as e:
+                skipped.append(f"{name}（{e}）")
+                continue
+            doc.manager.invalidate_ref_cache(p)
+            self._update_doc_tab(i)
+            saved.append(name)
+        if saved or skipped:
+            self._refresh_all_ref_displays()
+        return saved, skipped
 
     def _switch_doc(self, i):
         if not (0 <= i < len(self._docs)):
@@ -6140,7 +6241,13 @@ class App(QMainWindow):
             # drop its cached rows and re-resolve references in every open doc
             self.manager.invalidate_ref_cache(saved_path)
             self._refresh_all_ref_displays()
-            self.show_snackbar("✓ 已儲存", color=_C["green"])
+            saved, skipped = self._save_linked_texts(saved_path)
+            msg = "✓ 已儲存" + (f"（連同 {'、'.join(saved)}）" if saved else "")
+            if skipped:
+                self.show_snackbar(msg + f"　⚠ {'、'.join(skipped)} 有驗證錯誤未一起存，請切過去處理",
+                                   color=_C["yellow"])
+            else:
+                self.show_snackbar(msg, color=_C["green"])
             self._update_sync()
 
         def _err(msg):
