@@ -45,7 +45,7 @@ def test_split_right_shows_other_doc():
     win.toggle_split(True)
     assert win._panes[1].doc is itext                           # 右邊 = 最近使用的另一個
     assert not win._panes[1].frame.isHidden()
-    assert _names(win) == ["Item.json", "◨ ItemText.json", "◧ CommonText.json"]
+    assert _names(win) == ["Item.json", "右｜ItemText.json", "左｜CommonText.json"]
     assert win._editors is not None and win._docs[1].editors.get("ItemText") is not None
     _close(win)
     print("  PASS  test_split_right_shows_other_doc")

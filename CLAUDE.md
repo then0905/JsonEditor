@@ -62,6 +62,32 @@
 - 驗證整合：違規標記跳過不相關格（`_validate_rule_row` 過濾），全不相關則整筆不記。
 - 測試：`tests/test_field_binding.py`、`tests/test_field_binding_ui.py`。
 
+### 複製換 ID＋文字自動建立（copy_rename / text_store）
+- 複製項目、從範本新增 → `copy_rename.plan_changes` 找出含舊 ID 的值（完整詞比對、
+  只看 string/text_ref/enum/array 欄、跳過主鍵與子表外鍵）→ `RenamePreviewDialog` 勾選。
+  測試用 `TableEditor.rename_confirm` 換掉對話框。
+- 被換掉的 text_ref 欄位 → 在文字檔建立新 key（內容複製來源文字、插在來源列之後）；
+  新 key 已存在就不建。共用文字（沒被換 ID 的）不會被複製。
+- `TextStore`（`text_store.py`，App 建立，經 `manager.hooks["text_store"]` 共享）：
+  文字檔已開在分頁 → 寫進那份記憶體資料；沒開 → 背景開成分頁（不切過去）。
+  `get_ref_text` 對已開的文字檔讀記憶體（含未存修改）。寫入後 App `_on_text_changed`
+  同步該文字檔已建立的編輯器（插列會換 df → `_reload_all`）。
+- 欄位表單的 text_ref：下方文字框可直接改（停 400ms 寫入，存檔前 `flush_ref_text`），
+  key 找不到時輸入即建立（表尾）；同 key 被多列使用時顯示「共用 N 筆」。
+- 存檔：主檔存完後 `_save_linked_texts` 連同被它帶動且未存的文字檔一起存
+  （文字檔有驗證 error 則跳過並提示）。
+- 背景執行緒一律經 `App._keep_thread` 保留參考到 `finished`，否則 done 後放掉參考
+  會讓 QThread 在執行中被銷毀而閃退（0xC0000409）。
+
+### 分割視窗
+- 頂列分割按鈕 `toggle_split()`；`_panes`（左右兩個 `_Pane`：frame＋stack＋placeholder＋doc）。
+  沒顯示的分頁元件停在隱藏的 `_park`。檔案列仍一條、索引對齊 `_docs`，
+  點檔案 = 放進作用中窗格（`_active_pane`，滑鼠按哪邊哪邊就作用中，App eventFilter）；
+  點到另一邊正在顯示的檔案 → 左右對調。分割時檔名前加「左｜」「右｜」。
+- `self._active` 仍是「作用中檔案索引」的一般整數；操作非作用中檔案用 `_ensure_editor_for(doc)`。
+- 同一個檔案不會同時出現在兩邊（每個檔案只有一組分頁元件／編輯器）。
+- 項目工具列寬度不夠（例如分割）時，`_fit_action_bar` 從右邊按鈕開始改成只留圖示。
+
 ---
 
 ## UI 結構

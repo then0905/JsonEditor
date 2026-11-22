@@ -130,6 +130,24 @@ QTabWidget#main-tabs > QTabBar::tab:hover:!selected {{
     background: rgba(255,255,255,0.03);
 }}
 
+/* ── 檔案列（多開 JSON）── */
+QTabBar#file-bar::tab {{
+    background: transparent;
+    color: {_C['txt2']};
+    padding: 5px 10px;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-top-left-radius: 6px; border-top-right-radius: 6px;
+    font-size: 12px;
+}}
+QTabBar#file-bar::tab:selected {{
+    color: {_C['txt']};
+    background: {_C['panel']};
+    border-color: {_C['border']};
+    font-weight: 600;
+}}
+QTabBar#file-bar::tab:hover:!selected {{ color: {_C['txt']}; }}
+
 /* ── Sub-table tab bar ── */
 QTabWidget#sub-tabs::pane {{
     border: none;
@@ -210,6 +228,11 @@ QTextEdit {{
     selection-background-color: {_C['accent']};
 }}
 QTextEdit:focus {{ border-color: {_C['accent']}; }}
+QTextEdit#ref-text-box {{
+    color: #FFFFFF; font-size: 13px; font-weight: 700;
+    background: {_C['code']}; border-radius: 4px;
+}}
+QTextEdit#ref-text-box[readOnly="true"] {{ color: {_C['txt2']}; font-weight: 500; }}
 QPlainTextEdit {{
     background: {_C['input']};
     border: 1px solid {_C['border']};
@@ -2792,6 +2815,8 @@ class TableEditor(QWidget):
         alo.addWidget(self._filter_edit, 1)
         alo.addWidget(_vsep())
 
+        self._action_btns = []      # [(按鈕, 原文字)]：窄的時候只留圖示
+        self._action_compact = False
         for text, role, icon, tip, slot in [
             ("新增", "success", "circle-plus", "",   self.add_master_item),
             ("範本", "",        "clipboard-plus",
@@ -2810,6 +2835,11 @@ class TableEditor(QWidget):
                 b.setFixedWidth(36)
             b.clicked.connect(slot)
             alo.addWidget(b)
+            if text:
+                self._action_btns.append((b, text))
+
+        self._action_bar = action_bar
+        action_bar.installEventFilter(self)
 
         items_page = QWidget(); items_page.setStyleSheet("background:transparent;")
         ipv = QVBoxLayout(items_page); ipv.setContentsMargins(0, 0, 0, 0); ipv.setSpacing(0)
@@ -4028,6 +4058,45 @@ class TableEditor(QWidget):
                 cv.refresh()
             except Exception:
                 pass
+
+    def eventFilter(self, obj, event):
+        if obj is getattr(self, "_action_bar", None) and event.type() == QEvent.Resize:
+            self._fit_action_bar()
+        return False
+
+    def _fit_action_bar(self):
+        """項目工具列放不下時，從右邊的按鈕開始改成只留圖示（文字移到 tooltip），
+        直到放得下為止；變寬時再依序把文字放回來。"""
+        bar = self._action_bar
+        btns = self._action_btns
+        if not btns or getattr(self, "_fitting", False):
+            return
+        self._fitting = True
+        try:
+            lay = bar.layout()
+
+            def apply(n_text):
+                for k, (b, text) in enumerate(btns):
+                    want = k < n_text
+                    if want and b.text() != text:
+                        b.setText(text)
+                        b.setMinimumWidth(0); b.setMaximumWidth(16777215)
+                        b.setToolTip(b.property("_orig_tip") or "")
+                    elif not want and b.text():
+                        if b.property("_orig_tip") is None:
+                            b.setProperty("_orig_tip", b.toolTip())
+                        orig = b.property("_orig_tip") or ""
+                        b.setText("")
+                        b.setFixedWidth(36)
+                        b.setToolTip(text + ("：" + orig if orig else ""))
+                lay.invalidate()
+                return lay.sizeHint().width() <= bar.width()
+
+            for n in range(len(btns), -1, -1):
+                if apply(n):
+                    break
+        finally:
+            self._fitting = False
 
     def _fit_right_panel(self):
         """Make the right panel's min width track what the sub-table toolbar
@@ -5817,6 +5886,7 @@ class App(QMainWindow):
         file_row.setStyleSheet(f"background:{_C['bg']}; border-bottom:1px solid {_C['border']};")
         frl = QHBoxLayout(file_row); frl.setContentsMargins(6, 4, 6, 0); frl.setSpacing(6)
         self._file_bar = QTabBar()
+        self._file_bar.setObjectName("file-bar")
         self._file_bar.setExpanding(False)
         self._file_bar.setTabsClosable(True)
         self._file_bar.setMovable(False)   # keep index aligned with _docs
@@ -6071,9 +6141,9 @@ class App(QMainWindow):
         mark = ""
         if getattr(self, "_split_on", False):
             if self._panes[0].doc is d:
-                mark = "◧ "
+                mark = "左｜"
             elif self._panes[1].doc is d:
-                mark = "◨ "
+                mark = "右｜"
         self._file_bar.setTabText(i, mark + os.path.basename(m.json_path or "未命名")
                                   + (" *" if m.dirty else ""))
 
