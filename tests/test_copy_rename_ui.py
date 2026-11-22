@@ -134,6 +134,24 @@ def test_copy_master_item_uses_same_flow():
     print("  PASS  test_copy_master_item_uses_same_flow")
 
 
+def test_copy_selects_new_items_class():
+    """分類欄＝主鍵時，新項目在另一個分類 → 左側分類要跟著切過去，不能停在來源。"""
+    env = Env(); ed = env.editor()
+    M.TableEditor.rename_confirm = staticmethod(_accept_all)
+    ed.current_master_idx = 1
+    ed.current_cls_val = ed.df.at[1, ed.cls_key]
+    orig = M.QInputDialog.getText
+    M.QInputDialog.getText = staticmethod(lambda *a, **k: ("Potion_Mp_10", True))
+    try:
+        ed.copy_master_item()
+    finally:
+        M.QInputDialog.getText = orig
+    new_idx = ed.df.index[ed.df[ed.pk_key].astype(str) == "Potion_Mp_10"][0]
+    assert ed.current_master_idx == new_idx
+    assert str(ed.current_cls_val) == str(ed.df.at[new_idx, ed.cls_key])
+    print("  PASS  test_copy_selects_new_items_class")
+
+
 def test_keep_none_only_changes_pk():
     env = Env(); ed = env.editor()
     M.TableEditor.rename_confirm = staticmethod(lambda *a: ([], []))

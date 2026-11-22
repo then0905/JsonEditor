@@ -1780,7 +1780,7 @@ class FieldEditorWidget(QWidget):
                 box.setToolTip("文字內容：直接修改會寫進外部文字檔（存檔時一起存）")
                 shared_lbl = QLabel("")
                 shared_lbl.setStyleSheet(
-                    f"color:{_C['txt3']}; font-size:10px; background:transparent;")
+                    f"color:{_C['yellow']}; font-size:11px; background:transparent;")
                 shared_lbl.hide()
                 self._ref_boxes[col] = box
                 self._ref_shared[col] = shared_lbl
@@ -3260,7 +3260,11 @@ class TableEditor(QWidget):
         self.manager.dirty = True
         made = self._create_copy_texts(decided[1])
         new_df_idx = self.df[self.df[self.pk_key].astype(str) == str(new_id)].index[0]
-        self._reload_all(select_cls=self.current_cls_val, select_idx=new_df_idx)
+        # 新項目可能落在別的分類（例如分類欄＝主鍵）→ 切到它的分類，左側清單才會跟表單一致
+        sel_cls = self.current_cls_val
+        if sel_cls != _ALL_GROUPS and self.cls_key in self.df.columns:
+            sel_cls = self.df.at[new_df_idx, self.cls_key]
+        self._reload_all(select_cls=sel_cls, select_idx=new_df_idx)
         self.status_message.emit(
             f"已複製 {old_id} → {new_id}"
             + (f"（換 ID {len(decided[0])} 處、建立文字 {made} 筆）" if decided[0] else ""),
@@ -6199,7 +6203,7 @@ class App(QMainWindow):
             if i < 0:
                 continue
             doc = self._docs[i]
-            name = os.path.basename(p)
+            name = os.path.basename(doc.manager.json_path or p)   # p 是 normcase 過的小寫路徑
             for ed in doc.editors.values():
                 if ed is not None:
                     ed.flush_pending_edits()
