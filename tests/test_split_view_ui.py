@@ -1,0 +1,139 @@
+"""分割視窗（offscreen Qt）。
+
+用法：  QT_QPA_PLATFORM=offscreen .venv/Scripts/python.exe tests/test_split_view_ui.py
+"""
+import os
+import sys
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from test_copy_rename_ui import Env, M, app  # noqa: E402
+from PySide6.QtWidgets import QApplication
+from json_data_manager import JsonDataManager
+
+
+def make_app(files=("item", "itext", "ctext")):
+    env = Env()
+    os.chdir(env.tmp)
+    win = M.App()
+    win.resize(1400, 800)
+    docs = []
+    for k in files:
+        m = JsonDataManager(shared=win._shared)
+        m.load_json(getattr(env, k))
+        win._add_document(m)
+        QApplication.processEvents()
+        docs.append(win._docs[-1])
+    return env, win, docs
+
+
+def _close(win):
+    for d in win._docs:
+        d.manager.dirty = False
+    win.close()
+
+
+def _names(win):
+    return [win._file_bar.tabText(i) for i in range(win._file_bar.count())]
+
+
+def test_split_right_shows_other_doc():
+    env, win, (item, itext, ctext) = make_app()
+    assert win._panes[0].doc is ctext and win._active == 2      # 最後開的在左邊
+    win.toggle_split(True)
+    assert win._panes[1].doc is itext                           # 右邊 = 最近使用的另一個
+    assert not win._panes[1].frame.isHidden()
+    assert _names(win) == ["Item.json", "◨ ItemText.json", "◧ CommonText.json"]
+    assert win._editors is not None and win._docs[1].editors.get("ItemText") is not None
+    _close(win)
+    print("  PASS  test_split_right_shows_other_doc")
+
+
+def test_click_file_goes_to_active_pane_and_swaps():
+    env, win, (item, itext, ctext) = make_app()
+    win.toggle_split(True)                                      # 左 ctext / 右 itext
+    win._set_active_pane(1)
+    assert win._active == 1 and win.manager is itext.manager
+    win._file_bar.setCurrentIndex(0)                            # 右邊改顯示 Item
+    assert win._panes[1].doc is item and win._panes[0].doc is ctext
+    win._file_bar.setCurrentIndex(2)                            # 點左邊正在顯示的 → 對調
+    assert win._panes[1].doc is ctext and win._panes[0].doc is item
+    assert win._active == 2 and win._active_pane == 1
+    _close(win)
+    print("  PASS  test_click_file_goes_to_active_pane_and_swaps")
+
+
+def test_close_doc_in_other_pane_refills():
+    env, win, (item, itext, ctext) = make_app()
+    win.toggle_split(True)                                      # 左 ctext(作用) / 右 itext
+    win._close_doc(1)                                           # 關掉右邊的 ItemText
+    assert len(win._docs) == 2
+    assert win._panes[0].doc is ctext and win._panes[1].doc is item
+    assert win.manager is ctext.manager                         # 作用中仍是左邊
+    _close(win)
+    print("  PASS  test_close_doc_in_other_pane_refills")
+
+
+def test_close_active_left_moves_right_over():
+    env, win, docs = make_app(("item", "itext"))
+    item, itext = docs
+    win.toggle_split(True)                                      # 左 itext(作用) / 右 item
+    win._close_doc(1)
+    assert win._panes[0].doc is item and win._panes[1].doc is None
+    assert win._panes[1].stack.currentWidget() is win._panes[1].placeholder
+    assert win.manager is item.manager
+    _close(win)
+    print("  PASS  test_close_active_left_moves_right_over")
+
+
+def test_single_doc_split_shows_placeholder():
+    env, win, (item,) = make_app(("item",))
+    win.toggle_split(True)
+    assert win._panes[1].doc is None
+    assert win._panes[1].stack.currentWidget() is win._panes[1].placeholder
+    _close(win)
+    print("  PASS  test_single_doc_split_shows_placeholder")
+
+
+def test_unsplit_keeps_active_side():
+    env, win, (item, itext, ctext) = make_app()
+    win.toggle_split(True)
+    win._set_active_pane(1)                                     # 作用中 = 右邊 itext
+    win.toggle_split(False)
+    assert win._panes[1].frame.isHidden()
+    assert win._panes[0].doc is itext and win.manager is itext.manager
+    assert len(win._docs) == 3                                  # 沒有關檔
+    assert _names(win) == ["Item.json", "ItemText.json", "CommonText.json"]
+    _close(win)
+    print("  PASS  test_unsplit_keeps_active_side")
+
+
+def test_mouse_press_sets_active_pane():
+    env, win, (item, itext, ctext) = make_app()
+    win.toggle_split(True)
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    target = itext.tab_widget
+    ev = QMouseEvent(QEvent.MouseButtonPress, QPointF(5, 5), QPointF(5, 5),
+                     Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+    win.eventFilter(target, ev)
+    assert win._active_pane == 1 and win.manager is itext.manager
+    _close(win)
+    print("  PASS  test_mouse_press_sets_active_pane")
+
+
+if __name__ == "__main__":
+    tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
+    failed = 0
+    for fn in tests:
+        try:
+            fn()
+        except Exception as e:
+            failed += 1
+            import traceback
+            print(f"  FAIL  {fn.__name__}: {e}")
+            traceback.print_exc()
+    print(f"\n{len(tests) - failed}/{len(tests)} passed")
+    sys.exit(1 if failed else 0)

@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import (
     Qt, Signal, QAbstractTableModel, QModelIndex,
-    QTimer, QSize, QThread, QRect, QRectF, QPoint, QStringListModel,
+    QTimer, QSize, QThread, QRect, QRectF, QPoint, QStringListModel, QEvent,
 )
 from PySide6.QtGui import (
     QAction, QColor, QKeySequence, QFont, QBrush,
@@ -5628,6 +5628,17 @@ class _Doc:
         self.note_floats: dict[str, dict] = {}
 
 
+class _Pane:
+    """分割視窗的一個窗格：外框＋放「目前顯示檔案的分頁元件」的堆疊。"""
+    __slots__ = ("frame", "stack", "placeholder", "doc")
+
+    def __init__(self, frame, stack, placeholder):
+        self.frame = frame
+        self.stack = stack
+        self.placeholder = placeholder
+        self.doc = None          # 目前顯示的 _Doc（None = 顯示提示）
+
+
 class App(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -5779,6 +5790,12 @@ class App(QMainWindow):
             b.setToolTip(tip)
             b.clicked.connect(slot)
             tlo.addWidget(b)
+        self._split_btn = _mk_btn("", "ghost", icon="columns")
+        self._split_btn.setFixedSize(36, 34)
+        self._split_btn.setCheckable(True)
+        self._split_btn.setToolTip("分割視窗：左右各顯示一個 JSON（點檔案列＝放進作用中的那一邊）")
+        self._split_btn.clicked.connect(lambda _=False: self.toggle_split())
+        tlo.addWidget(self._split_btn)
 
         clo.addWidget(topbar)
 
@@ -5802,7 +5819,7 @@ class App(QMainWindow):
         self._file_bar = QTabBar()
         self._file_bar.setExpanding(False)
         self._file_bar.setTabsClosable(True)
-        self._file_bar.setMovable(False)   # keep index aligned with _docs/_doc_stack
+        self._file_bar.setMovable(False)   # keep index aligned with _docs
         self._file_bar.setDrawBase(False)
         self._file_bar.currentChanged.connect(self._switch_doc)
         self._file_bar.tabCloseRequested.connect(self._close_doc)
@@ -5811,8 +5828,31 @@ class App(QMainWindow):
         add_btn.clicked.connect(self.load_file)
         frl.addWidget(self._file_bar, 1); frl.addWidget(add_btn)
         dpl.addWidget(file_row)
-        self._doc_stack = QStackedWidget()
-        dpl.addWidget(self._doc_stack, 1)
+        # 分割視窗：兩個窗格（右邊預設隱藏）；沒在窗格顯示的分頁元件停在隱藏的 _park
+        self._park = QStackedWidget(docs_page)
+        self._park.hide()
+        self._splitter = QSplitter(Qt.Horizontal)
+        self._splitter.setChildrenCollapsible(False)
+        self._splitter.setHandleWidth(4)
+        self._panes = []
+        for _ in range(2):
+            frame = QFrame(); frame.setObjectName("doc-pane")
+            fl = QVBoxLayout(frame); fl.setContentsMargins(0, 0, 0, 0); fl.setSpacing(0)
+            stack = QStackedWidget()
+            ph = QLabel("從上方檔案列選一個檔案，放進這一邊")
+            ph.setAlignment(Qt.AlignCenter)
+            ph.setStyleSheet(f"color:{_C['txt3']}; font-size:13px; background:transparent;")
+            stack.addWidget(ph)
+            fl.addWidget(stack)
+            self._splitter.addWidget(frame)
+            self._panes.append(_Pane(frame, stack, ph))
+        self._panes[1].frame.hide()
+        self._split_on = False
+        self._active_pane = 0
+        self._mru = []            # 最近使用的 _Doc（開分割時右邊挑這個）
+        dpl.addWidget(self._splitter, 1)
+        QApplication.instance().installEventFilter(self)
+        self._style_panes()
         self._stack.addWidget(docs_page)
         self._docs_page = docs_page
         self._empty_tabs = QTabWidget()   # harmless fallback when no doc is active
@@ -5874,8 +5914,7 @@ class App(QMainWindow):
             self._path_lbl.setText("")
         # reflect dirty state on the active file tab
         if 0 <= self._active < len(self._docs) and hasattr(self, "_file_bar"):
-            fname = os.path.basename(self.manager.json_path or "未命名")
-            self._file_bar.setTabText(self._active, fname + (" *" if dirty else ""))
+            self._update_doc_tab(self._active)
 
     def show_snackbar(self, text: str, duration_ms: int = 3000, color: str = ""):
         self._status_lbl.setText(text)
@@ -5979,7 +6018,7 @@ class App(QMainWindow):
         tabw.tabBar().setContextMenuPolicy(Qt.CustomContextMenu)
         tabw.tabBar().customContextMenuRequested.connect(self._note_tab_menu)
         self._docs.append(_Doc(manager, tabw))
-        self._doc_stack.addWidget(tabw)
+        self._park.addWidget(tabw)
         fname = os.path.basename(manager.json_path or "未命名")
         self._file_bar.blockSignals(True)
         fi = self._file_bar.addTab(fname)
@@ -6003,15 +6042,26 @@ class App(QMainWindow):
             self._update_doc_tab(fi)
             return
         self._active = len(self._docs) - 1
-        self._doc_stack.setCurrentWidget(tabw)
+        self._show_in_pane(self._active_pane, self._docs[-1])
+        if self._docs[-1] in self._mru:
+            self._mru.remove(self._docs[-1])
+        self._mru.insert(0, self._docs[-1])
         self._refresh_ui()            # build this doc's table/note tabs
+        self._sync_file_bar()
 
     def _update_doc_tab(self, i):
         """檔案列第 i 個分頁的檔名＋未存 *（非作用中的檔案也要即時反映）。"""
         if not (0 <= i < len(self._docs)) or not hasattr(self, "_file_bar"):
             return
-        m = self._docs[i].manager
-        self._file_bar.setTabText(i, os.path.basename(m.json_path or "未命名")
+        d = self._docs[i]
+        m = d.manager
+        mark = ""
+        if getattr(self, "_split_on", False):
+            if self._panes[0].doc is d:
+                mark = "◧ "
+            elif self._panes[1].doc is d:
+                mark = "◨ "
+        self._file_bar.setTabText(i, mark + os.path.basename(m.json_path or "未命名")
                                   + (" *" if m.dirty else ""))
 
     # ── 跨檔文字（TextStore 的 App 端回呼）──────────────────────────────────
@@ -6087,13 +6137,122 @@ class App(QMainWindow):
         return saved, skipped
 
     def _switch_doc(self, i):
+        """把第 i 個檔案放進作用中的窗格（若另一邊正顯示它 → 左右對調）。"""
         if not (0 <= i < len(self._docs)):
             return
+        doc = self._docs[i]
+        ap = self._active_pane
+        if self._split_on:
+            other = self._panes[1 - ap]
+            if other.doc is doc:
+                mine = self._panes[ap].doc
+                self._show_in_pane(ap, None)
+                self._show_in_pane(1 - ap, mine)       # 對調（mine 可能是 None）
+        self._show_in_pane(ap, doc)
         self._active = i
-        self._doc_stack.setCurrentWidget(self._docs[i].tab_widget)
+        if doc in self._mru:
+            self._mru.remove(doc)
+        self._mru.insert(0, doc)
         self._show_editor()
         self._ensure_editor(self._tab_widget.currentIndex())
+        self._sync_file_bar()
         self._update_sync()
+
+    # ── 分割視窗 ───────────────────────────────────────────────────────────────
+    def _show_in_pane(self, p, doc):
+        """窗格 p 改顯示 doc（None = 提示文字）；原本顯示的分頁元件停回 _park。"""
+        pane = self._panes[p]
+        if pane.doc is doc:
+            return
+        if pane.doc is not None and pane.doc in self._docs:
+            pane.stack.removeWidget(pane.doc.tab_widget)
+            self._park.addWidget(pane.doc.tab_widget)
+        pane.doc = doc
+        if doc is None:
+            pane.stack.setCurrentWidget(pane.placeholder)
+        else:
+            self._park.removeWidget(doc.tab_widget)
+            pane.stack.addWidget(doc.tab_widget)
+            pane.stack.setCurrentWidget(doc.tab_widget)
+            doc.tab_widget.show()
+
+    def _sync_file_bar(self):
+        """檔案列目前分頁＝作用中檔案；分割時更新 ◧/◨ 標記。"""
+        self._file_bar.blockSignals(True)
+        if 0 <= self._active < len(self._docs):
+            self._file_bar.setCurrentIndex(self._active)
+        self._file_bar.blockSignals(False)
+        for j in range(len(self._docs)):
+            self._update_doc_tab(j)
+
+    def _style_panes(self):
+        for k, pane in enumerate(self._panes):
+            on = self._split_on and k == self._active_pane
+            pane.frame.setStyleSheet(
+                f"QFrame#doc-pane{{border-top:2px solid "
+                f"{_C['accent'] if on else 'transparent'}; background:transparent;}}")
+
+    def _set_active_pane(self, p):
+        if p == self._active_pane or not self._split_on:
+            return
+        self._active_pane = p
+        doc = self._panes[p].doc
+        self._active = self._docs.index(doc) if doc in self._docs else -1
+        self._style_panes()
+        self._sync_file_bar()
+        self._update_sync()
+
+    def toggle_split(self, on=None):
+        on = (not self._split_on) if on is None else bool(on)
+        self._split_btn.setChecked(on)
+        if on == self._split_on:
+            return
+        self._split_on = on
+        right = self._panes[1]
+        if on:
+            left_doc = self._panes[0].doc
+            pick = next((d for d in self._mru if d is not left_doc and d in self._docs), None)
+            if pick is None:
+                pick = next((d for d in self._docs if d is not left_doc), None)
+            self._show_in_pane(1, pick)
+            right.frame.show()
+            if pick is not None:
+                self._ensure_editor_for(pick)
+            w = max(self._splitter.width(), 2)
+            self._splitter.setSizes([w // 2, w - w // 2])
+        else:
+            keep = self._panes[self._active_pane].doc
+            self._show_in_pane(1, None)
+            right.frame.hide()
+            self._active_pane = 0
+            if keep is not None and keep is not self._panes[0].doc:
+                self._show_in_pane(0, keep)       # 關分割時留下作用中那一邊的檔案
+            if self._panes[0].doc is None and self._docs:
+                self._show_in_pane(0, self._mru[0] if self._mru else self._docs[0])
+            d = self._panes[0].doc
+            self._active = self._docs.index(d) if d in self._docs else -1
+        self._style_panes()
+        self._sync_file_bar()
+        self._update_sync()
+
+    def _ensure_editor_for(self, doc):
+        """替非作用中的檔案建立它目前分頁的編輯器（暫時切換作用中檔案）。"""
+        prev = self._active
+        self._active = self._docs.index(doc)
+        try:
+            self._ensure_editor(doc.tab_widget.currentIndex())
+        finally:
+            self._active = prev
+
+    def eventFilter(self, obj, event):
+        # 分割時：在哪一邊按滑鼠，哪一邊就是作用中窗格
+        if (event.type() == QEvent.MouseButtonPress and getattr(self, "_split_on", False)
+                and isinstance(obj, QWidget)):
+            for k, pane in enumerate(self._panes):
+                if pane.frame is obj or pane.frame.isAncestorOf(obj):
+                    self._set_active_pane(k)
+                    break
+        return False
 
     def _close_active_doc(self):
         if self._docs:
@@ -6111,9 +6270,16 @@ class App(QMainWindow):
                 return
         self._active = i                    # so _close_all_note_floats targets it
         self._close_all_note_floats()
-        self._doc_stack.removeWidget(doc.tab_widget)
+        for pane in self._panes:
+            if pane.doc is doc:
+                pane.stack.removeWidget(doc.tab_widget)
+                pane.doc = None
+                pane.stack.setCurrentWidget(pane.placeholder)
+        self._park.removeWidget(doc.tab_widget)
         doc.tab_widget.deleteLater()
         del self._docs[i]
+        if doc in self._mru:
+            self._mru.remove(doc)
         self._file_bar.blockSignals(True)
         self._file_bar.removeTab(i)
         self._file_bar.blockSignals(False)
@@ -6123,12 +6289,30 @@ class App(QMainWindow):
             self._show_welcome()
             self._update_sync()
             return
-        new_i = min(i, len(self._docs) - 1)
+        left, right = self._panes
+        if left.doc is None and right.doc is not None:
+            moved = right.doc                      # 左邊空了 → 右邊的搬過去
+            self._show_in_pane(1, None)
+            self._show_in_pane(0, moved)
+            if self._active_pane == 1:
+                self._active_pane = 0
+        for k in ((0, 1) if self._split_on else (0,)):
+            pane = self._panes[k]
+            if pane.doc is None:
+                shown = [p.doc for p in self._panes if p.doc is not None]
+                pick = next((d for d in self._mru if d not in shown), None) \
+                    or next((d for d in self._docs if d not in shown), None)
+                self._show_in_pane(k, pick)
+                if pick is not None and k != self._active_pane:
+                    self._ensure_editor_for(pick)
+        act = self._panes[self._active_pane].doc
+        if act is None:
+            self._active_pane = 0
+            act = self._panes[0].doc
+        new_i = self._docs.index(act) if act in self._docs else min(i, len(self._docs) - 1)
         self._active = -1                   # force _switch_doc to re-apply
-        self._file_bar.blockSignals(True)
-        self._file_bar.setCurrentIndex(new_i)
-        self._file_bar.blockSignals(False)
         self._switch_doc(new_i)
+        self._style_panes()
 
     # ── Config path validation (offer to re-pick stale external paths) ──────────
     def _store_path(self, p, base):
@@ -6375,6 +6559,13 @@ class App(QMainWindow):
         self.show_snackbar(f"已載入 {len(tables)} 個資料表")
 
     def _on_tab_changed(self, idx):
+        tw = self.sender()
+        for d in self._docs:
+            if d.tab_widget is tw:
+                if self._docs.index(d) != self._active:
+                    self._ensure_editor_for(d)    # 非作用中窗格的分頁切換
+                    return
+                break
         self._ensure_editor(idx)
 
     def _ensure_editor(self, idx):
