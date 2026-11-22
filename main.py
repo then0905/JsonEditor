@@ -1533,6 +1533,7 @@ class ArrayDelegate(QStyledItemDelegate):
 class FieldEditorWidget(QWidget):
     """Build-once field form with indigo ● dots and dirty-state highlighting."""
     field_changed = Signal(str, object)
+    multi_commit = Signal(str, object)     # 批次模式：欄位編輯完成（失焦／選定）才發
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1556,6 +1557,11 @@ class FieldEditorWidget(QWidget):
         self._table_name  = None
         self._manager     = None
         self._built       = False
+        self._multi       = False   # 批次模式（多選）
+        self._multi_rows  = None
+        self._multi_pk    = None
+        self._pending     = {}      # 批次模式：col → 還沒確認的新值
+        self._w2col       = {}      # 欄位元件 → col（失焦判斷用）
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -1828,7 +1834,76 @@ class FieldEditorWidget(QWidget):
             self._grp_widgets[col] = (grp, sep)
 
         self._form_lo.addStretch(1)
+        self._w2col = {w: c for c, w in self._widgets.items()}
+        for w in self._widgets.values():
+            w.installEventFilter(self)
         self._built = True
+
+    # ── 批次模式（多選一起改）──────────────────────────────────────────────
+    def in_multi(self):
+        return self._multi
+
+    def eventFilter(self, obj, ev):
+        if self._multi and ev.type() == QEvent.FocusOut:
+            col = self._w2col.get(obj)
+            if col is not None and col in self._pending:
+                self.multi_commit.emit(col, self._pending.pop(col))
+        return False
+
+    def note_pending(self, col, value):
+        """批次模式下的欄位變動：選單／勾選／陣列立刻送出，文字類等失焦再送。"""
+        if self._col_types.get(col) in ("bool", "enum", "array"):
+            self._pending.pop(col, None)
+            self.multi_commit.emit(col, value)
+        else:
+            self._pending[col] = value
+
+    @staticmethod
+    def _same_text(v):
+        if v is None or (isinstance(v, float) and v != v):
+            return ""
+        return str(v)
+
+    def load_multi(self, rows, idxs, pk_col):
+        """顯示多筆：各筆相同的欄位顯示該值，不同的留空並顯示「（多個值）」。
+        主鍵與文字內容框唯讀。"""
+        self._multi, self._multi_rows, self._multi_pk = True, rows, pk_col
+        self._pending.clear()
+        data, mixed = {}, set()
+        for col in self._widgets:
+            vals = {self._same_text(v) for v in rows[col]} if col in rows.columns else {""}
+            if len(vals) == 1:
+                data[col] = rows[col].iloc[0] if col in rows.columns else ""
+            else:
+                data[col] = ""
+                mixed.add(col)
+        self.load_row(pd.Series(data), None)
+        for col, w in self._widgets.items():
+            if hasattr(w, "setPlaceholderText"):
+                w.setPlaceholderText("（多個值）" if col in mixed else "")
+        pk_w = self._widgets.get(pk_col)
+        if pk_w is not None and hasattr(pk_w, "setReadOnly"):
+            pk_w.setReadOnly(True)
+            pk_w.setToolTip("多選時不能改主鍵")
+        for box in self._ref_boxes.values():
+            box.setReadOnly(True)
+            box.setPlaceholderText("（多選時不能改文字內容）")
+        for lbl in self._ref_shared.values():
+            lbl.hide()
+
+    def exit_multi(self):
+        if not self._multi:
+            return
+        self._multi = False
+        self._pending.clear()
+        for w in self._widgets.values():
+            if hasattr(w, "setPlaceholderText"):
+                w.setPlaceholderText("")
+        pk_w = self._widgets.get(self._multi_pk)
+        if pk_w is not None and hasattr(pk_w, "setReadOnly"):
+            pk_w.setReadOnly(False)
+            pk_w.setToolTip("")
+        self._multi_rows = None
 
     # ── Quick-nav focus (from search results / compare view) ────────────────────
     def focus_field(self, col):
@@ -3033,12 +3108,16 @@ class TableEditor(QWidget):
     # 複製換 ID 的確認函式（None = 開 RenamePreviewDialog）；測試可換成替身
     # 簽名：(parent, old_id, new_id, changes, plans, src_texts) -> (changes, plans) | None
     rename_confirm = None
+    # 批次修改／刪除的確認函式（None = QMessageBox）；簽名 (parent, n, col, value) -> bool
+    # col 為 None 表示「刪除 n 筆」
+    multi_confirm = None
 
     def __init__(self, table_name, manager, parent=None):
         super().__init__(parent)
         self.table_name = table_name
         self.manager    = manager
         self._conds = []                  # 條件過濾：[(欄, 值, 是否陣列欄)]
+        self._multi_idxs = None           # 多選批次模式中的列 index（None = 一般模式）
         self._allow_remember = False      # 只有快速複製允許「不再詢問」
         self._rename_memory = None        # (勾選的 (scope, col), 建立文字的 (scope, col))
         self.df         = manager.tables[table_name]
@@ -3205,6 +3284,7 @@ class TableEditor(QWidget):
         self._card_list.setFocusPolicy(Qt.NoFocus)
         self._card_list.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self._card_list.currentItemChanged.connect(self._on_item_changed)
+        self._card_list.itemSelectionChanged.connect(self._on_selection_changed)
         self._card_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self._card_list.customContextMenuRequested.connect(self._item_ctx_menu)
         ipv.addWidget(self._card_list, 1)
@@ -3364,6 +3444,11 @@ class TableEditor(QWidget):
         self._sub_tabs.setDocumentMode(True)
         self._sub_tabs.currentChanged.connect(self._sync_sub_picker)
         sv.addWidget(self._sub_tabs, 1)
+        self._multi_sub_lbl = QLabel("多選時不編輯子表")
+        self._multi_sub_lbl.setAlignment(Qt.AlignCenter)
+        self._multi_sub_lbl.setStyleSheet(f"color:{_C['txt3']}; background:transparent; padding:16px;")
+        self._multi_sub_lbl.hide()
+        sv.addWidget(self._multi_sub_lbl)
         sub_area.setMinimumHeight(110)     # ensure header + tab bar always visible
         rsplit.addWidget(sub_area)
 
@@ -3560,7 +3645,17 @@ class TableEditor(QWidget):
             if df_idx == self.current_master_idx:
                 self._card_list.setCurrentItem(item)
 
+        if self._multi_idxs is not None:
+            keep = set(self._multi_idxs)
+            for i in range(self._card_list.count()):
+                it = self._card_list.item(i)
+                if it.data(Qt.UserRole) in keep:
+                    it.setSelected(True)
         self._card_list.blockSignals(False)
+        if self._multi_idxs is not None:
+            vis = {it.data(Qt.UserRole) for it in self._card_list.selectedItems()}
+            if vis != set(self._multi_idxs):
+                self._on_selection_changed()          # 有些被濾掉 → 依可見的重算
         shown = self._card_list.count()
         self._count_lbl.setText(f"顯示 {shown}／{len(self.df)}")
         self._chip_bar.setVisible(bool(self._conds))
@@ -3678,6 +3773,8 @@ class TableEditor(QWidget):
 
     def _on_item_changed(self, cur, _prev):
         if cur is None: return
+        if len(self._card_list.selectedItems()) >= 2:
+            return                      # 多選：交給 _on_selection_changed（批次模式）
         self._load_editor(cur.data(Qt.UserRole))
 
     def add_master_item(self):
@@ -3972,6 +4069,20 @@ class TableEditor(QWidget):
         return made
 
     def delete_master_item(self):
+        if self._multi_idxs is not None:
+            idxs = [i for i in self._multi_idxs if i in self.df.index]
+            if not idxs or not self._ask_multi(len(idxs), None, None):
+                return
+            self._exit_multi()
+            self.df.drop(idxs, inplace=True)
+            self.df.reset_index(drop=True, inplace=True)
+            self.manager.tables[self.table_name] = self.df
+            self.manager.dirty = True
+            self.current_master_idx = None
+            self._reload_all(select_cls=self.current_cls_val)
+            self._clear_form()
+            self.status_message.emit(f"已刪除 {len(idxs)} 筆", _C["yellow"])
+            return
         if self.current_master_idx is None: return
         pk = str(self.df.at[self.current_master_idx, self.pk_key])
         self.df.drop(self.current_master_idx, inplace=True)
@@ -4019,11 +4130,7 @@ class TableEditor(QWidget):
             f"font-weight:700; background:transparent;"
         )
 
-        if self._field_panel is None:
-            self._field_panel = FieldEditorWidget(self._field_container)
-            self._field_panel.field_changed.connect(self._on_field_change)
-            self._field_container.layout().addWidget(self._field_panel)
-            self._field_panel.build_for(self.df, self.cfg, self.table_name, self.manager)
+        self._ensure_field_panel()
 
         self._field_panel.show()
         self._field_panel.load_row(row_data, df_idx)
@@ -4031,6 +4138,76 @@ class TableEditor(QWidget):
         self._field_panel.refresh_array_suggestions()
         self._update_json(row_data)
         self._refresh_sub_tables()
+
+    def _ensure_field_panel(self):
+        if self._field_panel is None:
+            self._field_panel = FieldEditorWidget(self._field_container)
+            self._field_panel.field_changed.connect(self._on_field_change)
+            self._field_panel.multi_commit.connect(self._on_multi_commit)
+            self._field_container.layout().addWidget(self._field_panel)
+            self._field_panel.build_for(self.df, self.cfg, self.table_name, self.manager)
+        return self._field_panel
+
+    # ── 多選一起改 ─────────────────────────────────────────────────────────
+    def _on_selection_changed(self):
+        idxs = [it.data(Qt.UserRole) for it in self._card_list.selectedItems()]
+        idxs = sorted((i for i in idxs if i in self.df.index), key=self.df.index.get_loc)
+        if len(idxs) >= 2:
+            self._enter_multi(idxs)
+            return
+        was_multi = self._multi_idxs is not None
+        if was_multi:
+            self._exit_multi()
+        if idxs and (was_multi or self.current_master_idx != idxs[0]):
+            self._load_editor(idxs[0])
+        elif not idxs and was_multi:
+            self._clear_form()
+
+    def _enter_multi(self, idxs):
+        if self._multi_idxs is None:
+            self.flush_pending_edits()
+        self._multi_idxs = list(idxs)
+        self.current_master_idx = None
+        self.current_master_pk = None
+        fp = self._ensure_field_panel()
+        fp.show()
+        fp.load_multi(self.df.loc[self._multi_idxs], self._multi_idxs, self.pk_key)
+        self._panel_hdr.setText(f"已選 {len(self._multi_idxs)} 筆")
+        self._panel_hdr.setStyleSheet(
+            f"color:{_C['txtAcc']}; font-size:13px; font-weight:700; background:transparent;")
+        self._sub_tabs.hide()
+        self._multi_sub_lbl.show()
+
+    def _exit_multi(self):
+        self._multi_idxs = None
+        if self._field_panel is not None:
+            self._field_panel.exit_multi()
+        self._sub_tabs.show()
+        self._multi_sub_lbl.hide()
+
+    def _ask_multi(self, n, col, value):
+        fn = type(self).multi_confirm
+        if fn is not None:
+            return bool(fn(self, n, col, value))
+        msg = (f"刪除選取的 {n} 筆？" if col is None
+               else f"把 {n} 筆的 {col} 改成「{value}」？")
+        return QMessageBox.question(self, "批次修改" if col else "批次刪除", msg,
+                                    QMessageBox.Yes | QMessageBox.No) == QMessageBox.Yes
+
+    def _on_multi_commit(self, col, value):
+        idxs = [i for i in (self._multi_idxs or []) if i in self.df.index]
+        if len(idxs) < 2:
+            return
+        if self._ask_multi(len(idxs), col, value):
+            for i in idxs:
+                self.manager.update_cell(self.table_name, i, col, value)
+            self._refresh_validation_visuals()
+            self._load_item_list()
+            if col == self.cls_key:
+                self._load_cls_list()
+            self.status_message.emit(f"已把 {len(idxs)} 筆的 {col} 改成「{value}」", _C["green"])
+        if self._multi_idxs is not None and self._field_panel is not None:
+            self._field_panel.load_multi(self.df.loc[self._multi_idxs], self._multi_idxs, self.pk_key)
 
     def add_to_compare(self):
         idxs = [it.data(Qt.UserRole) for it in self._card_list.selectedItems()]
@@ -4077,6 +4254,10 @@ class TableEditor(QWidget):
         win.deleteLater()
 
     def _on_field_change(self, col, value):
+        if self._multi_idxs is not None and self._field_panel is not None \
+                and self._field_panel.in_multi():
+            self._field_panel.note_pending(col, value)
+            return
         if self.current_master_idx is None: return
         self.manager.update_cell(self.table_name, self.current_master_idx, col, value)
         # If the edited column drives the left/middle lists, refresh them so the
@@ -4605,9 +4786,13 @@ class TableEditor(QWidget):
         連只留圖示都放不下（例如分割視窗）→ 整組按鈕移到第二列。變寬時依序還原。"""
         bar = self._action_bar
         btns = self._action_btns
-        if not btns or getattr(self, "_fitting", False):
+        if not btns:
+            return
+        if getattr(self, "_fitting", False):
+            self._refit_pending = True          # 調整途中又被改尺寸 → 結束後再算一次
             return
         self._fitting = True
+        self._refit_pending = False
         try:
             row2, box = self._action_row2, self._btn_box
 
@@ -4637,6 +4822,7 @@ class TableEditor(QWidget):
                         b.setFixedWidth(36)
                         b.setToolTip(text + ("：" + orig if orig else ""))
                 box.layout().invalidate()
+                box.updateGeometry()             # 外層版面快取了舊尺寸，要通知重算
                 lay = row2.layout() if in_row2 else bar.layout()
                 lay.invalidate()
                 return lay.sizeHint().width() <= bar.width()
@@ -4648,6 +4834,9 @@ class TableEditor(QWidget):
                         return
         finally:
             self._fitting = False
+            if getattr(self, "_refit_pending", False):
+                self._refit_pending = False
+                QTimer.singleShot(0, self._fit_action_bar)
 
     def _fit_right_panel(self):
         """Make the right panel's min width track what the sub-table toolbar

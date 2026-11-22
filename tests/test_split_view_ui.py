@@ -137,6 +137,23 @@ def test_narrow_action_bar_moves_buttons_to_second_row():
     print("  PASS  test_narrow_action_bar_moves_buttons_to_second_row")
 
 
+def test_action_bar_returns_to_one_row_when_icons_fit():
+    """從第二列變寬到「只留圖示放得下、帶文字放不下」→ 要回第一列（只留圖示）。"""
+    env, win, (item, itext, ctext) = make_app()
+    win._switch_doc(0)
+    ed = win._editors["Item"]
+    ed._action_bar.resize(260, 50); ed._fit_action_bar()
+    assert ed._btn_box.parent() is ed._action_row2
+    from PySide6.QtWidgets import QPushButton
+    n_btn = len(ed._btn_box.findChildren(QPushButton))
+    row1 = ed._action_bar.layout().sizeHint().width()            # 第一列（不含按鈕）
+    need = row1 + 6 + n_btn * 36 + 6 * (n_btn - 1) + 10
+    ed._action_bar.resize(need, 50); ed._fit_action_bar()
+    assert ed._btn_box.parent() is ed._action_bar, need
+    _close(win)
+    print("  PASS  test_action_bar_returns_to_one_row_when_icons_fit")
+
+
 def test_ctrl_d_quick_copies_in_active_editor():
     env, win, (item, itext, ctext) = make_app()
     win._switch_doc(0)
