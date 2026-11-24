@@ -15,10 +15,14 @@ from fill_rules import placeholders
 KIND_PK, KIND_TEXT, KIND_SHARED, KIND_VALUE = "pk", "text", "shared", "value"
 
 
-def column_kinds(columns, pk, base_row, text_cols) -> dict:
-    """依底稿那筆決定每欄的種類；還沒有底稿時文字欄一律先當 text。"""
+def column_kinds(columns, pk, base_row, text_cols, extra_ids=()) -> dict:
+    """依底稿那筆決定每欄的種類；還沒有底稿時文字欄一律先當 text。
+    extra_ids：建立時也會被換掉的 ID（底稿反推出的來源 ID），key 含它們的文字欄也算 text。"""
     out = {}
-    pat = id_pattern(str(base_row.get(pk, ""))) if base_row and base_row.get(pk) else None
+    ids = [str(base_row.get(pk, ""))] if base_row and base_row.get(pk) else []
+    ids += [str(x) for x in extra_ids or () if str(x or "")]
+    pats = [id_pattern(i) for i in ids]
+    pat = pats or None
     for col in columns:
         if col == pk:
             out[col] = KIND_PK
@@ -27,7 +31,8 @@ def column_kinds(columns, pk, base_row, text_cols) -> dict:
                 out[col] = KIND_TEXT
             else:
                 v = base_row.get(col)
-                out[col] = KIND_TEXT if isinstance(v, str) and pat.search(v) else KIND_SHARED
+                hit = isinstance(v, str) and any(p.search(v) for p in pat)
+                out[col] = KIND_TEXT if hit else KIND_SHARED
         else:
             out[col] = KIND_VALUE
     return out
@@ -50,6 +55,12 @@ def rule_to_cells(rule: dict, kinds: dict) -> dict:
         if v:
             cells[col] = str(v)
     return cells
+
+
+def kept_field_patterns(rule: dict, kinds: dict) -> dict:
+    """舊規則裡表單表達不了的 field_patterns（設在文字欄、或表裡沒有的欄）：原樣保留、存檔時併回去。"""
+    return {c: v for c, v in ((rule or {}).get("field_patterns") or {}).items()
+            if kinds.get(c) != KIND_VALUE}
 
 
 def cells_to_rule(cells: dict, kinds: dict) -> tuple:

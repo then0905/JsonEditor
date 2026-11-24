@@ -419,6 +419,32 @@ def test_dialog_new_rule_defaults_base_to_selected():
     assert dlg._base.currentText() == "Potion_2"
 
 
+def test_dialog_keeps_field_pattern_on_text_col():
+    env = _env_shared()
+    ed, dlg = _dlg(env, dict(RULE, field_patterns={"FileName": "Book", "Name": "TM_Fixed"}))
+    assert dlg.rule()["field_patterns"] == {"FileName": "Book", "Name": "TM_Fixed"}   # 表單表達不了的舊設定不丟
+
+
+def test_dialog_save_applies_pending_base_change():
+    env = _env_shared()
+    ed, dlg = _dlg(env, dict(RULE))
+    dlg._cells["Name"].setText("X{Name}")
+    dlg._base.setCurrentText("Gem")                              # 還在 300ms 等待中就按儲存
+    dlg._save_only()
+    assert "Name" not in ed._fill_rules()[0]["text_patterns"]
+
+
+def test_dialog_text_col_keyed_by_source_id():
+    items = [dict(r) for r in ITEMS]
+    items[1]["Name"] = "TM_S1_Name"                              # 底稿 Book_S1 的 Name key 用來源 ID
+    env = Env(items=items)
+    ed, dlg = _dlg(env, dict(RULE))
+    assert "Name" in dlg._cells
+    last = dlg._cells["CodeID"]; dlg._last_edit = last
+    dlg._cells["CodeID"].setText("Bk_{SkillID}"); dlg._recompute()   # 種類改變 → 表單重建
+    assert dlg._last_edit is dlg._cells["CodeID"]                    # 游標所在格跟著新格子
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

@@ -32,7 +32,8 @@ from copy_rename import plan_changes as _cr_plan, text_plans as _cr_text_plans, 
 from text_store import TextStore, norm_path
 from fill_apply import FillJob
 from fill_form import (KIND_PK, KIND_TEXT, KIND_SHARED, column_kinds, rule_to_cells,
-                       cells_to_rule, cell_errors)
+                       cells_to_rule, cell_errors, kept_field_patterns)
+from fill_rules import reverse as _fill_reverse
 from row_filter import match as _rf_match, value_counts as _rf_counts
 from validation import (new_rule as _v_new_rule, normalize_rule as _v_norm,
                         OPS as _V_OPS, OP_LABELS as _V_OP_LABELS,
@@ -2961,8 +2962,10 @@ class FillRuleDialog(QDialog):
             b.setFixedHeight(32); b.setAutoDefault(False); row.addWidget(b)
         lo.addLayout(row)
 
+        self._cell_values = {editor.pk_key: rule.get("id_pattern") or ""}   # 分類要用到新 ID 的寫法
         self._kinds, _ = self._kinds_for_base()
         self._cell_values = rule_to_cells(rule, self._kinds)   # 換底稿重建格子時保留內容
+        self._kept_fp = kept_field_patterns(rule, self._kinds)  # 表單表達不了的舊設定：原樣存回
         self._id_pat = None
         self._last_edit = None
         self._build_form()
@@ -2993,9 +2996,16 @@ class FillRuleDialog(QDialog):
             hit = df.index[df[pk].astype(str) == b]
             if len(hit):
                 base_row = df.loc[hit[0]].to_dict()
-        return column_kinds([str(c) for c in df.columns], pk, base_row, self._text_cols()), base_row
+        idp = (self._cell_values.get(pk) or "").strip()
+        src_ids = list((_fill_reverse(idp, b) or {}).values()) if idp and base_row is not None else []
+        return column_kinds([str(c) for c in df.columns], pk, base_row, self._text_cols(),
+                            extra_ids=src_ids), base_row
 
     def _build_form(self):
+        # 重建前記住游標在哪一格，重建後接回新的格子
+        last_col = next((c for c, e in self._cells.items() if e is self._last_edit), None)
+        focus = last_col is not None and self._last_edit.hasFocus()
+        cur = self._last_edit.cursorPosition() if last_col is not None else 0
         for w in self._form_widgets:
             w.hide(); w.deleteLater()
         self._form_widgets = []
@@ -3024,7 +3034,12 @@ class FillRuleDialog(QDialog):
             self._results[col] = res
             self._form_widgets += [name, w, res]
         self._id_pat = self._cells.get(self._ed.pk_key)
-        if self._last_edit not in self._cells.values():
+        if last_col in self._cells:
+            self._last_edit = self._cells[last_col]
+            self._last_edit.setCursorPosition(cur)
+            if focus:
+                self._last_edit.setFocus()
+        elif self._last_edit not in self._cells.values():
             self._last_edit = self._id_pat
         if self._id_pat is not None:
             self._id_pat.setPlaceholderText("必填，例如：SkillBook_{SkillID}")
@@ -3097,6 +3112,7 @@ class FillRuleDialog(QDialog):
 
     def rule(self) -> dict:
         idp, tp, fp = cells_to_rule(self._cell_values, self._kinds)
+        fp = {**self._kept_fp, **fp}
         return {
             "name": self._name.text().strip() or idp or "對照補齊",
             "base_pk": self._base.currentText().strip(),
@@ -3246,6 +3262,8 @@ class FillRuleDialog(QDialog):
         self._create_btn.setEnabled(n > 0 and not blocked)
 
     def _save_only(self):
+        if self._timer.isActive():
+            self._recompute()
         self._ed.save_fill_rule(self.rule(), orig_name=self._orig_name)
         self.accept()
 

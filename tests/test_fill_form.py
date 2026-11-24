@@ -8,7 +8,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fill_form import (KIND_PK, KIND_TEXT, KIND_SHARED, KIND_VALUE,  # noqa: E402
-                       column_kinds, rule_to_cells, cells_to_rule, cell_errors)
+                       column_kinds, rule_to_cells, cells_to_rule, cell_errors,
+                       kept_field_patterns)
 
 COLS = ["CodeID", "Name", "Type", "Intro", "FileName", "Price"]
 TEXT = {"Name", "Type", "Intro"}
@@ -55,6 +56,19 @@ def test_cell_errors():
                        {"SkillID", "Job", "Name"})
     assert errs == {"Name": "來源沒有 Nope 欄位", "Price": "來源沒有 X 欄位"}, errs
     assert cell_errors({"Name": "{Nope}"}, set()) == {}           # 還沒選來源 → 不判
+
+
+def test_column_kinds_with_source_id():
+    base = dict(BASE, CodeID="SkillBook_Sword_1", Name="TM_Sword_1_Name")
+    assert column_kinds(COLS, "CodeID", base, TEXT)["Name"] == KIND_SHARED
+    k = column_kinds(COLS, "CodeID", base, TEXT, extra_ids=["Sword_1"])
+    assert k["Name"] == KIND_TEXT                      # 底稿反推出的來源 ID 也會被換 → 每筆自己的文字
+
+
+def test_kept_field_patterns():
+    k = column_kinds(COLS, "CodeID", BASE, TEXT)
+    rule = {"field_patterns": {"Name": "TM_Fixed", "FileName": "Book", "Ghost": "x"}}
+    assert kept_field_patterns(rule, k) == {"Name": "TM_Fixed", "Ghost": "x"}
 
 
 if __name__ == "__main__":
