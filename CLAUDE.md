@@ -90,6 +90,13 @@
   連只留圖示都放不下 → 整組按鈕（`_btn_box`）移到第二列 `_action_row2`。改按鈕文字後要
   `box.updateGeometry()`，否則外層版面用快取的舊尺寸判斷。
 
+### 查文字（text_lookup.py）
+- string／enum 欄可選填 config `text_lookup:{json_path, key_col, val_col, key_prefix}`，key = 前綴＋值
+  （例：Job=Sword、前綴 TM_ → JobText 的 TM_Sword）。**型別不變、唯讀**，不寫死任何前綴或檔名。
+- `lookup_spec(col_cfg)` 統一 text_ref（前綴空）與 text_lookup；`lookup_key(spec, 值)`。
+- 表單：值下方「文字：…」／黃字「找不到文字（key）」，多選隱藏；配置視窗每欄「查文字…」按鈕展開設定列。
+- 對照補齊來源欄有設 → `{欄}` 與插入按鈕範例都用查到的文字。子表格子尚未顯示。
+
 ### 對照補齊（fill_rules / fill_apply）
 - 規則存表級 config `fill_rules:[{name, base_pk, source_path, source_table, id_pattern,
   text_patterns:{欄:樣式}, field_patterns:{欄:樣式}}]`；`source_path` 相對目標 JSON。

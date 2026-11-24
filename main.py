@@ -1834,7 +1834,7 @@ class FieldEditorWidget(QWidget):
 
             glo.addWidget(w)
             self._widgets[col] = w
-            _lk = lookup_spec(col_conf) if col_type != "text_ref" else None
+            _lk = lookup_spec(col_conf) if col_type in ("string", "enum") else None
             if _lk is not None:
                 lk_lbl = QLabel("")
                 lk_lbl.setWordWrap(True)
@@ -8359,7 +8359,7 @@ class App(QMainWindow):
             lk_row.setToolTip("key = 前綴 + 欄位值。例：值 Sword、前綴 TM_ → 到文字表找 TM_Sword")
 
             def _sync_lk(*_a, _cb=cb, _b=lk_btn, _r=lk_row):
-                not_ref = _cb.currentText() != "text_ref"
+                not_ref = _cb.currentText() in ("string", "enum")     # 只有存 ID 的欄才查文字
                 _b.setVisible(not_ref)
                 _r.setVisible(not_ref and _b.isChecked())
             lk_btn.setChecked(bool((_lk.get("json_path") or "").strip()))
@@ -8663,7 +8663,7 @@ class App(QMainWindow):
                         "key_col":   tref[1].text().strip() or "TextID",
                         "val_col":   tref[2].text().strip() or "TextContent",
                     }
-            if t != "text_ref" and tref is not None and len(tref) > 3:
+            if t in ("string", "enum") and tref is not None and len(tref) > 3:
                 lk_btn, lk_path, lk_key, lk_val, lk_pre = tref[3]
                 path = lk_path.text().strip()
                 if lk_btn.isChecked() and path:

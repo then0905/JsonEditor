@@ -41,14 +41,15 @@ def _dump(p, d):
 
 def _skill_env():
     tmp = tempfile.mkdtemp(prefix="lookup_")
-    _dump(os.path.join(tmp, "Skill.json"), [{"SkillID": "S1", "Job": "Sword"},
-                                             {"SkillID": "S2", "Job": "Mage"}])
+    _dump(os.path.join(tmp, "Skill.json"), [{"SkillID": "S1", "Job": "Sword", "Passive": True},
+                                             {"SkillID": "S2", "Job": "Mage", "Passive": False}])
     _dump(os.path.join(tmp, "JobText.json"), [{"TextID": "TM_Sword", "TextContent": "劍士"}])
     mgr = JsonDataManager(config_path=os.path.join(tmp, "config.json"))
     mgr.load_json(os.path.join(tmp, "Skill.json"))
     mgr.config.setdefault("Skill", {})["primary_key"] = "SkillID"
     mgr.config["Skill"].setdefault("columns", {})["Job"] = {
         "type": "enum", "options": ["Mage", "Sword"], "text_lookup": dict(LK)}
+    mgr.config["Skill"]["columns"]["Passive"] = {"type": "bool"}
     mgr.save_config()
     return tmp, mgr
 
@@ -93,6 +94,7 @@ def test_fill_uses_lookup_text():
     job = ed._fill_job(rule)
     s1 = next(r for r in job.src_rows if r["SkillID"] == "S1")
     assert job.src_sample("Job", s1) == "劍士"
+    assert job._txt_cache.get(("Job", "Sword")) == "劍士"               # 快取用 (欄, 值) 存
     it = job.example_item("Book_S2")
     assert job.build(job.example_item("Book_S1") or it)                 # smoke
     _m, _s, texts, _f = job.build(type(it)("Book_X", "S1", s1))
@@ -122,6 +124,7 @@ def test_config_dialog_saves_lookup():
         seen["pre"] = pre.text()
         seen["job_row_visible"] = not dlg.findChild(M.QWidget, "lookup_row:Job").isHidden()
         seen["sid_row_hidden"] = dlg.findChild(M.QWidget, "lookup_row:SkillID").isHidden()
+        seen["bool_btn_hidden"] = dlg.findChild(M.QPushButton, "lookup_btn:Passive").isHidden()
         pre.setText("JOB_")
         dlg.findChild(M.QPushButton, "lookup_btn:SkillID").setChecked(True)
         dlg.findChild(M.QLineEdit, "lookup_path:SkillID").setText("JobText.json")
@@ -133,7 +136,8 @@ def test_config_dialog_saves_lookup():
         win._show_config_dialog("Skill")
     finally:
         M.QDialog.exec = orig
-    assert seen == {"pre": "TM_", "job_row_visible": True, "sid_row_hidden": True}, seen
+    assert seen == {"pre": "TM_", "job_row_visible": True, "sid_row_hidden": True,
+                    "bool_btn_hidden": True}, seen                       # bool 不提供查文字
     cols = mgr.config["Skill"]["columns"]
     assert cols["Job"]["type"] == "enum" and cols["Job"]["options"] == ["Mage", "Sword"]
     assert cols["Job"]["text_lookup"] == {"json_path": "JobText.json", "key_col": "TextID",

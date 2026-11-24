@@ -135,10 +135,10 @@ class FillJob:
         scfg = (self.src_mgr.config.get(self.src_table, {}) or {}).get("columns", {}) or {}
         spec = lookup_spec(scfg.get(col))          # text_ref，或 text_lookup（key = 前綴 + 值）
         txt = None
-        key = lookup_key(spec, raw) if spec else ""
-        if key:
+        tkey = lookup_key(spec, raw) if spec else ""
+        if tkey:
             txt = self.src_mgr.get_ref_text(self.abs_path(self.src_mgr, spec["json_path"]),
-                                            spec["key_col"], key, spec["val_col"]) or None
+                                            spec["key_col"], tkey, spec["val_col"]) or None
         self._txt_cache[key] = txt
         return txt
 
