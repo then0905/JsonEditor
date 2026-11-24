@@ -8347,7 +8347,14 @@ class App(QMainWindow):
             lk_key.setPlaceholderText("key欄(預設TextID)")
             lk_val = QLineEdit(_lk.get("val_col", "") or ""); lk_val.setMaximumWidth(150)
             lk_val.setPlaceholderText("val欄(預設TextContent)")
-            lk_row = _labeled("查文字", lk_path, lk_browse, lk_pre, lk_key, lk_val, stretch_idx=0)
+            def _cap(t):
+                l = QLabel(t); l.setStyleSheet(f"color:{_C['txt3']}; font-size:11px; background:transparent;")
+                return l
+            lk_pre.setToolTip("key 前綴：key = 前綴 + 欄位值")
+            lk_key.setToolTip("文字表裡當 key 的欄位")
+            lk_val.setToolTip("文字表裡放文字內容的欄位")
+            lk_row = _labeled("查文字", lk_path, lk_browse, _cap("前綴"), lk_pre, _cap("key欄"), lk_key,
+                              _cap("文字欄"), lk_val, stretch_idx=0)
             lk_row.setObjectName(f"lookup_row:{col}")
             lk_row.setToolTip("key = 前綴 + 欄位值。例：值 Sword、前綴 TM_ → 到文字表找 TM_Sword")
 
