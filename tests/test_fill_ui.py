@@ -334,6 +334,87 @@ def test_job_base_loaded_even_with_errors():
     assert job.example_item() is None
 
 
+def _env_shared():
+    """多一欄共用文字 Type（所有道具都用 TM_Common），和一筆 Name 用共用 key 的 Gem。"""
+    items = [dict(r, Type="TM_Common") for r in ITEMS]
+    items.append({"CodeID": "Gem", "Name": "TM_Common", "Intro": "", "FileName": "Gem",
+                  "Price": 1, "Type": "TM_Common", "Eff": []})
+    env = Env(items=items)
+    env.mgr.config["Item"]["columns"]["Type"] = _tref("ItemText.json")
+    return env
+
+
+def _dlg(env, rule):
+    ed = env.editor()
+    dlg = M.FillRuleDialog(ed, ed, rule)
+    dlg._recompute()
+    return ed, dlg
+
+
+def test_dialog_cells_from_old_rule():
+    env = _env_shared()
+    ed, dlg = _dlg(env, dict(RULE, text_patterns={"Name": "{Name}之書", "Type": "TM_X"}))
+    assert dlg._id_pat is dlg._cells["CodeID"]
+    assert dlg._cells["CodeID"].text() == "Book_{SkillID}"
+    assert dlg._cells["Name"].text() == "{Name}之書"
+    assert dlg._cells["FileName"].text() == "Book"
+    assert "Type" not in dlg._cells                              # 共用文字不給填
+    assert dlg._cells["Price"].placeholderText() == "底稿：15"
+    assert dlg._cells["Name"].placeholderText() == "底稿：劍一之書"
+    assert dlg._cells["Intro"].text() == "" and dlg._cells["Intro"].placeholderText() == "底稿：學會劍一"
+    assert "劍二之書" in dlg._results["Name"].text()
+    assert "Book_S2" in dlg._results["CodeID"].text()
+    r = dlg.rule()
+    assert r["text_patterns"] == {"Name": "{Name}之書"}             # 舊規則的共用欄被移除
+    assert r["field_patterns"] == {"FileName": "Book"}
+
+
+def test_dialog_auto_flag_and_cell_error():
+    env = _env_shared()
+    ed, dlg = _dlg(env, dict(RULE))
+    dlg._cells["FileName"].setText(""); dlg._recompute()
+    t = dlg._results["FileName"].text()
+    assert "Book_S2" in t and "⚠" in t, t
+    dlg._cells["Intro"].setText("{Nope}"); dlg._recompute()
+    assert "來源沒有 Nope" in dlg._results["Intro"].text()
+    assert "劍二之書" in dlg._results["Name"].text()                # 其他格照常
+    assert not dlg._create_btn.isEnabled()
+
+
+def test_dialog_insert_buttons_and_example_switch():
+    env = _env_shared()
+    ed, dlg = _dlg(env, dict(RULE))
+    b = dlg._insert_btns["SkillID"]
+    assert "例" in b.text() and "S2" in b.text(), b.text()
+    assert "劍二" in dlg._insert_btns["Name"].text()              # 文字欄顯示解析後文字
+    e = dlg._cells["FileName"]
+    e.setText("B_"); e.setCursorPosition(2); dlg._last_edit = e
+    b.click()
+    assert e.text() == "B_{SkillID}"
+    dlg._recompute()
+    dlg._table.selectRow(1)
+    assert "Book_S3" in dlg._results["CodeID"].text()
+
+
+def test_dialog_base_change_keeps_cells():
+    env = _env_shared()
+    ed, dlg = _dlg(env, dict(RULE))
+    dlg._cells["Name"].setText("X{Name}")
+    dlg._base.setCurrentText("Gem"); dlg._recompute()
+    assert "Name" not in dlg._cells                             # Gem 的 Name 是共用 key
+    assert dlg._cells["Price"].placeholderText() == "底稿：1"
+    dlg._base.setCurrentText("Book_S1"); dlg._recompute()
+    assert dlg._cells["Name"].text() == "X{Name}"                 # 換回來內容還在
+
+
+def test_dialog_new_rule_defaults_base_to_selected():
+    env = _env_shared(); ed = env.editor()
+    df = env.mgr.tables["Item"]
+    ed.current_master_idx = df.index[df["CodeID"] == "Potion_2"][0]
+    dlg = M.FillRuleDialog(ed, ed, None)
+    assert dlg._base.currentText() == "Potion_2"
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

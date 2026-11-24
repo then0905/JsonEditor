@@ -2,7 +2,7 @@
 
 TableEditor.fill_preview / apply_fill 是這裡的薄包裝。流程：
 1. compute()：讀來源表、檢查規則 → FillPlan（fill_rules.plan_fill）
-2. build()：從底稿長出一筆新資料（母列＋子表列），兩段整字換 ID、欄位規則、文字內容
+2. build()：從底稿長出一筆新資料（母列＋子表列），整字換 ID、套用格子填的值、文字內容
 3. apply()：一次插入母列／子表列，文字依欄分組一次寫入（TextStore.set_texts）
 """
 from __future__ import annotations
@@ -44,6 +44,7 @@ class FillJob:
         self.plan = FillPlan()
         self.src_rows = []
         self.src_cols = set()
+        self.src_col_list = []                      # 來源欄位（原順序，給插入按鈕用）
         self._txt_cache = {}
 
     # ── 1. 計算 ──────────────────────────────────────────────────────────────
@@ -83,12 +84,12 @@ class FillJob:
         if sdf is not None:
             have = set(sdf.columns)
             self.src_cols = have
-            for kind, pats in (("文字規則", r.get("text_patterns") or {}),
-                               ("欄位規則", r.get("field_patterns") or {})):
+            self.src_col_list = [str(c) for c in sdf.columns]
+            for pats in (r.get("text_patterns") or {}, r.get("field_patterns") or {}):
                 for col, pat in pats.items():
                     for ph in placeholders(pat):
                         if ph not in have:
-                            errors.append(f"{kind} {col}：來源沒有欄位 {ph}")
+                            errors.append(f"{col} 格：來源沒有 {ph} 欄位")
         targets = list(df[self.pk].astype(str)) if df is not None and self.pk in df.columns else []
         plan = plan_fill(r.get("id_pattern") or "", rows, targets, base_pk)
         plan.errors = errors + plan.errors
