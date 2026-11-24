@@ -379,6 +379,8 @@ def test_dialog_auto_flag_and_cell_error():
     assert "來源沒有 Nope" in dlg._results["Intro"].text()
     assert "劍二之書" in dlg._results["Name"].text()                # 其他格照常
     assert not dlg._create_btn.isEnabled()
+    assert dlg._table.rowCount() == 2
+    assert "紅字" in dlg._create_btn.text()                    # 停用時說明原因                          # 打錯一格，預覽清單不會整個消失
 
 
 def test_dialog_insert_buttons_and_example_switch():
@@ -403,6 +405,8 @@ def test_dialog_base_change_keeps_cells():
     dlg._base.setCurrentText("Gem"); dlg._recompute()
     assert "Name" not in dlg._cells                             # Gem 的 Name 是共用 key
     assert dlg._cells["Price"].placeholderText() == "底稿：1"
+    dlg._base.setCurrentText("Potion_2"); dlg._recompute()
+    assert dlg._cells["Name"].placeholderText() == "底稿：（無文字）"    # 文字欄沒文字不說「空白」
     dlg._base.setCurrentText("Book_S1"); dlg._recompute()
     assert dlg._cells["Name"].text() == "X{Name}"                 # 換回來內容還在
 

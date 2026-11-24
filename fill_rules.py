@@ -87,7 +87,7 @@ def plan_fill(id_pattern: str, source_rows: list, target_ids: list, base_pk: str
         keys.update(r.keys())
     plan.errors = [n for n in names if source_rows and n not in keys]
     if not names:
-        plan.errors.append("（ID 規則至少要有一個 {欄位}）")
+        plan.errors.append("新 ID 那格至少要放入一個來源的值（例如 {SkillID}）")
     plan.base_src = reverse(id_pattern, base_pk) if base_pk else None
     if plan.errors:
         return plan

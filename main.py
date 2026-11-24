@@ -2821,7 +2821,7 @@ class FillRuleDialog(QDialog):
         self._orig_name = rule.get("name")
         self.setWindowTitle(f"對照補齊 ─ {editor.table_name}")
         self.setStyleSheet(APP_QSS)
-        self.resize(1000, 900)
+        self.resize(1000, 960)
         self._plan = None
         self._job = None
         self._ex_job = None
@@ -2840,6 +2840,13 @@ class FillRuleDialog(QDialog):
         self._timer.timeout.connect(self._recompute)
 
         lo = QVBoxLayout(self)
+        step_css = (f"color:{_C['txtAcc']}; font-size:12px; font-weight:700; "
+                    f"background:transparent; padding-top:4px;")
+
+        def _step(t):
+            l = QLabel(t); l.setStyleSheet(step_css); lo.addWidget(l)
+            return l
+        _step("① 選底稿和來源")
         grid = QGridLayout(); grid.setHorizontalSpacing(10); grid.setVerticalSpacing(6)
         lo.addLayout(grid)
 
@@ -2881,6 +2888,7 @@ class FillRuleDialog(QDialog):
         grid.addWidget(self._src_file, 2, 1); grid.addWidget(self._src_table, 2, 2, 1, 2)
         grid.setColumnStretch(1, 1); grid.setColumnStretch(2, 1)
 
+        _step("② 每一格填什麼")
         tut = QLabel(self._TUTORIAL.format(acc=_C["txtAcc"]))
         tut.setWordWrap(True); tut.setTextFormat(Qt.RichText)
         tut.setStyleSheet(f"color:{_C['txt2']}; background:{_C['code']}; border-left:3px solid {_C['accent']};"
@@ -2906,11 +2914,12 @@ class FillRuleDialog(QDialog):
         self._form_grid.setHorizontalSpacing(10); self._form_grid.setVerticalSpacing(4)
         self._form_grid.setColumnStretch(1, 3); self._form_grid.setColumnStretch(2, 2)
         sa = QScrollArea(); sa.setWidgetResizable(True); sa.setWidget(self._form_host)
-        lo.addWidget(sa, 3)
+        lo.addWidget(sa, 5)
         self._sub_note = QLabel("")
         self._sub_note.setStyleSheet(f"color:{_C['txt3']}; font-size:11px; background:transparent;")
         lo.addWidget(self._sub_note)
 
+        _step("③ 勾選要建立的，按「建立」（點一列可以換上面的例子）")
         self._hint = QLabel(""); self._hint.setWordWrap(True)
         self._hint.setStyleSheet("background:transparent;")
         lo.addWidget(self._hint)
@@ -3120,15 +3129,15 @@ class FillRuleDialog(QDialog):
             idp, tp, fp = cells_to_rule(ok, self._kinds)
             self._ex_job = self._ed._fill_job(dict(rule, id_pattern=idp, text_patterns=tp, field_patterns=fp))
         self._refresh_placeholders()
-        self._fill_table(job)
+        self._fill_table(self._ex_job)
         self._refresh_results()
         self._refresh_insert_btns()
-        plan = job.plan
+        plan = self._ex_job.plan
         self._counts.setText(
             f"還缺 {len(plan.missing)}　　已存在 {len(plan.existing)}　　多出來的 {len(plan.extra)}"
             + (f"　　略過（來源值空白）{plan.skipped_blank}" if plan.skipped_blank else ""))
-        if plan.errors:
-            self._hint.setText("　".join(plan.errors))
+        if job.plan.errors:
+            self._hint.setText("　".join(job.plan.errors))
             self._hint.setStyleSheet(f"color:{_C['red']}; background:transparent;")
         elif plan.base_src is None:
             self._hint.setText("底稿 ID 對不上新 ID 的寫法：底稿裡寫著來源 ID 的地方不會自動換（其他照常）")
@@ -3160,15 +3169,15 @@ class FillRuleDialog(QDialog):
                 self._shared_lbls[col].setText(
                     f"共用文字「{txt or '（無文字）'}」：跟底稿一樣，所有用到它的道具共用，要改請到主畫面")
             elif col in self._cells:
-                self._cells[col].setPlaceholderText(
-                    txt if not base else f"底稿：{txt}" if txt else "底稿：（空白）")
+                empty = "（無文字）" if kind == KIND_TEXT else "（空白）"
+                self._cells[col].setPlaceholderText(txt if not base else f"底稿：{txt or empty}")
 
     def _refresh_results(self):
         ej = self._ex_job
         item = ej.example_item(self._example_id) if ej is not None else None
         res = ej.column_results(item, self._kinds) if item is not None else {}
         self._form_head.setText(
-            "每一格填什麼（灰字＝底稿現在的值）" + (f"　　→ 右邊是新資料的樣子（例：{item.new_id}）" if item else ""))
+            "灰字＝底稿現在的值" + (f"　　→ 右邊是新資料的樣子（例：{item.new_id}）" if item else ""))
         for col, lbl in self._results.items():
             if col in self._cell_errs:
                 lbl.setText(f"✕ {self._cell_errs[col]}"); color = _C["red"]
@@ -3232,8 +3241,9 @@ class FillRuleDialog(QDialog):
 
     def _update_create_text(self, *_):
         n = len(self._checked_ids())
-        self._create_btn.setText(f"建立 {n} 筆")
-        self._create_btn.setEnabled(n > 0 and not (self._plan and self._plan.errors) and not self._cell_errs)
+        blocked = bool(self._plan and self._plan.errors) or bool(self._cell_errs)
+        self._create_btn.setText("有錯誤，先修正紅字" if blocked and n else f"建立 {n} 筆")
+        self._create_btn.setEnabled(n > 0 and not blocked)
 
     def _save_only(self):
         self._ed.save_fill_rule(self.rule(), orig_name=self._orig_name)

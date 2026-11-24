@@ -99,8 +99,16 @@
   （底稿 ID→新 ID；底稿反推出的來源 ID→新來源 ID）→ `field_patterns` 直接覆蓋 →
   文字：有 `text_patterns` 就用（`{欄}` 若在來源是 text_ref 會換成解析後文字，找不到退回原始值並標黃），
   否則照抄底稿文字。母列一次插在底稿後、文字依欄分組 `TextStore.set_texts` 一次寫。
-- UI：`FillRuleDialog`（規則表單＋預覽表＋可用欄位點擊插入）；`TableEditor.fill_preview /
+- UI：`FillRuleDialog`（① 底稿＋來源 ② 「新資料每一格」表單 ③ 預覽勾選）；`TableEditor.fill_preview /
   apply_fill / save_fill_rule`。581 筆實測 0.1 秒（含畫面重載約 1.2 秒）。
+  - **使用者不懂佔位符**：表單每欄一格、全部都是「填值」；灰字＝底稿現值、空白＝照底稿；右邊即時
+    「→ 結果」（範例列＝預覽點的那列／第一筆還缺的／來源第一列）；⚠＝空白格被自動換了 ID。
+    上方白話教學＋「放入來源的值」按鈕（顯示「欄 例 範例值」，插入 `{欄}` 到最後聚焦格）。
+  - `fill_form.py`（純邏輯）：`column_kinds` 分 pk／text（底稿 key 含底稿 ID）／shared（共用 key，
+    **不給填**）／value；`rule_to_cells`、`cells_to_rule` 對應到不變的 config 格式；`cell_errors`。
+  - 某格 `{打錯}` → 只那格紅字，範例結果與預覽用「拿掉錯格」的規則照算；建立按鈕停用並寫「先修正紅字」。
+  - `FillJob` 表單查詢：`base_text`、`src_sample`、`example_item`、`column_results`、`details`；
+    有底稿就載入（即使規則有錯），表單才能顯示底稿現值。
 - 範本（`templates`）已併入：工具列與右鍵不再顯示，config 保留不刪；`_create_from_template` 留作相容。
 
 ### 快速複製（Ctrl+D）
