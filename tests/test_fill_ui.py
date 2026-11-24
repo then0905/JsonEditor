@@ -339,6 +339,70 @@ def test_job_base_loaded_even_with_errors():
     assert job.example_item() is None
 
 
+def _built_env():
+    """先用 RULE 建好 Book_S2、Book_S3，再回傳 (env, ed)。"""
+    env = Env(); ed = env.editor()
+    ed.apply_fill(dict(RULE), ["Book_S2", "Book_S3"])
+    return env, ed
+
+
+def _text_of(env, key):
+    return dict(env.texts(env.itext)).get(key)
+
+
+def test_update_changes_only_filled_cells():
+    env, ed = _built_env()
+    # 手改其中一筆的 Price（空白格）→ 更新不能蓋掉
+    df = env.mgr.tables["Item"]
+    i3 = df.index[df["CodeID"] == "Book_S3"][0]
+    env.mgr.update_cell("Item", i3, "Price", "99")
+    rule = dict(RULE, text_patterns={"Name": "新{Name}"}, field_patterns={"FileName": "Book2"})
+    job = ed._fill_job(rule)
+    assert [i.new_id for i in job.existing_items()] == ["Book_S2", "Book_S3"]
+    changes, skipped = job.update_changes()
+    got = {(c.row_id, c.col): (c.kind, c.old, c.new, c.fallback) for c in changes}
+    assert got == {
+        ("Book_S2", "FileName"): ("value", "Book", "Book2", False),
+        ("Book_S3", "FileName"): ("value", "Book", "Book2", False),
+        ("Book_S2", "Name"): ("text", "劍二之書", "新劍二", False),
+        ("Book_S3", "Name"): ("text", "TM_S3_Name之書", "新TM_S3_Name", True),   # 來源沒文字 → 標黃
+    }, got
+    assert skipped == 0
+    made = job.apply_updates(changes)
+    assert made == (2, 2), made
+    df = env.mgr.tables["Item"]
+    assert set(df[df["CodeID"].isin(["Book_S2", "Book_S3"])]["FileName"]) == {"Book2"}
+    assert str(df.at[i3, "Price"]) == "99"                           # 手改的值沒被蓋
+    assert _text_of(env, "TM_Book_S2_Name") == "新劍二"
+    assert ed._fill_job(rule).update_changes()[0] == []                # 再算一次：沒有差異
+
+
+def test_update_skips_shared_text_key():
+    env, ed = _built_env()
+    df = env.mgr.tables["Item"]
+    i3 = df.index[df["CodeID"] == "Book_S3"][0]
+    env.mgr.update_cell("Item", i3, "Name", "TM_Book_S2_Name")       # 兩筆共用同一個 key
+    changes, skipped = ed._fill_job(dict(RULE, text_patterns={"Name": "X{Name}"})).update_changes()
+    assert not [c for c in changes if c.col == "Name"]
+    assert skipped == 2
+
+
+def test_dialog_update_mode():
+    env, ed = _built_env()
+    rule = dict(RULE, field_patterns={"FileName": "Book2"})
+    dlg = M.FillRuleDialog(ed, ed, rule); dlg._recompute()
+    assert "2" in dlg._mode_update.text()                           # 「更新已存在的（2 處會變）」
+    dlg._mode_update.click()
+    assert dlg._table.rowCount() == 2
+    assert dlg._create_btn.text() == "更新 2 處"
+    dlg._table.item(1, 0).setCheckState(M.Qt.Unchecked)             # 取消一處
+    assert dlg._create_btn.text() == "更新 1 處"
+    dlg._create()
+    df = env.mgr.tables["Item"]
+    assert sorted(df[df["CodeID"].isin(["Book_S2", "Book_S3"])]["FileName"]) == ["Book", "Book2"]
+    assert ed._fill_rules()[0]["field_patterns"] == {"FileName": "Book2"}
+
+
 def _env_shared():
     """多一欄共用文字 Type（所有道具都用 TM_Common），和一筆 Name 用共用 key 的 Gem。"""
     items = [dict(r, Type="TM_Common") for r in ITEMS]

@@ -8,6 +8,7 @@ TableEditor.fill_preview / apply_fill 是這裡的薄包裝。流程：
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 
 import pandas as pd
 
@@ -21,6 +22,17 @@ def _s(v) -> str:
     if v is None or (isinstance(v, float) and v != v):
         return ""
     return str(v)
+
+
+@dataclass
+class UpdateChange:
+    """「更新已存在的」的一處變更。kind: "value"（欄位值）／"text"（該筆自己的文字）。"""
+    row_id: str
+    col: str
+    kind: str
+    old: str
+    new: str
+    fallback: bool = False
 
 
 def _same(a, b) -> bool:
@@ -250,6 +262,81 @@ class FillJob:
             _m, _sub, texts, fields = self.build(it)
             out[it.new_id] = {"texts": texts, "fields": fields}
         return out
+
+    # ── 更新已存在的（只重新套用規則裡有填的格子）────────────────────────────
+    def existing_items(self) -> list:
+        """本表已存在、ID 對得上「ID 規則 × 來源某一列」的資料（來源順序；不含底稿）。"""
+        if self.plan.errors or not self.plan.existing:
+            return []
+        idp = self.rule.get("id_pattern") or ""
+        names = placeholders(idp)
+        want, out, seen = set(self.plan.existing), [], set()
+        want.discard(_s(self.base.get(self.pk)))     # 底稿是手做的範本，不跟著規則改
+        for r in self.src_rows:
+            if any(_blank(r.get(n)) for n in names):
+                continue
+            nid = render(idp, r)
+            if nid in want and nid not in seen:
+                seen.add(nid)
+                out.append(FillItem(nid, "/".join(_s(r.get(n)) for n in names), dict(r)))
+        return out
+
+    def update_changes(self):
+        """回傳 ([UpdateChange], 共用文字略過的處數)；內容一樣的不列。"""
+        items = self.existing_items()
+        if not items:
+            return [], 0
+        df = self.m.tables[self.table]
+        pos = {str(v): i for i, v in zip(df.index, df[self.pk])}
+        fps = self.rule.get("field_patterns") or {}
+        tps = self.rule.get("text_patterns") or {}
+        key_counts = {c: df[c].astype(str).value_counts().to_dict() for c in tps if c in df.columns}
+        changes, skipped = [], 0
+        for it in items:
+            idx = pos.get(it.new_id)
+            if idx is None:
+                continue
+            for col, pat in fps.items():
+                if col not in df.columns or col == self.pk:
+                    continue
+                new, old = render(pat, it.src_row), _s(df.at[idx, col])
+                if new != old:
+                    changes.append(UpdateChange(it.new_id, col, "value", old, new))
+            for col, pat in tps.items():
+                ts = self._text_src(self.m, self.cols_cfg, col)
+                key = _s(df.at[idx, col]) if col in df.columns else ""
+                if ts is None or not key:
+                    continue
+                if key_counts.get(col, {}).get(key, 0) > 1:
+                    skipped += 1
+                    continue
+                new, fb = render_text(pat, it.src_row, self._resolve_src)
+                old = self.m.get_ref_text(ts[0], ts[1], key, ts[2]) or ""
+                if new != old:
+                    changes.append(UpdateChange(it.new_id, col, "text", old, new, fb))
+        return changes, skipped
+
+    def apply_updates(self, changes) -> tuple:
+        """寫回勾選的變更。回傳 (改欄位值處數, 改文字處數)。"""
+        df = self.m.tables[self.table]
+        pos = {str(v): i for i, v in zip(df.index, df[self.pk])}
+        n_val, groups = 0, {}
+        for c in changes:
+            idx = pos.get(c.row_id)
+            if idx is None:
+                continue
+            if c.kind == "value":
+                self.m.update_cell(self.table, idx, c.col, c.new)
+                n_val += 1
+            else:
+                ts = self._text_src(self.m, self.cols_cfg, c.col)
+                if ts is not None:
+                    groups.setdefault(ts, []).append((_s(df.at[idx, c.col]), c.new))
+        n_txt = 0
+        if self.store is not None:
+            for (ab, kc, vc), kv in groups.items():
+                n_txt += self.store.update_texts(ab, kc, vc, kv, source=self.m.json_path)
+        return n_val, n_txt
 
     # ── 3. 套用 ──────────────────────────────────────────────────────────────
     def apply(self, chosen_ids) -> tuple[int, int]:

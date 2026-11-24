@@ -2964,7 +2964,22 @@ class FillRuleDialog(QDialog):
         self._sub_note.setStyleSheet(f"color:{_C['txt3']}; font-size:11px; background:transparent;")
         lo.addWidget(self._sub_note)
 
-        _step("③ 勾選要建立的，按「建立」（點一列可以換上面的例子）")
+        _step("③ 勾選後按下方按鈕（點一列可以換上面的例子）")
+        mode_row = QHBoxLayout(); mode_row.setSpacing(6)
+        seg = (f"QPushButton{{background:{_C['card']}; border:1px solid {_C['border']}; color:{_C['txt2']};"
+               f" border-radius:6px; padding:4px 12px;}}"
+               f"QPushButton:checked{{background:{_C['accent']}; border-color:{_C['accent']}; color:white;}}")
+        self._mode = "create"
+        self._mode_create = QPushButton("建立還缺的"); self._mode_update = QPushButton("更新已存在的")
+        for b in (self._mode_create, self._mode_update):
+            b.setCheckable(True); b.setAutoDefault(False); b.setStyleSheet(seg); mode_row.addWidget(b)
+        self._mode_create.setChecked(True)
+        self._mode_update.setToolTip("只重新套用上面「有填的格子」；空白格（跟底稿一樣）、主鍵、子表、底稿本身都不動")
+        self._mode_create.clicked.connect(lambda: self._set_mode("create"))
+        self._mode_update.clicked.connect(lambda: self._set_mode("update"))
+        mode_row.addStretch(1)
+        lo.addLayout(mode_row)
+        self._updates, self._upd_skipped = [], 0
         self._hint = QLabel(""); self._hint.setWordWrap(True)
         self._hint.setStyleSheet("background:transparent;")
         lo.addWidget(self._hint)
@@ -3188,6 +3203,12 @@ class FillRuleDialog(QDialog):
             ok = {c: v for c, v in cells.items() if c not in self._cell_errs}
             idp, tp, fp = cells_to_rule(ok, self._kinds)
             self._ex_job = self._ed._fill_job(dict(rule, id_pattern=idp, text_patterns=tp, field_patterns=fp))
+        if not job.plan.errors and not self._cell_errs:
+            self._updates, self._upd_skipped = job.update_changes()
+        else:
+            self._updates, self._upd_skipped = [], 0
+        self._mode_create.setText(f"建立還缺的（{len(self._ex_job.plan.missing)}）")
+        self._mode_update.setText(f"更新已存在的（{len(self._updates)} 處會變）")
         self._refresh_placeholders()
         self._fill_table(self._ex_job)
         self._refresh_results()
@@ -3208,6 +3229,10 @@ class FillRuleDialog(QDialog):
         self._extra.setText("" if not ex else
                             f"多出來的（本表有、來源已經沒有，只列出、不會刪）：{'、'.join(ex[:20])}"
                             + (f" …共 {len(ex)} 筆" if len(ex) > 20 else ""))
+        if self._mode == "update":
+            self._extra.setText("只重新套用上面有填的格子；空白格、主鍵、子表、底稿不動。"
+                                + (f"　略過 {self._upd_skipped} 處共用文字（多筆共用同一段，不在這裡改）"
+                                   if self._upd_skipped else ""))
         subs = [n for n in (self._job.base_subs if self._job else {})]
         self._sub_note.setText(f"子表（{'、'.join(subs)}）照底稿複製，裡面的 ID 會自動換" if subs else "")
         self._update_create_text()
@@ -3254,7 +3279,46 @@ class FillRuleDialog(QDialog):
                 lbl.setText(t)
             lbl.setStyleSheet(f"color:{color}; background:transparent;")
 
+    def _set_mode(self, mode):
+        self._mode = mode
+        self._mode_create.setChecked(mode == "create")
+        self._mode_update.setChecked(mode == "update")
+        self._recompute()
+
+    def _fill_update_table(self):
+        t = self._table
+        t.blockSignals(True)
+        t.setColumnCount(5)
+        t.setHorizontalHeaderLabels(["", "ID", "欄位", "現在", "→ 改成"])
+        t.setColumnWidth(1, 220); t.setColumnWidth(2, 110); t.setColumnWidth(3, 260)
+        t.setRowCount(len(self._updates))
+        warn = QColor(_C["yellow"])
+        for r, c in enumerate(self._updates):
+            chk = QTableWidgetItem()
+            chk.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
+            chk.setCheckState(Qt.Checked if self._all_cb.isChecked() else Qt.Unchecked)
+            new = c.new + ("　找不到來源文字" if c.fallback else "")
+            cells = [chk, QTableWidgetItem(c.row_id),
+                     QTableWidgetItem(c.col + ("（文字）" if c.kind == "text" else "")),
+                     QTableWidgetItem(c.old), QTableWidgetItem(new)]
+            for k, item in enumerate(cells):
+                if c.fallback and k:
+                    item.setForeground(warn)
+                t.setItem(r, k, item)
+        t.blockSignals(False)
+
+    def _checked_updates(self):
+        return [c for r, c in enumerate(self._updates)
+                if r < self._table.rowCount() and self._table.item(r, 0) is not None
+                and self._table.item(r, 0).checkState() == Qt.Checked]
+
     def _fill_table(self, job):
+        if self._mode == "update":
+            self._fill_update_table()
+            return
+        self._table.setColumnCount(4)
+        self._table.setHorizontalHeaderLabels(["", "新 ID", "來源", "名稱"])
+        self._table.setColumnWidth(1, 260); self._table.setColumnWidth(2, 160)
         plan = job.plan
         details = job.details()
         first_text = next((c for c, k in self._kinds.items() if k == KIND_TEXT), None)
@@ -3285,6 +3349,8 @@ class FillRuleDialog(QDialog):
         self._refresh_insert_btns()
 
     def _checked_ids(self):
+        if self._mode == "update":
+            return []
         out = []
         for r in range(self._table.rowCount()):
             c = self._table.item(r, 0)
@@ -3300,9 +3366,11 @@ class FillRuleDialog(QDialog):
         self._update_create_text()
 
     def _update_create_text(self, *_):
-        n = len(self._checked_ids())
+        upd = self._mode == "update"
+        n = len(self._checked_updates()) if upd else len(self._checked_ids())
         blocked = bool(self._plan and self._plan.errors) or bool(self._cell_errs)
-        self._create_btn.setText("有錯誤，先修正紅字" if blocked and n else f"建立 {n} 筆")
+        self._create_btn.setText("有錯誤，先修正紅字" if blocked and n else
+                                 f"更新 {n} 處" if upd else f"建立 {n} 筆")
         self._create_btn.setEnabled(n > 0 and not blocked)
 
     def _save_only(self):
@@ -3324,6 +3392,12 @@ class FillRuleDialog(QDialog):
         if self._plan is None or self._plan.errors or self._cell_errs:
             return
         rule = self.rule()
+        if self._mode == "update":
+            chosen = self._checked_updates()
+            self._ed.save_fill_rule(rule, orig_name=self._orig_name)
+            self._ed.apply_fill_updates(rule, chosen)
+            self.accept()
+            return
         ids = self._checked_ids()
         self._ed.save_fill_rule(rule, orig_name=self._orig_name)
         made, n_txt = self._ed.apply_fill(rule, ids)
@@ -4098,6 +4172,18 @@ class TableEditor(QWidget):
         if made:
             self.df = self.manager.tables[self.table_name]
         return made, n_txt
+
+    def apply_fill_updates(self, rule, changes):
+        """「更新已存在的」：寫回勾選的變更，重載目前畫面。回傳 (欄位處數, 文字處數)。"""
+        self.flush_pending_edits()
+        n_val, n_txt = self._fill_job(rule).apply_updates(changes)
+        if n_val or n_txt:
+            cur = self.current_master_idx
+            self._load_item_list()
+            if cur in self.df.index:
+                self._load_editor(cur)
+        self.status_message.emit(f"已更新 {n_val} 處欄位、{n_txt} 處文字", _C["green"])
+        return n_val, n_txt
 
     def _after_fill(self, made, n_txt, first_id):
         if not made:

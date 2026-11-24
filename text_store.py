@@ -143,6 +143,43 @@ class TextStore:
             self._on_changed(path)
         return len(rows)
 
+    def update_texts(self, path, key_col, val_col, items, source=None) -> int:
+        """批次改文字內容：已有的 key 改內容（走 update_cell，保留 dirty 標記），
+        沒有的補在表尾。on_changed 只觸發一次。回傳寫入筆數。"""
+        mgr = self._open_bg(path)
+        if mgr is None:
+            return 0
+        tname, df = self._table(mgr, key_col)
+        if df is None or val_col not in df.columns:
+            return 0
+        pos = {str(k): i for i, k in zip(df.index, df[key_col])}
+        n, new_rows = 0, []
+        for key, text in items:
+            key = str(key)
+            if key in pos:
+                mgr.update_cell(tname, pos[key], val_col, text)
+            else:
+                row = {c: "" for c in df.columns}
+                row[key_col] = key
+                row[val_col] = text
+                new_rows.append(row)
+                pos[key] = None
+            n += 1
+        if new_rows:
+            new_df = pd.concat([mgr.tables[tname], pd.DataFrame(new_rows)], ignore_index=True)
+            mgr.tables[tname] = new_df
+            mgr.dirty = True
+            try:
+                mgr._build_search_index(tname, new_df)
+                mgr.validator.validate_table(tname)
+            except Exception:
+                pass
+        if n:
+            if source:
+                self._links.setdefault(norm_path(source), set()).add(norm_path(path))
+            self._on_changed(path)
+        return n
+
     def linked_dirty(self, source) -> list[str]:
         out = []
         for p in sorted(self._links.get(norm_path(source), ())):
