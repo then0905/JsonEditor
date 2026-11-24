@@ -227,8 +227,13 @@ def test_fill_581_perf():
     tmp = tempfile.mkdtemp(prefix="fillperf_")
     for f in need:
         shutil.copy(os.path.join(src, f), tmp)
+    ip = os.path.join(tmp, "Item.json")
+    with open(ip, encoding="utf-8-sig") as f:          # 資料可能已建過技能書：只留底稿，量 500+ 筆的建立
+        items = [r for r in json.load(f) if not str(r.get("CodeID", "")).startswith("SkillBook_")
+                 or r.get("CodeID") == "SkillBook_Sword_01"]
+    _dump(ip, items)
     mgr = JsonDataManager(config_path=os.path.join(tmp, "config.json"))
-    mgr.load_json(os.path.join(tmp, "Item.json"))
+    mgr.load_json(ip)
     cols = mgr.config.setdefault("Item", {}).setdefault("columns", {})
     cols["Name"] = _tref("ItemText.json"); cols["Intro"] = _tref("ItemText.json")
     opened = {norm_path(mgr.json_path): mgr}

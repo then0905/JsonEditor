@@ -13,6 +13,7 @@ import pandas as pd
 
 from copy_rename import plan_changes_pairs
 from fill_rules import FillItem, FillPlan, _blank, placeholders, plan_fill, render, render_text
+from text_lookup import lookup_key, lookup_spec
 from text_store import norm_path
 
 
@@ -132,10 +133,12 @@ class FillJob:
         if key in self._txt_cache:
             return self._txt_cache[key]
         scfg = (self.src_mgr.config.get(self.src_table, {}) or {}).get("columns", {}) or {}
-        ts = self._text_src(self.src_mgr, scfg, col)
+        spec = lookup_spec(scfg.get(col))          # text_ref，或 text_lookup（key = 前綴 + 值）
         txt = None
-        if ts is not None:
-            txt = self.src_mgr.get_ref_text(ts[0], ts[1], raw, ts[2]) or None
+        key = lookup_key(spec, raw) if spec else ""
+        if key:
+            txt = self.src_mgr.get_ref_text(self.abs_path(self.src_mgr, spec["json_path"]),
+                                            spec["key_col"], key, spec["val_col"]) or None
         self._txt_cache[key] = txt
         return txt
 

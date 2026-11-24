@@ -34,6 +34,7 @@ from fill_apply import FillJob
 from fill_form import (KIND_PK, KIND_TEXT, KIND_SHARED, column_kinds, rule_to_cells,
                        cells_to_rule, cell_errors, kept_field_patterns)
 from fill_rules import reverse as _fill_reverse
+from text_lookup import lookup_spec, lookup_key
 from row_filter import match as _rf_match, value_counts as _rf_counts
 from validation import (new_rule as _v_new_rule, normalize_rule as _v_norm,
                         OPS as _V_OPS, OP_LABELS as _V_OP_LABELS,
@@ -1556,6 +1557,8 @@ class FieldEditorWidget(QWidget):
         self._ref_timers    = {}   # col → QTimer（輸入停 400ms 才寫入文字檔）
         self._array_sug     = {}   # array col → {box, flow, cap, ctx, chips}（建議值區）
         self._array_sug_ctx = {}   # array col → 上次渲染的 context 值（避免重複重建）
+        self._lookup_lbls   = {}   # col → QLabel（查文字：值下方顯示「文字：劍士」）
+        self._lookup_specs  = {}   # col → lookup_spec（text_lookup 設定）
         self._row_idx     = None
         self._table_name  = None
         self._manager     = None
@@ -1565,6 +1568,8 @@ class FieldEditorWidget(QWidget):
         self._multi_pk    = None
         self._pending     = {}      # 批次模式：col → 還沒確認的新值
         self._w2col       = {}      # 欄位元件 → col（失焦判斷用）
+        self._lookup_vals = {}      # col → 查文字目前用的值（文字檔改了要重查）
+        self.field_changed.connect(self._update_lookup)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -1607,6 +1612,8 @@ class FieldEditorWidget(QWidget):
         self._ref_timers.clear()
         self._array_sug.clear()
         self._array_sug_ctx.clear()
+        self._lookup_lbls.clear()
+        self._lookup_specs.clear()
         self._table_name = table_name
         self._manager    = manager
         cols_cfg  = cfg.get("columns", {})
@@ -1827,6 +1834,15 @@ class FieldEditorWidget(QWidget):
 
             glo.addWidget(w)
             self._widgets[col] = w
+            _lk = lookup_spec(col_conf) if col_type != "text_ref" else None
+            if _lk is not None:
+                lk_lbl = QLabel("")
+                lk_lbl.setWordWrap(True)
+                lk_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+                lk_lbl.hide()
+                glo.addWidget(lk_lbl)
+                self._lookup_lbls[col] = lk_lbl
+                self._lookup_specs[col] = _lk
 
             # Thin separator line below each field
             sep = QFrame()
@@ -1929,11 +1945,34 @@ class FieldEditorWidget(QWidget):
             lbl.setStyleSheet(flash)
             QTimer.singleShot(900, lambda l=lbl, b=base: l.setStyleSheet(b))
 
+    def _update_lookup(self, col, val):
+        """查文字欄：值下方顯示查到的文字；找不到黃字標 key；值空白或多選時不顯示。"""
+        lbl, spec = self._lookup_lbls.get(col), self._lookup_specs.get(col)
+        if lbl is None or spec is None or not self._manager:
+            return
+        if val is None or (isinstance(val, float) and val != val):
+            val = ""
+        self._lookup_vals[col] = val
+        key = lookup_key(spec, val)
+        if not key or self._multi:
+            lbl.hide(); return
+        ab = _ref_abs_path(self._manager, spec["json_path"])
+        txt = self._manager.get_ref_text(ab, spec["key_col"], key, spec["val_col"])
+        if txt:
+            lbl.setText(f"文字：{txt}")
+            lbl.setStyleSheet(f"color:{_C['txt2']}; font-size:11px; background:transparent;")
+        else:
+            lbl.setText(f"找不到文字（{key}）")
+            lbl.setStyleSheet(f"color:{_C['yellow']}; font-size:11px; background:transparent;")
+        lbl.show()
+
     def refresh_ref_labels(self):
         """Re-resolve every text_ref text box from its current key.
         Used when a referenced external text table was saved or edited."""
         if not self._built:
             return
+        for col in self._lookup_lbls:
+            self._update_lookup(col, self._lookup_vals.get(col, ""))
         for col in self._ref_boxes:
             w = self._widgets.get(col)
             if w is None:
@@ -2189,6 +2228,11 @@ class FieldEditorWidget(QWidget):
 
             finally:
                 w.blockSignals(False)
+
+        for col in self._lookup_lbls:
+            try:    v = row_data[col]
+            except Exception: v = ""
+            self._update_lookup(col, v)
 
         # Update table-level image preview
         if self._img_path_segments and self._img_preview_label:
@@ -8251,7 +8295,17 @@ class App(QMainWindow):
                     h.addStretch(1)
                 return row
 
-            _rwv.addWidget(_labeled("型別", cb, opts_btn))
+            # 查文字（選填）：型別不變，key = 前綴 + 欄位值（例：值 Sword、前綴 TM_ → 查 TM_Sword）
+            _lk = cfg_cols.get(col, {}).get("text_lookup", {}) or {}
+            lk_btn = QPushButton("查文字…"); lk_btn.setCheckable(True); lk_btn.setAutoDefault(False)
+            lk_btn.setObjectName(f"lookup_btn:{col}")
+            lk_btn.setToolTip("欄位存的是 ID、文字放在文字檔時：設定後表單會在值下方顯示文字，"
+                              "對照補齊的 {欄位} 也會換成文字")
+            lk_btn.setStyleSheet(
+                f"QPushButton{{background:transparent; border:1px solid {_C['border']}; color:{_C['txt2']};"
+                f" border-radius:5px; padding:2px 8px; font-size:11px;}}"
+                f"QPushButton:checked{{color:{_C['txtAcc']}; border-color:{_C['accent']};}}")
+            _rwv.addWidget(_labeled("型別", cb, opts_btn, lk_btn))
             _rwv.addWidget(_labeled("備註", note_edit, stretch_idx=0))
             _rwv.addWidget(_labeled("建議來源", suggest_combo, stretch_idx=0))
 
@@ -8280,7 +8334,34 @@ class App(QMainWindow):
             tr_row.setVisible(cur_type == "text_ref")
             cb.currentTextChanged.connect(lambda t, _w=tr_row: _w.setVisible(t == "text_ref"))
             _rwv.addWidget(tr_row)
-            return rw, cb, opts_store, note_edit, suggest_combo, (tr_path, tr_key, tr_val)
+
+            lk_path = QLineEdit(_lk.get("json_path", "")); lk_path.setObjectName(f"lookup_path:{col}")
+            lk_path.setPlaceholderText("文字表路徑（相對/絕對）")
+            lk_browse = QPushButton("…"); lk_browse.setFixedWidth(28); lk_browse.setAutoDefault(False)
+            lk_browse.setStyleSheet(tr_browse.styleSheet())
+            lk_browse.clicked.connect(lambda *_a, _b=_tr_browse, _e=lk_path: _b(_e))
+            lk_pre = QLineEdit(_lk.get("key_prefix", "") or ""); lk_pre.setMaximumWidth(110)
+            lk_pre.setObjectName(f"lookup_prefix:{col}")
+            lk_pre.setPlaceholderText("前綴，例 TM_")
+            lk_key = QLineEdit(_lk.get("key_col", "") or ""); lk_key.setMaximumWidth(120)
+            lk_key.setPlaceholderText("key欄(預設TextID)")
+            lk_val = QLineEdit(_lk.get("val_col", "") or ""); lk_val.setMaximumWidth(150)
+            lk_val.setPlaceholderText("val欄(預設TextContent)")
+            lk_row = _labeled("查文字", lk_path, lk_browse, lk_pre, lk_key, lk_val, stretch_idx=0)
+            lk_row.setObjectName(f"lookup_row:{col}")
+            lk_row.setToolTip("key = 前綴 + 欄位值。例：值 Sword、前綴 TM_ → 到文字表找 TM_Sword")
+
+            def _sync_lk(*_a, _cb=cb, _b=lk_btn, _r=lk_row):
+                not_ref = _cb.currentText() != "text_ref"
+                _b.setVisible(not_ref)
+                _r.setVisible(not_ref and _b.isChecked())
+            lk_btn.setChecked(bool((_lk.get("json_path") or "").strip()))
+            lk_btn.toggled.connect(_sync_lk)
+            cb.currentTextChanged.connect(_sync_lk)
+            _sync_lk()
+            _rwv.addWidget(lk_row)
+            return (rw, cb, opts_store, note_edit, suggest_combo,
+                    (tr_path, tr_key, tr_val, (lk_btn, lk_path, lk_key, lk_val, lk_pre)))
 
         # ── Dialog ────────────────────────────────────────────────────────────
         dlg = QDialog(self)
@@ -8574,6 +8655,16 @@ class App(QMainWindow):
                         "json_path": path,
                         "key_col":   tref[1].text().strip() or "TextID",
                         "val_col":   tref[2].text().strip() or "TextContent",
+                    }
+            if t != "text_ref" and tref is not None and len(tref) > 3:
+                lk_btn, lk_path, lk_key, lk_val, lk_pre = tref[3]
+                path = lk_path.text().strip()
+                if lk_btn.isChecked() and path:
+                    entry["text_lookup"] = {
+                        "json_path":  path,
+                        "key_col":    lk_key.text().strip() or "TextID",
+                        "val_col":    lk_val.text().strip() or "TextContent",
+                        "key_prefix": lk_pre.text(),
                     }
             return entry
 
