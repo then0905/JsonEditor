@@ -12,8 +12,14 @@ import os
 import pandas as pd
 
 from copy_rename import plan_changes_pairs
-from fill_rules import FillPlan, placeholders, plan_fill, render, render_text
+from fill_rules import FillItem, FillPlan, _blank, placeholders, plan_fill, render, render_text
 from text_store import norm_path
+
+
+def _s(v) -> str:
+    if v is None or (isinstance(v, float) and v != v):
+        return ""
+    return str(v)
 
 
 def _same(a, b) -> bool:
@@ -36,6 +42,8 @@ class FillJob:
         self.base = {}
         self.base_subs = {}                         # 子表名 -> (完整名, fk, [rows])
         self.plan = FillPlan()
+        self.src_rows = []
+        self.src_cols = set()
         self._txt_cache = {}
 
     # ── 1. 計算 ──────────────────────────────────────────────────────────────
@@ -50,6 +58,8 @@ class FillJob:
                 self.base_idx = hit[0]
         if self.base_idx is None:
             errors.append(f"底稿 {base_pk or '（未選）'} 不存在")
+        else:
+            self._load_base()                       # 有錯也載入：表單要顯示底稿現值
         src_abs = self.abs_path(self.m, r.get("source_path") or "")
         if not src_abs:
             errors.append("未選來源檔")
@@ -69,8 +79,10 @@ class FillJob:
             if sdf is None:
                 errors.append(f"來源檔沒有資料表 {self.src_table or '（未選）'}")
         rows = sdf.to_dict("records") if sdf is not None else []
+        self.src_rows = rows
         if sdf is not None:
             have = set(sdf.columns)
+            self.src_cols = have
             for kind, pats in (("文字規則", r.get("text_patterns") or {}),
                                ("欄位規則", r.get("field_patterns") or {})):
                 for col, pat in pats.items():
@@ -82,8 +94,6 @@ class FillJob:
         plan.errors = errors + plan.errors
         if plan.errors:
             plan.missing = []
-        else:
-            self._load_base()
         self.plan = plan
         return plan
 
@@ -174,6 +184,68 @@ class FillJob:
                 txt = self.m.get_ref_text(ts[0], ts[1], old_key, ts[2]) if old_key else ""
                 texts[col] = (txt, txt == "")          # 底稿沒文字 → 新文字會是空的，預覽標黃
         return master, subs, texts, fields
+
+    # ── 表單用的查詢 ─────────────────────────────────────────────────────────
+    def base_text(self, col) -> str:
+        """底稿這欄的文字內容（文字參照欄）；不是文字欄或找不到 → ""。"""
+        ts = self._text_src(self.m, self.cols_cfg, col)
+        key = _s(self.base.get(col))
+        if ts is None or not key:
+            return ""
+        return self.m.get_ref_text(ts[0], ts[1], key, ts[2]) or ""
+
+    def src_sample(self, col, row) -> str:
+        """來源列這欄給人看的值：文字參照欄 → 解析後文字，否則原值。"""
+        raw = _s((row or {}).get(col))
+        if raw and self.src_mgr is not None:
+            txt = self._resolve_src(col, raw)
+            if txt:
+                return txt
+        return raw
+
+    def example_item(self, prefer_id=None):
+        """表單「→ 結果」用的範例列：指定的 ID → 第一筆還缺的 → 來源第一列（跳過底稿本身）。"""
+        if self.plan.errors or not self.base:
+            return None
+        idp = self.rule.get("id_pattern") or ""
+        names = placeholders(idp)
+        cands = list(self.plan.missing)
+        if prefer_id or not cands:
+            base_pk = _s(self.base.get(self.pk))
+            for r in self.src_rows:
+                if any(_blank(r.get(n)) for n in names):
+                    continue
+                nid = render(idp, r)
+                if (prefer_id and nid == prefer_id) or (not prefer_id and nid != base_pk):
+                    return FillItem(nid, "/".join(_s(r.get(n)) for n in names), dict(r))
+        return cands[0] if cands else None
+
+    def column_results(self, item, kinds) -> dict:
+        """{欄: (新資料的值, 旗標)}；旗標 "auto"＝空白格被自動換了 ID、"fallback"＝文字找不到。"""
+        from fill_form import KIND_PK, KIND_VALUE
+        master, _subs, texts, fields = self.build(item)
+        out = {}
+        for col, kind in kinds.items():
+            if kind == KIND_PK:
+                out[col] = (item.new_id, "")
+            elif kind == KIND_VALUE:
+                v = _s(master.get(col))
+                auto = col not in fields and v != _s(self.base.get(col))
+                out[col] = (v, "auto" if auto else "")
+            elif col in texts:
+                txt, fb = texts[col]
+                out[col] = (txt, "fallback" if fb else "")
+            else:
+                out[col] = (self.base_text(col), "")
+        return out
+
+    def details(self) -> dict:
+        """預覽清單用：{新 ID: {"texts": {欄: (文字, 退回)}, "fields": {欄: 值}}}。"""
+        out = {}
+        for it in self.plan.missing:
+            _m, _sub, texts, fields = self.build(it)
+            out[it.new_id] = {"texts": texts, "fields": fields}
+        return out
 
     # ── 3. 套用 ──────────────────────────────────────────────────────────────
     def apply(self, chosen_ids) -> tuple[int, int]:

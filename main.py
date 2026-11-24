@@ -3878,11 +3878,7 @@ class TableEditor(QWidget):
     def fill_preview(self, rule):
         """回傳 (FillPlan, {新 ID: {"texts": {欄: (文字, 退回原始值)}, "fields": {欄: 值}}})。"""
         job = self._fill_job(rule)
-        details = {}
-        for it in job.plan.missing:
-            _m, _s, texts, fields = job.build(it)
-            details[it.new_id] = {"texts": texts, "fields": fields}
-        return job.plan, details
+        return job.plan, job.details()
 
     def apply_fill(self, rule, chosen_ids):
         """建立勾選的新資料（含子表列與文字）。回傳 (建立筆數, 建立文字筆數)。"""

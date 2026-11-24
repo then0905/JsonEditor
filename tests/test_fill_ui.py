@@ -290,6 +290,50 @@ def test_fill_dialog_new_rule_does_not_open_files():
     assert dlg2._src_file.currentText() == "../Other/Skill.json"     # 別資料夾的來源不被換掉
 
 
+def _kinds(env, job):
+    from fill_form import column_kinds
+    return column_kinds(list(env.mgr.tables["Item"].columns), "CodeID", job.base, {"Name", "Intro"})
+
+
+def test_job_example_results():
+    env = Env(); ed = env.editor()
+    job = ed._fill_job(dict(RULE))
+    item = job.example_item()
+    assert item.new_id == "Book_S2"
+    res = job.column_results(item, _kinds(env, job))
+    assert res["CodeID"] == ("Book_S2", "")
+    assert res["Name"] == ("劍二之書", "")
+    assert res["Intro"] == ("學會劍一", "")                 # 沒填 → 照抄底稿文字
+    assert res["FileName"] == ("Book", "")
+    assert res["Price"] == ("15", "")
+    assert job.base_text("Name") == "劍一之書"
+    assert job.src_sample("Name", item.src_row) == "劍二"       # 來源文字欄 → 解析後文字
+    assert job.src_sample("SkillID", item.src_row) == "S2"
+    assert job.example_item("Book_S3").new_id == "Book_S3"
+    r3 = job.column_results(job.example_item("Book_S3"), _kinds(env, job))
+    assert r3["Name"][1] == "fallback"                      # S3 沒有技能文字
+
+
+def test_job_auto_flag_and_no_missing_example():
+    env = Env(); ed = env.editor()
+    rule = dict(RULE, field_patterns={})
+    job = ed._fill_job(rule)
+    res = job.column_results(job.example_item(), _kinds(env, job))
+    assert res["FileName"] == ("Book_S2", "auto"), res["FileName"]
+    ed.apply_fill(rule, ["Book_S2", "Book_S3"])
+    job2 = ed._fill_job(rule)
+    assert job2.plan.missing == []
+    assert job2.example_item().new_id == "Book_S2"          # 全建過仍有範例（跳過底稿本身）
+
+
+def test_job_base_loaded_even_with_errors():
+    env = Env(); ed = env.editor()
+    job = ed._fill_job(dict(RULE, id_pattern="Book_{Nope}"))
+    assert job.plan.errors
+    assert job.base["CodeID"] == "Book_S1"
+    assert job.example_item() is None
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0
