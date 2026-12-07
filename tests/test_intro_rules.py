@@ -1,0 +1,87 @@
+"""HLO 擴充：技能說明規則引擎（無 Qt）。
+
+用法：  .venv/Scripts/python.exe tests/test_intro_rules.py
+"""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from plugins.hlo.intro_rules import parse_number, rules_from_rows, load_rules, find_matches  # noqa: E402
+
+
+def R(rid, pat, acts, pri=None):
+    return {"RuleID": rid, "Category": "", "Pattern": pat, "Priority": pri, "Note": "",
+            "Actions": [dict(zip(("Kind", "Target", "Field", "Value"), a)) for a in acts]}
+
+
+def test_parse_number():
+    assert parse_number("3") == 3 and parse_number("2.5") == 2.5
+    assert parse_number("三") == 3 and parse_number("兩") == 2 and parse_number("十") == 10
+    assert parse_number("十五") == 15 and parse_number("二十") == 20 and parse_number("二十五") == 25
+    assert parse_number("abc") is None
+
+
+def test_placeholder_and_percent():
+    rules, errs = rules_from_rows([R("a", "緩速{x}%", [("新增組件", "本規則組件", "", "Debuff")]),
+                                   R("b", "最多{N}名", [("設定欄位", "全部組件", "TargetCount", "{N}")])])
+    assert errs == []
+    ms = find_matches("最多五名，緩速15%", rules)
+    assert [(m.rule.rule_id, m.values) for m in ms] == [("b", {"N": 5}), ("a", {"x": 0.15})]
+
+
+def test_longer_rule_wins_and_no_double_count():
+    rules, _ = rules_from_rows([R("s", "暈眩", [("新增組件", "本規則組件", "", "CrowdControl")]),
+                                R("l", "附帶{秒}秒暈眩", [("新增組件", "本規則組件", "", "CrowdControl")])])
+    ms = find_matches("並附帶1秒暈眩", rules)
+    assert [m.rule.rule_id for m in ms] == ["l"] and ms[0].values == {"秒": 1}
+
+
+def test_priority_beats_length():
+    rules, _ = rules_from_rows([R("long", "神聖屬性的砍擊", [("新增組件", "本規則組件", "", "Damage")]),
+                                R("hi", "神聖屬性", [("新增組件", "本規則組件", "", "ElementDamage")], pri=10)])
+    assert [m.rule.rule_id for m in find_matches("神聖屬性的砍擊", rules)] == ["hi"]
+
+
+def test_same_rule_matches_twice():
+    rules, _ = rules_from_rows([R("d", "持續{秒}秒", [("設定欄位", "全部組件", "EffectDurationTime", "{秒}")])])
+    assert [m.values["秒"] for m in find_matches("持續2秒，再持續3秒", rules)] == [2, 3]
+
+
+def test_bad_rules_reported_others_work():
+    rules, errs = rules_from_rows([
+        R("ok", "暈眩", [("新增組件", "本規則組件", "", "CrowdControl")]),
+        R("noadd", "出血", [("設定欄位", "本規則組件", "InfluenceStatus", "Bleeding")]),
+        R("kind", "緩速", [("刪除組件", "本規則組件", "", "")]),
+        R("tgt", "冰凍", [("新增組件", "某處", "", "CrowdControl")]),
+        R("dup", "{a}到{a}", [("設定欄位", "技能", "X", "{a}")]),
+        R("sym", "(按住)+", [("新增組件", "本規則組件", "", "Channeled")]),
+    ])
+    assert {r.rule_id for r in rules} == {"ok", "sym"}
+    assert len(errs) == 4
+    assert {t for t in ("noadd", "kind", "tgt", "dup") if any(t in e for e in errs)} == {"noadd", "kind", "tgt", "dup"}
+    assert [m.rule.rule_id for m in find_matches("(按住)+", rules)] == ["sym"]
+
+
+def test_load_rules_bad_json():
+    p = os.path.join(tempfile.mkdtemp(), "r.json")
+    with open(p, "w", encoding="utf-8") as f:
+        f.write("{壞")
+    rules, errs = load_rules(p)
+    assert rules == [] and len(errs) == 1
+    assert load_rules(p + ".none")[1]      # 找不到檔 → 有錯誤訊息
+
+
+if __name__ == "__main__":
+    tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
+    failed = 0
+    for fn in tests:
+        try:
+            fn(); print(f"  PASS  {fn.__name__}")
+        except Exception as e:
+            failed += 1
+            import traceback
+            print(f"  FAIL  {fn.__name__}: {e!r}"); traceback.print_exc()
+    print(f"\n{len(tests) - failed}/{len(tests)} passed")
+    sys.exit(1 if failed else 0)

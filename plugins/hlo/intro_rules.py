@@ -1,0 +1,195 @@
+"""HLO 擴充：技能說明 → SkillData 的規則引擎（無 Qt、無 pandas）。
+
+規則檔（SkillIntroRules.json）一列一條規則：
+  RuleID / Category / Pattern / Priority / Note ＋ 子表 Actions（Kind / Target / Field / Value）
+
+Pattern 裡 ``{名稱}`` 抓一個數字（阿拉伯數字或 一～十、兩）；緊接 ``%`` 時自動 ÷100。
+比對順序：Priority 大的先，空白依 Pattern 長度（長的先）；已被比中的文字不能再比。
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+
+KINDS = ("新增組件", "設定欄位", "加入清單")
+TARGETS = ("本規則組件", "全部組件", "第一個組件", "技能")
+
+_PH = re.compile(r"\{([^{}]+)\}")
+_NUM_RX = r"\d+(?:\.\d+)?|[零一二兩三四五六七八九十]+"
+_CN_DIGIT = {"零": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4,
+             "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+
+
+@dataclass
+class Action:
+    kind: str
+    target: str
+    field: str
+    value: str
+
+
+@dataclass
+class Rule:
+    rule_id: str
+    category: str
+    pattern: str
+    priority: int | None
+    note: str
+    actions: list[Action]
+    regex: re.Pattern = field(repr=False, default=None)
+    percent: dict[str, bool] = field(default_factory=dict)
+    order: int = 0
+    groups: dict[str, str] = field(default_factory=dict, repr=False)   # 名稱 -> regex 群組名
+
+
+@dataclass
+class Match:
+    rule: Rule
+    start: int
+    end: int
+    values: dict[str, int | float]
+
+
+def _s(v) -> str:
+    if v is None or (isinstance(v, float) and v != v):
+        return ""
+    return str(v).strip()
+
+
+def parse_number(s: str) -> int | float | None:
+    s = _s(s)
+    if not s:
+        return None
+    if re.fullmatch(r"\d+", s):
+        return int(s)
+    if re.fullmatch(r"\d+\.\d+", s):
+        return float(s)
+    if not re.fullmatch(r"[零一二兩三四五六七八九十]+", s):
+        return None
+    if "十" not in s:
+        return _CN_DIGIT[s] if len(s) == 1 else None
+    tens, _, ones = s.partition("十")
+    if len(tens) > 1 or len(ones) > 1:
+        return None
+    t = _CN_DIGIT[tens] if tens else 1
+    o = _CN_DIGIT[ones] if ones else 0
+    return t * 10 + o
+
+
+def _num_out(v: float):
+    v = round(v, 6)
+    return int(v) if float(v).is_integer() else v
+
+
+def _compile(pattern: str):
+    """→ (regex, {名稱: 群組名}, {名稱: 是否 %})；同名重複拋 ValueError。"""
+    parts, groups, percent, pos = [], {}, {}, 0
+    for m in _PH.finditer(pattern):
+        name = m.group(1)
+        if name in groups:
+            raise ValueError(f"「{{{name}}}」重複出現")
+        parts.append(re.escape(pattern[pos:m.start()]))
+        g = f"g{len(groups)}"
+        groups[name] = g
+        percent[name] = pattern[m.end():m.end() + 1] == "%"
+        parts.append(f"(?P<{g}>{_NUM_RX})")
+        pos = m.end()
+    parts.append(re.escape(pattern[pos:]))
+    return re.compile("".join(parts)), groups, percent
+
+
+def _priority(v) -> int | None:
+    s = _s(v)
+    if not s:
+        return None
+    try:
+        return int(float(s))
+    except ValueError:
+        return None
+
+
+def rules_from_rows(rows: list[dict]) -> tuple[list[Rule], list[str]]:
+    rules, errors = [], []
+    for i, row in enumerate(rows or []):
+        if not isinstance(row, dict):
+            errors.append(f"第 {i + 1} 列：不是物件")
+            continue
+        rid = _s(row.get("RuleID")) or f"(第 {i + 1} 列)"
+        pattern = _s(row.get("Pattern"))
+        why = None
+        if not pattern:
+            why = "Pattern 空白"
+        acts = []
+        has_add = False
+        for a in row.get("Actions") or []:
+            if why:
+                break
+            a = a if isinstance(a, dict) else {}
+            act = Action(_s(a.get("Kind")), _s(a.get("Target")), _s(a.get("Field")), _s(a.get("Value")))
+            if act.kind not in KINDS:
+                why = f"Kind「{act.kind}」不認得（只能是 {'／'.join(KINDS)}）"
+            elif act.target not in TARGETS:
+                why = f"Target「{act.target}」不認得（只能是 {'／'.join(TARGETS)}）"
+            elif act.kind == "新增組件":
+                if act.target != "本規則組件":
+                    why = "『新增組件』的 Target 要是『本規則組件』"
+                elif not act.value:
+                    why = "『新增組件』的 Value 要填組件名稱"
+                has_add = True
+            elif act.target == "本規則組件" and not has_add:
+                why = "『本規則組件』前面要先有『新增組件』"
+            elif not act.field:
+                why = f"『{act.kind}』的 Field 空白"
+            acts.append(act)
+        if why is None:
+            try:
+                rx, groups, percent = _compile(pattern)
+            except ValueError as e:
+                why = str(e)
+        if why:
+            errors.append(f"規則 {rid}：{why}")
+            continue
+        rules.append(Rule(rid, _s(row.get("Category")), pattern, _priority(row.get("Priority")),
+                          _s(row.get("Note")), acts, rx, percent, i, groups))
+    rules.sort(key=lambda r: (-(r.priority or 0), -len(r.pattern), r.order))
+    return rules, errors
+
+
+def load_rules(path: str) -> tuple[list[Rule], list[str]]:
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = json.load(f)
+    except FileNotFoundError:
+        return [], [f"找不到規則檔：{path}"]
+    except (OSError, ValueError) as e:
+        return [], [f"規則檔讀不了：{e}"]
+    if isinstance(raw, dict):          # {"表名": [...]} 也接受
+        lists = [v for v in raw.values() if isinstance(v, list)]
+        raw = lists[0] if lists else []
+    if not isinstance(raw, list):
+        return [], ["規則檔格式不對：最外層要是陣列"]
+    return rules_from_rows(raw)
+
+
+def find_matches(text: str, rules: list[Rule]) -> list[Match]:
+    text = text or ""
+    taken = [False] * len(text)
+    out = []
+    for r in rules:
+        for m in r.regex.finditer(text):
+            s, e = m.start(), m.end()
+            if e <= s or any(taken[s:e]):
+                continue
+            vals = {}
+            for name, g in r.groups.items():
+                n = parse_number(m.group(g))
+                if n is None:
+                    break
+                vals[name] = _num_out(n / 100) if r.percent.get(name) else n
+            else:
+                for k in range(s, e):
+                    taken[k] = True
+                out.append(Match(r, s, e, vals))
+    out.sort(key=lambda x: x.start)
+    return out
