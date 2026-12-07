@@ -221,3 +221,91 @@ def apply_plan(manager, table: str, pk_value: str, plan: ApplyPlan) -> tuple[int
     if n_cells or new_rows:
         manager.dirty = True
     return n_cells, len(new_rows)
+
+
+# ── 對帳 ────────────────────────────────────────────────────────────────
+@dataclass
+class SkillReport:
+    skill_id: str
+    job: str
+    row_idx: int
+    intro: str
+    unmatched: list[str]
+    missing: list[tuple[str, str]]
+    extra: list[tuple[str, str]]
+    value_diffs: list[tuple[str, str, str, str]]
+    status: str                          # "ok" / "partial" / "none"
+
+
+def collect_skills(manager, table: str, resolve_intro: Callable[[str], str]):
+    """→ [(row_idx, 母列 dict, [(子表 idx, 組件 dict)], 說明文字)]（照母表順序）。"""
+    shape = skill_shape(manager, table)
+    if shape is None:
+        return []
+    pk, sub_name, fk = shape
+    df = manager.tables[table]
+    sdf = manager.sub_tables[f"{table}.{sub_name}"]
+    by_skill = {}
+    for i, row in sdf.iterrows():
+        by_skill.setdefault(str(row.get(fk)), []).append((int(i), dict(row)))
+    out = []
+    for i, row in df.iterrows():
+        m = dict(row)
+        m["__pk__"] = norm_cell(m.get(pk))
+        key = norm_cell(m.get("Intro"))
+        text = resolve_intro(key) if key else ""
+        if text == key:
+            text = ""
+        out.append((int(i), m, by_skill.get(str(m.get(pk)), []), text or ""))
+    return out
+
+
+def _ckey(c: dict) -> tuple[str, str]:
+    return norm_cell(c.get(CID)), norm_cell(c.get(IST))
+
+
+def _clabel(c: dict) -> str:
+    cid, ist = _ckey(c)
+    return f"{cid}({ist})" if ist else cid
+
+
+def reconcile(items, rules) -> list[SkillReport]:
+    reports = []
+    for row_idx, master, comp_rows, intro in items:
+        c = compose(intro, rules)
+        pairs = pair_components(c.components, comp_rows)
+        rows = dict(comp_rows)
+        missing = [_ckey(comp) for comp, idx in zip(c.components, pairs) if idx is None]
+        used = {idx for idx in pairs if idx is not None}
+        extra = [_ckey(r) for idx, r in comp_rows if idx not in used]
+        diffs = []
+        for fname, val in c.skill_fields.items():
+            if fname in master and _field_change(fname, val, master.get(fname)) is not None:
+                diffs.append(("技能", fname, norm_cell(val), norm_cell(master.get(fname))))
+        for comp, idx in zip(c.components, pairs):
+            if idx is None:
+                continue
+            for fname, val in comp.items():
+                if fname == CID or fname not in rows[idx]:
+                    continue
+                if _field_change(fname, val, rows[idx].get(fname)) is not None:
+                    diffs.append((_clabel(comp), fname, norm_cell(val), norm_cell(rows[idx].get(fname))))
+        unmatched = [u[2] for u in c.unmatched]
+        if not (unmatched or missing or extra or diffs):
+            status = "ok"
+        elif not used and (comp_rows or c.components):
+            status = "none"
+        else:
+            status = "partial"
+        pk_val = master.get("__pk__") or norm_cell(master.get("SkillID")) or str(row_idx)
+        reports.append(SkillReport(pk_val, norm_cell(master.get("Job")), row_idx, intro,
+                                   unmatched, missing, extra, diffs, status))
+    return reports
+
+
+def unmatched_ranking(reports: list[SkillReport]) -> list[tuple[str, int]]:
+    cnt = {}
+    for r in reports:
+        for s in r.unmatched:
+            cnt[s] = cnt.get(s, 0) + 1
+    return sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))

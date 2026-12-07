@@ -153,6 +153,58 @@ def test_skill_shape():
     assert skill_shape(mgr, "SkillData") is None
 
 
+from plugins.hlo.intro_rules import rules_from_rows  # noqa: E402
+from plugins.hlo.intro_apply import collect_skills, reconcile, unmatched_ranking  # noqa: E402
+
+
+def R(rid, pat, acts):
+    return {"RuleID": rid, "Pattern": pat,
+            "Actions": [dict(zip(("Kind", "Target", "Field", "Value"), a)) for a in acts]}
+
+
+RULES = [
+    R("dmg", "造成", [("新增組件", "本規則組件", "", "Damage")]),
+    R("slow", "緩速", [("新增組件", "本規則組件", "", "Debuff"),
+                     ("設定欄位", "本規則組件", "InfluenceStatus", "SpeedSlow")]),
+    R("tgt", "最多{N}名", [("設定欄位", "全部組件", "TargetCount", "{N}")]),
+]
+
+
+def _reports(skills, texts):
+    mgr = make_env(skills, texts)
+    rules, errs = rules_from_rows(RULES)
+    assert errs == []
+    items = collect_skills(mgr, "SkillData", lambda k: texts.get(k, ""))
+    return {r.skill_id: r for r in reconcile(items, rules)}
+
+
+def test_reconcile_statuses():
+    rep = _reports(
+        [skill("A", [comp("A", "Damage")]),
+         skill("B", [comp("B", "Damage"), comp("B", "Utility", InfluenceStatus="RemoveAllCC")]),
+         skill("C", [comp("C", "Damage")], Job="Mage")],
+        {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害，緩速", "TM_C_Intro": "召喚狼"})
+    assert rep["A"].status == "ok"
+    assert rep["B"].status == "partial"
+    assert rep["B"].missing == [("Debuff", "SpeedSlow")]
+    assert rep["B"].extra == [("Utility", "RemoveAllCC")]
+    assert rep["C"].status == "none" and rep["C"].unmatched == ["召喚狼"] and rep["C"].job == "Mage"
+    assert rep["C"].intro == "召喚狼" and isinstance(rep["C"].row_idx, int)
+
+
+def test_value_diff_only_for_rule_fields():
+    rep = _reports([skill("A", [comp("A", "Damage", TargetCount=3, EffectValue=1.5)])],
+                   {"TM_A_Intro": "對最多五名造成傷害"})
+    assert rep["A"].value_diffs == [("Damage", "TargetCount", "5", "3")]
+    assert rep["A"].status == "partial"
+
+
+def test_unmatched_ranking():
+    rep = _reports([skill("A", [comp("A", "Damage")]), skill("B", [comp("B", "Damage")])],
+                   {"TM_A_Intro": "造成傷害，召喚一隻狼", "TM_B_Intro": "召喚一隻狼，吸血"})
+    assert unmatched_ranking(list(rep.values())) == [("召喚一隻狼", 2), ("吸血", 1)]
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0
