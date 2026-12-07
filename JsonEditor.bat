@@ -8,7 +8,7 @@ REM close running JsonEditor.exe to release file locks
 taskkill /F /IM JsonEditor.exe >nul 2>&1
 
 echo === 打包中 (Nuitka)，請稍候 ===
-.venv\Scripts\python.exe -m nuitka --standalone --windows-console-mode=disable --enable-plugin=pyside6 --windows-icon-from-ico=icon.ico --include-data-files=icon.ico=icon.ico --include-data-files=assets/tabler-icons.ttf=assets/tabler-icons.ttf --experimental=force-dependencies-pefile --include-package=openpyxl --output-dir=nuitka_dist --output-filename=JsonEditor --assume-yes-for-downloads main.py
+.venv\Scripts\python.exe -m nuitka --standalone --windows-console-mode=disable --enable-plugin=pyside6 --windows-icon-from-ico=icon.ico --include-data-files=icon.ico=icon.ico --include-data-files=assets/tabler-icons.ttf=assets/tabler-icons.ttf --experimental=force-dependencies-pefile --include-package=openpyxl --include-package=plugins --output-dir=nuitka_dist --output-filename=JsonEditor --assume-yes-for-downloads main.py
 if errorlevel 1 (
     echo.
     echo 打包失敗
