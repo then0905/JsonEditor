@@ -46,7 +46,7 @@ def intro_for(editor, idx) -> tuple[str, str]:
 
 def highlight_html(text: str, composed) -> str:
     marks = [(m.start, m.end, HIT_BG, m.rule.rule_id) for m in composed.matches]
-    marks += [(s, e, MISS_BG, "沒有規則認得這段") for s, e, _t in composed.unmatched]
+    marks += [(s, e, MISS_BG, "沒有規則認得，或說得不夠清楚（要改寫）") for s, e, _t in composed.unmatched]
     marks.sort()
     out, pos = [], 0
     for s, e, bg, tip in marks:

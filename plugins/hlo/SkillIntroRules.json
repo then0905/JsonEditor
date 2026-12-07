@@ -50,7 +50,7 @@
   {
     "RuleID": "Ignore_7",
     "Category": "忽略",
-    "Pattern": "攻擊命中",
+    "Pattern": "命中的",
     "Priority": null,
     "Note": "認得但不產生資料",
     "Actions": []
@@ -58,7 +58,7 @@
   {
     "RuleID": "Ignore_8",
     "Category": "忽略",
-    "Pattern": "每揮中一次造成一次傷害",
+    "Pattern": "攻擊命中",
     "Priority": null,
     "Note": "認得但不產生資料",
     "Actions": []
@@ -66,7 +66,7 @@
   {
     "RuleID": "Ignore_9",
     "Category": "忽略",
-    "Pattern": "(消耗{n}支箭)",
+    "Pattern": "每揮中一次造成一次傷害",
     "Priority": null,
     "Note": "認得但不產生資料",
     "Actions": []
@@ -74,7 +74,7 @@
   {
     "RuleID": "Ignore_10",
     "Category": "忽略",
-    "Pattern": "(僅限使用弓)",
+    "Pattern": "(消耗{n}支箭)",
     "Priority": null,
     "Note": "認得但不產生資料",
     "Actions": []
@@ -82,7 +82,7 @@
   {
     "RuleID": "Ignore_11",
     "Category": "忽略",
-    "Pattern": "(僅限使用弩)",
+    "Pattern": "(僅限使用弓)",
     "Priority": null,
     "Note": "認得但不產生資料",
     "Actions": []
@@ -90,7 +90,7 @@
   {
     "RuleID": "Ignore_12",
     "Category": "忽略",
-    "Pattern": "{秒}秒後安裝完畢",
+    "Pattern": "(僅限使用弩)",
     "Priority": null,
     "Note": "認得但不產生資料",
     "Actions": []
@@ -98,13 +98,21 @@
   {
     "RuleID": "Ignore_13",
     "Category": "忽略",
-    "Pattern": "若有敵方目標觸發",
+    "Pattern": "{秒}秒後安裝完畢",
     "Priority": null,
     "Note": "認得但不產生資料",
     "Actions": []
   },
   {
     "RuleID": "Ignore_14",
+    "Category": "忽略",
+    "Pattern": "若有敵方目標觸發",
+    "Priority": null,
+    "Note": "認得但不產生資料",
+    "Actions": []
+  },
+  {
+    "RuleID": "Ignore_15",
     "Category": "忽略",
     "Pattern": "以自身為中心",
     "Priority": null,
@@ -2203,9 +2211,9 @@
     ]
   },
   {
-    "RuleID": "Stat_攻擊力",
+    "RuleID": "Stat_近距離物理攻擊力",
     "Category": "增益",
-    "Pattern": "攻擊力",
+    "Pattern": "近距離物理攻擊力",
     "Priority": null,
     "Note": "",
     "Actions": [
@@ -2220,6 +2228,279 @@
         "Target": "本規則組件",
         "Field": "InfluenceStatus",
         "Value": "MeleeATK"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_近距離物理攻擊",
+    "Category": "增益",
+    "Pattern": "近距離物理攻擊",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "MeleeATK"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_近距離攻擊力",
+    "Category": "增益",
+    "Pattern": "近距離攻擊力",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "MeleeATK"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_近距離攻擊",
+    "Category": "增益",
+    "Pattern": "近距離攻擊",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "MeleeATK"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_遠距離物理攻擊力",
+    "Category": "增益",
+    "Pattern": "遠距離物理攻擊力",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "RemoteATK"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_遠距離物理攻擊",
+    "Category": "增益",
+    "Pattern": "遠距離物理攻擊",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "RemoteATK"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_遠距離攻擊力",
+    "Category": "增益",
+    "Pattern": "遠距離攻擊力",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "RemoteATK"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_遠距離攻擊",
+    "Category": "增益",
+    "Pattern": "遠距離攻擊",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "RemoteATK"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_近距離物理命中值",
+    "Category": "增益",
+    "Pattern": "近距離物理命中值",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "MeleeHit"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_近距離物理命中",
+    "Category": "增益",
+    "Pattern": "近距離物理命中",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "MeleeHit"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_近距離命中",
+    "Category": "增益",
+    "Pattern": "近距離命中",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "MeleeHit"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_遠距離物理命中值",
+    "Category": "增益",
+    "Pattern": "遠距離物理命中值",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "RemoteHit"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_遠距離物理命中",
+    "Category": "增益",
+    "Pattern": "遠距離物理命中",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "RemoteHit"
+      }
+    ]
+  },
+  {
+    "RuleID": "Stat_遠距離命中",
+    "Category": "增益",
+    "Pattern": "遠距離命中",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "RemoteHit"
       }
     ]
   },
@@ -2413,9 +2694,9 @@
     ]
   },
   {
-    "RuleID": "Stat_命中",
+    "RuleID": "Stat_必命中",
     "Category": "增益",
-    "Pattern": "命中",
+    "Pattern": "必命中",
     "Priority": null,
     "Note": "",
     "Actions": [
@@ -2429,7 +2710,7 @@
         "Kind": "設定欄位",
         "Target": "本規則組件",
         "Field": "InfluenceStatus",
-        "Value": "MeleeHit"
+        "Value": "AbsoluteHit"
       }
     ]
   },
@@ -2726,6 +3007,54 @@
         "Value": "ReduceDmg"
       }
     ]
+  },
+  {
+    "RuleID": "Vague_1",
+    "Category": "要改寫",
+    "Pattern": "攻擊力",
+    "Priority": null,
+    "Note": "沒寫近距離或遠距離：請把 Intro 改成「近距離攻擊力」「遠距離攻擊力」…",
+    "Actions": []
+  },
+  {
+    "RuleID": "Vague_2",
+    "Category": "要改寫",
+    "Pattern": "物理攻擊力",
+    "Priority": null,
+    "Note": "沒寫近距離或遠距離：請把 Intro 改成「近距離攻擊力」「遠距離攻擊力」…",
+    "Actions": []
+  },
+  {
+    "RuleID": "Vague_3",
+    "Category": "要改寫",
+    "Pattern": "物理攻擊",
+    "Priority": null,
+    "Note": "沒寫近距離或遠距離：請把 Intro 改成「近距離攻擊力」「遠距離攻擊力」…",
+    "Actions": []
+  },
+  {
+    "RuleID": "Vague_4",
+    "Category": "要改寫",
+    "Pattern": "命中",
+    "Priority": null,
+    "Note": "沒寫近距離或遠距離：請把 Intro 改成「近距離攻擊力」「遠距離攻擊力」…",
+    "Actions": []
+  },
+  {
+    "RuleID": "Vague_5",
+    "Category": "要改寫",
+    "Pattern": "物理命中值",
+    "Priority": null,
+    "Note": "沒寫近距離或遠距離：請把 Intro 改成「近距離攻擊力」「遠距離攻擊力」…",
+    "Actions": []
+  },
+  {
+    "RuleID": "Vague_6",
+    "Category": "要改寫",
+    "Pattern": "物理命中",
+    "Priority": null,
+    "Note": "沒寫近距離或遠距離：請把 Intro 改成「近距離攻擊力」「遠距離攻擊力」…",
+    "Actions": []
   },
   {
     "RuleID": "Timed_Within",
@@ -3143,31 +3472,13 @@
     "Category": "條件",
     "Pattern": "裝備弓時",
     "Priority": null,
-    "Note": "遠程武器：攻擊力／命中改成遠程",
+    "Note": "",
     "Actions": [
       {
         "Kind": "加入清單",
         "Target": "第一個組件",
         "Field": "ConditionOR",
         "Value": "EquipWeapon_LongBow"
-      },
-      {
-        "Kind": "更換組件",
-        "Target": "全部組件",
-        "Field": "PassiveBuff(MeleeATK)",
-        "Value": "PassiveBuff(RemoteATK)"
-      },
-      {
-        "Kind": "更換組件",
-        "Target": "全部組件",
-        "Field": "PassiveBuff(Hit)",
-        "Value": "PassiveBuff(RemoteHit)"
-      },
-      {
-        "Kind": "更換組件",
-        "Target": "全部組件",
-        "Field": "PassiveBuff(MeleeHit)",
-        "Value": "PassiveBuff(RemoteHit)"
       }
     ]
   },
@@ -3176,31 +3487,13 @@
     "Category": "條件",
     "Pattern": "裝備長弓時",
     "Priority": null,
-    "Note": "遠程武器：攻擊力／命中改成遠程",
+    "Note": "",
     "Actions": [
       {
         "Kind": "加入清單",
         "Target": "第一個組件",
         "Field": "ConditionOR",
         "Value": "EquipWeapon_LongBow"
-      },
-      {
-        "Kind": "更換組件",
-        "Target": "全部組件",
-        "Field": "PassiveBuff(MeleeATK)",
-        "Value": "PassiveBuff(RemoteATK)"
-      },
-      {
-        "Kind": "更換組件",
-        "Target": "全部組件",
-        "Field": "PassiveBuff(Hit)",
-        "Value": "PassiveBuff(RemoteHit)"
-      },
-      {
-        "Kind": "更換組件",
-        "Target": "全部組件",
-        "Field": "PassiveBuff(MeleeHit)",
-        "Value": "PassiveBuff(RemoteHit)"
       }
     ]
   },
@@ -3209,31 +3502,13 @@
     "Category": "條件",
     "Pattern": "裝備弩時",
     "Priority": null,
-    "Note": "遠程武器：攻擊力／命中改成遠程",
+    "Note": "",
     "Actions": [
       {
         "Kind": "加入清單",
         "Target": "第一個組件",
         "Field": "ConditionOR",
         "Value": "EquipWeapon_Crossbow"
-      },
-      {
-        "Kind": "更換組件",
-        "Target": "全部組件",
-        "Field": "PassiveBuff(MeleeATK)",
-        "Value": "PassiveBuff(RemoteATK)"
-      },
-      {
-        "Kind": "更換組件",
-        "Target": "全部組件",
-        "Field": "PassiveBuff(Hit)",
-        "Value": "PassiveBuff(RemoteHit)"
-      },
-      {
-        "Kind": "更換組件",
-        "Target": "全部組件",
-        "Field": "PassiveBuff(MeleeHit)",
-        "Value": "PassiveBuff(RemoteHit)"
       }
     ]
   },

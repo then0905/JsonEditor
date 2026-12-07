@@ -15,6 +15,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
+NEEDS_REWRITE = "要改寫"   # Category＝要改寫：認得這個詞，但它說得不夠清楚 → 列為沒認出，提醒改 Intro
 KINDS = ("新增組件", "設定欄位", "加入清單", "更換組件")
 TARGETS = ("本規則組件", "前一個組件", "全部組件", "第一個組件", "技能")
 
@@ -263,7 +264,9 @@ def _replace(comp: dict, old: str, new: str):
 
 def compose(text: str, rules: list[Rule]) -> Composed:
     c = Composed()
-    c.matches = find_matches(text, rules)
+    found = find_matches(text, rules)
+    vague = [m for m in found if m.rule.category == NEEDS_REWRITE]
+    c.matches = [m for m in found if m.rule.category != NEEDS_REWRITE]
     deferred = []
     for m in c.matches:
         own = None
@@ -292,9 +295,11 @@ def compose(text: str, rules: list[Rule]) -> Composed:
                 _replace(comp, act.field, str(val))
             else:
                 _put(comp, act, val)
-    spans = [(m.start, m.end) for m in c.matches]
+    spans = [(m.start, m.end) for m in found]
     c.unmatched = [seg for seg in segments(text)
                    if not any(s < seg[1] and seg[0] < e for s, e in spans)]
+    c.unmatched += [(m.start, m.end, text[m.start:m.end]) for m in vague]   # 認得但要改寫
+    c.unmatched.sort()
     return c
 
 

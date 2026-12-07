@@ -160,6 +160,19 @@ def test_segments_do_not_split_inside_brackets():
         ["吟唱5秒（無法縮減，也無法減免）", "造成傷害"]
 
 
+def test_needs_rewrite_category_is_reported_as_unmatched():
+    rows = [R("as", "攻擊速度", [("新增組件", "本規則組件", "", "PassiveBuff"),
+                               ("設定欄位", "本規則組件", "InfluenceStatus", "AS")]),
+            R("vague", "攻擊力", [])]
+    rows[1]["Category"] = "要改寫"
+    rules, errs = rules_from_rows(rows)
+    assert errs == []
+    c = compose("提升攻擊力以及攻擊速度", rules)
+    assert [x["InfluenceStatus"] for x in c.components] == ["AS"]
+    assert [u[2] for u in c.unmatched] == ["攻擊力"]
+    assert [m.rule.rule_id for m in c.matches] == ["as"]
+
+
 def test_previous_component_target():
     rules, errs = rules_from_rows([
         R("dmg", "造成傷害", [("新增組件", "本規則組件", "", "Damage")]),
