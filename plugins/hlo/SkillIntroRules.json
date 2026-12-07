@@ -2136,9 +2136,9 @@
   {
     "RuleID": "Debuff_SpeedSlow_P2",
     "Category": "減益",
-    "Pattern": "移動速度{x}%",
+    "Pattern": "緩速*移動速度{x}%",
     "Priority": null,
-    "Note": "「緩速命中目標移動速度15%」",
+    "Note": "「緩速命中目標移動速度15%」整段算一個緩速",
     "Actions": [
       {
         "Kind": "新增組件",
