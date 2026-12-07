@@ -1,0 +1,167 @@
+"""HLO 擴充：只補不蓋的套用＋對帳（manager / pandas，無 Qt）。
+
+用法：  .venv/Scripts/python.exe tests/test_intro_apply.py
+"""
+import json
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from json_data_manager import JsonDataManager  # noqa: E402
+from plugins.hlo.intro_rules import Composed  # noqa: E402
+from plugins.hlo.intro_apply import (  # noqa: E402
+    plan_apply, apply_plan, same_value, norm_cell, skill_shape)
+
+SUB = "SkillData.SkillOperationDataList"
+
+
+def comp(sid, cid, **kw):
+    row = {"SkillID": sid, "SkillComponentID": cid, "EffectValue": 0.0, "TargetCount": 0,
+           "InfluenceStatus": "", "ConditionOR": [], "EffectDurationTime": 0.0}
+    row.update(kw)
+    return row
+
+
+def skill(sid, comps, intro_key=None, **kw):
+    row = {"SkillID": sid, "Job": kw.pop("Job", "Sword"), "Name": f"TM_{sid}_Name",
+           "Intro": intro_key if intro_key is not None else f"TM_{sid}_Intro",
+           "Type": "", "Distance": 1, "SkillOperationDataList": comps}
+    row.update(kw)
+    return row
+
+
+def _tref(path):
+    return {"type": "text_ref", "text_ref": {"json_path": path, "key_col": "TextID",
+                                             "val_col": "TextContent"}}
+
+
+def make_env(skills, texts):
+    tmp = tempfile.mkdtemp(prefix="intro_")
+    sp, tp = os.path.join(tmp, "SkillData.json"), os.path.join(tmp, "SkillText.json")
+    with open(sp, "w", encoding="utf-8") as f:
+        json.dump(skills, f, ensure_ascii=False)
+    with open(tp, "w", encoding="utf-8") as f:
+        json.dump([{"TextID": k, "TextContent": v} for k, v in texts.items()], f, ensure_ascii=False)
+    mgr = JsonDataManager(config_path=os.path.join(tmp, "config.json"))
+    mgr.load_json(sp)
+    cfg = mgr.config.setdefault("SkillData", {})
+    cfg["primary_key"] = "SkillID"
+    cols = cfg.setdefault("columns", {})
+    cols["Name"] = _tref("SkillText.json")
+    cols["Intro"] = _tref("SkillText.json")
+    mgr.save_config()
+    return mgr
+
+
+def rows_of(mgr, sid):
+    df = mgr.sub_tables[SUB]
+    sel = df[df["SkillID"].astype(str) == sid]
+    return [(int(i), dict(r)) for i, r in sel.iterrows()]
+
+
+def master_of(mgr, sid):
+    df = mgr.tables["SkillData"]
+    i = df.index[df["SkillID"].astype(str) == sid][0]
+    return int(i), dict(df.loc[i])
+
+
+def cols(mgr):
+    return set(mgr.tables["SkillData"].columns), set(mgr.sub_tables[SUB].columns)
+
+
+def test_plan_fills_blank_keeps_filled():
+    mgr = make_env([skill("A", [comp("A", "Damage")])], {})
+    _, m = master_of(mgr, "A")
+    c = Composed(skill_fields={"Type": "Circle", "Distance": 3})
+    p = plan_apply(m, rows_of(mgr, "A"), c, *cols(mgr))
+    by = {ch.field: ch for ch in p.skill}
+    assert by["Type"].checked and by["Type"].old == "" and by["Type"].new == "Circle"
+    assert not by["Distance"].checked and by["Distance"].old == "1" and by["Distance"].new == "3"
+    assert p.errors == []
+
+
+def test_pairs_same_components_in_order():
+    mgr = make_env([skill("A", [comp("A", "Damage"), comp("A", "MultipleDamage"),
+                                comp("A", "MultipleDamage")])], {})
+    rows = rows_of(mgr, "A")
+    c = Composed(components=[{"SkillComponentID": "Damage"}, {"SkillComponentID": "MultipleDamage"},
+                             {"SkillComponentID": "MultipleDamage"},
+                             {"SkillComponentID": "Debuff", "InfluenceStatus": "Bleeding"}],
+                 origins=["d", "m", "m", "b"])
+    p = plan_apply(master_of(mgr, "A")[1], rows, c, *cols(mgr))
+    assert [cp.row_idx for cp in p.comps] == [rows[0][0], rows[1][0], rows[2][0], None]
+    assert p.comps[3].comp_id == "Debuff" and p.comps[3].origin == "b"
+    assert {ch.field for ch in p.comps[3].changes} == {"InfluenceStatus"}
+
+
+def test_list_field_appends_without_duplicates():
+    mgr = make_env([skill("A", [comp("A", "PassiveBuff", ConditionOR=["EquipWeapon_A"])]),
+                    skill("B", [comp("B", "PassiveBuff", ConditionOR=["EquipWeapon_A", "EquipWeapon_B"])])], {})
+    c = Composed(components=[{"SkillComponentID": "PassiveBuff",
+                              "ConditionOR": ["EquipWeapon_A", "EquipWeapon_B"]}], origins=["x"])
+    pa = plan_apply(master_of(mgr, "A")[1], rows_of(mgr, "A"), c, *cols(mgr))
+    ch = pa.comps[0].changes[0]
+    assert (ch.field, ch.old, ch.new, ch.checked) == ("ConditionOR", "EquipWeapon_A",
+                                                      "EquipWeapon_A, EquipWeapon_B", True)
+    pb = plan_apply(master_of(mgr, "B")[1], rows_of(mgr, "B"), c, *cols(mgr))
+    assert all(not cp.changes for cp in pb.comps)
+
+
+def test_same_value_numeric_and_list():
+    assert same_value("2", 2.0) and same_value("0.15", 0.15) and not same_value("1", "2")
+    assert same_value("A, B", ["B", "A"])
+    assert norm_cell(None) == "" and norm_cell(2.0) == "2" and norm_cell(["a", "b"]) == "a, b"
+
+
+def test_unknown_field_goes_to_errors():
+    mgr = make_env([skill("A", []), skill("B", [comp("B", "Damage")])], {})
+    c = Composed(components=[{"SkillComponentID": "Damage", "NoSuchCol": 1, "TargetCount": 3}],
+                 origins=["x"])
+    p = plan_apply(master_of(mgr, "A")[1], [], c, *cols(mgr))
+    assert len(p.errors) == 1 and "NoSuchCol" in p.errors[0]
+    assert {ch.field for ch in p.comps[0].changes} == {"TargetCount"}
+
+
+def test_apply_writes_and_inserts_after_skill_rows():
+    mgr = make_env([skill("A", [comp("A", "Damage", TargetCount=1)]),
+                    skill("B", [comp("B", "Damage")])], {})
+    c = Composed(skill_fields={"Type": "Target", "Distance": 3},
+                 components=[{"SkillComponentID": "Damage", "TargetCount": 3},
+                             {"SkillComponentID": "CrowdControl", "InfluenceStatus": "Stun",
+                              "EffectDurationTime": 1}], origins=["d", "cc"])
+    p = plan_apply(master_of(mgr, "A")[1], rows_of(mgr, "A"), c, *cols(mgr))
+    p.comps[0].changes[0].checked = True          # TargetCount 1→3：使用者勾起
+    before = len(mgr.sub_tables[SUB])
+    n_cells, n_new = apply_plan(mgr, "SkillData", "A", p)
+    assert (n_cells, n_new) == (2, 1)             # Type + TargetCount；Distance 未勾
+    _, m = master_of(mgr, "A")
+    assert norm_cell(m["Type"]) == "Target" and norm_cell(m["Distance"]) == "1"
+    rows = rows_of(mgr, "A")
+    assert [r["SkillComponentID"] for _, r in rows] == ["Damage", "CrowdControl"]
+    assert norm_cell(rows[0][1]["TargetCount"]) == "3"
+    assert norm_cell(rows[1][1]["EffectDurationTime"]) == "1"
+    assert rows[1][0] == rows[0][0] + 1           # 插在 A 最後一列之後、B 之前
+    assert len(mgr.sub_tables[SUB]) == before + 1 and mgr.dirty is True
+
+
+def test_skill_shape():
+    mgr = make_env([skill("A", [comp("A", "Damage")])], {})
+    assert skill_shape(mgr, "SkillData") == ("SkillID", "SkillOperationDataList", "SkillID")
+    mgr.config["SkillData"]["columns"]["Intro"] = {"type": "string"}
+    assert skill_shape(mgr, "SkillData") is None
+
+
+if __name__ == "__main__":
+    tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
+    failed = 0
+    for fn in tests:
+        try:
+            fn(); print(f"  PASS  {fn.__name__}")
+        except Exception as e:
+            failed += 1
+            import traceback
+            print(f"  FAIL  {fn.__name__}: {e!r}"); traceback.print_exc()
+    print(f"\n{len(tests) - failed}/{len(tests)} passed")
+    sys.exit(1 if failed else 0)
