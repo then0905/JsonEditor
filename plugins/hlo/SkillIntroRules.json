@@ -1,3693 +1,1246 @@
-[
-  {
-    "RuleID": "Ignore_1",
-    "Category": "忽略",
-    "Pattern": "立即施放",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_2",
-    "Category": "忽略",
-    "Pattern": "命中目標",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_3",
-    "Category": "忽略",
-    "Pattern": "擊中目標",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_4",
-    "Category": "忽略",
-    "Pattern": "使其攻擊自己",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_5",
-    "Category": "忽略",
-    "Pattern": "命中時",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_6",
-    "Category": "忽略",
-    "Pattern": "命中的攻擊",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_7",
-    "Category": "忽略",
-    "Pattern": "命中的",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_8",
-    "Category": "忽略",
-    "Pattern": "攻擊命中",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_9",
-    "Category": "忽略",
-    "Pattern": "每揮中一次造成一次傷害",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_10",
-    "Category": "忽略",
-    "Pattern": "(消耗{n}支箭)",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_11",
-    "Category": "忽略",
-    "Pattern": "(僅限使用弓)",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_12",
-    "Category": "忽略",
-    "Pattern": "(僅限使用弩)",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_13",
-    "Category": "忽略",
-    "Pattern": "{秒}秒後安裝完畢",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_14",
-    "Category": "忽略",
-    "Pattern": "若有敵方目標觸發",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_15",
-    "Category": "忽略",
-    "Pattern": "以自身為中心",
-    "Priority": null,
-    "Note": "認得但不產生資料",
-    "Actions": []
-  },
-  {
-    "RuleID": "Chant_吟唱",
-    "Category": "施放",
-    "Pattern": "吟唱{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "技能",
-        "Field": "ChantTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Chant_詠唱",
-    "Category": "施放",
-    "Pattern": "詠唱{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "技能",
-        "Field": "ChantTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Channeled",
-    "Category": "施放",
-    "Pattern": "按住按鍵持續施放",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Channeled"
-      }
-    ]
-  },
-  {
-    "RuleID": "MaxTarget_名",
-    "Category": "目標",
-    "Pattern": "最多{N}名",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "{N}"
-      }
-    ]
-  },
-  {
-    "RuleID": "MaxTarget_人",
-    "Category": "目標",
-    "Pattern": "最多{N}人",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "{N}"
-      }
-    ]
-  },
-  {
-    "RuleID": "OneTarget_1",
-    "Category": "目標",
-    "Pattern": "一個敵對目標",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "1"
-      }
-    ]
-  },
-  {
-    "RuleID": "OneTarget_2",
-    "Category": "目標",
-    "Pattern": "一名敵對目標",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "1"
-      }
-    ]
-  },
-  {
-    "RuleID": "OneTarget_3",
-    "Category": "目標",
-    "Pattern": "一名敵方目標",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "1"
-      }
-    ]
-  },
-  {
-    "RuleID": "OneTarget_4",
-    "Category": "目標",
-    "Pattern": "一個敵方目標",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "1"
-      }
-    ]
-  },
-  {
-    "RuleID": "OneTarget_5",
-    "Category": "目標",
-    "Pattern": "一名敵人",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "1"
-      }
-    ]
-  },
-  {
-    "RuleID": "OneTarget_6",
-    "Category": "目標",
-    "Pattern": "一名敵軍",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "1"
-      }
-    ]
-  },
-  {
-    "RuleID": "OneTarget_7",
-    "Category": "目標",
-    "Pattern": "一名友軍",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "1"
-      }
-    ]
-  },
-  {
-    "RuleID": "OneTarget_8",
-    "Category": "目標",
-    "Pattern": "一個友方目標",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "1"
-      }
-    ]
-  },
-  {
-    "RuleID": "OneTarget_9",
-    "Category": "目標",
-    "Pattern": "一名隊友",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "1"
-      }
-    ]
-  },
-  {
-    "RuleID": "OneTarget_10",
-    "Category": "目標",
-    "Pattern": "一個隊友",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "1"
-      }
-    ]
-  },
-  {
-    "RuleID": "Party_1",
-    "Category": "目標",
-    "Pattern": "隊友及自身",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "-1"
-      }
-    ]
-  },
-  {
-    "RuleID": "Party_2",
-    "Category": "目標",
-    "Pattern": "隊友與自身",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "-1"
-      }
-    ]
-  },
-  {
-    "RuleID": "Party_3",
-    "Category": "目標",
-    "Pattern": "自身及隊友",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "-1"
-      }
-    ]
-  },
-  {
-    "RuleID": "Party_4",
-    "Category": "目標",
-    "Pattern": "自身與隊友",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "TargetCount",
-        "Value": "-1"
-      }
-    ]
-  },
-  {
-    "RuleID": "Damage_1",
-    "Category": "傷害",
-    "Pattern": "造成…傷害",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Damage_2",
-    "Category": "傷害",
-    "Pattern": "目標受到傷害",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Damage_3",
-    "Category": "傷害",
-    "Pattern": "受到…物理傷害",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Damage_4",
-    "Category": "傷害",
-    "Pattern": "受到小量傷害",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Damage_5",
-    "Category": "傷害",
-    "Pattern": "使用…砍擊",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Damage_6",
-    "Category": "傷害",
-    "Pattern": "範圍型的攻擊",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Damage_7",
-    "Category": "傷害",
-    "Pattern": "傷害較高",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Damage_8",
-    "Category": "傷害",
-    "Pattern": "給予…傷害",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Damage_9",
-    "Category": "傷害",
-    "Pattern": "使用…突刺",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Damage_10",
-    "Category": "傷害",
-    "Pattern": "造成…物理攻擊",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Hits_2_造成",
-    "Category": "傷害",
-    "Pattern": "造成兩次…傷害",
-    "Priority": 5,
-    "Note": "2 段傷害",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Hits_2_給予",
-    "Category": "傷害",
-    "Pattern": "給予兩次傷害",
-    "Priority": 5,
-    "Note": "2 段傷害",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Hits_3_造成",
-    "Category": "傷害",
-    "Pattern": "造成三次…傷害",
-    "Priority": 5,
-    "Note": "3 段傷害",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Hits_3_給予",
-    "Category": "傷害",
-    "Pattern": "給予三次傷害",
-    "Priority": 5,
-    "Note": "3 段傷害",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Hits_4_造成",
-    "Category": "傷害",
-    "Pattern": "造成四次…傷害",
-    "Priority": 5,
-    "Note": "4 段傷害",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Hits_4_給予",
-    "Category": "傷害",
-    "Pattern": "給予四次傷害",
-    "Priority": 5,
-    "Note": "4 段傷害",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Hits_5_造成",
-    "Category": "傷害",
-    "Pattern": "造成五次…傷害",
-    "Priority": 5,
-    "Note": "5 段傷害",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Hits_5_給予",
-    "Category": "傷害",
-    "Pattern": "給予五次傷害",
-    "Priority": 5,
-    "Note": "5 段傷害",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Hits_8_造成",
-    "Category": "傷害",
-    "Pattern": "造成八次…傷害",
-    "Priority": 5,
-    "Note": "8 段傷害",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Hits_8_給予",
-    "Category": "傷害",
-    "Pattern": "給予八次傷害",
-    "Priority": 5,
-    "Note": "8 段傷害",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Multi_2_2",
-    "Category": "傷害",
-    "Pattern": "最多2次",
-    "Priority": null,
-    "Note": "多段：第 2～2 下",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Multi_2_兩",
-    "Category": "傷害",
-    "Pattern": "最多兩次",
-    "Priority": null,
-    "Note": "多段：第 2～2 下",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Multi_3_3",
-    "Category": "傷害",
-    "Pattern": "最多3次",
-    "Priority": null,
-    "Note": "多段：第 2～3 下",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Multi_3_三",
-    "Category": "傷害",
-    "Pattern": "最多三次",
-    "Priority": null,
-    "Note": "多段：第 2～3 下",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Multi_4_4",
-    "Category": "傷害",
-    "Pattern": "最多4次",
-    "Priority": null,
-    "Note": "多段：第 2～4 下",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Multi_4_四",
-    "Category": "傷害",
-    "Pattern": "最多四次",
-    "Priority": null,
-    "Note": "多段：第 2～4 下",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Multi_5_5",
-    "Category": "傷害",
-    "Pattern": "最多5次",
-    "Priority": null,
-    "Note": "多段：第 2～5 下",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Multi_5_五",
-    "Category": "傷害",
-    "Pattern": "最多五次",
-    "Priority": null,
-    "Note": "多段：第 2～5 下",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      },
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "MultipleDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Elem_FireDamage",
-    "Category": "屬性",
-    "Pattern": "火屬性",
-    "Priority": 10,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "ElementDamage"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "FireDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Elem_WaterDamage",
-    "Category": "屬性",
-    "Pattern": "水屬性",
-    "Priority": 10,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "ElementDamage"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "WaterDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Elem_EarthDamage",
-    "Category": "屬性",
-    "Pattern": "地屬性",
-    "Priority": 10,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "ElementDamage"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "EarthDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Elem_WindDamage",
-    "Category": "屬性",
-    "Pattern": "風屬性",
-    "Priority": 10,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "ElementDamage"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "WindDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Elem_HolyDamage",
-    "Category": "屬性",
-    "Pattern": "神聖屬性",
-    "Priority": 10,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "ElementDamage"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "HolyDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Stun",
-    "Category": "控制",
-    "Pattern": "暈眩",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Stun"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Stun_A",
-    "Category": "控制",
-    "Pattern": "暈眩{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Stun"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Stun_B",
-    "Category": "控制",
-    "Pattern": "{秒}秒暈眩",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Stun"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Knockback",
-    "Category": "控制",
-    "Pattern": "擊退",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Knockback"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Knockback_A",
-    "Category": "控制",
-    "Pattern": "擊退{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Knockback"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Knockback_B",
-    "Category": "控制",
-    "Pattern": "{秒}秒擊退",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Knockback"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Knockup",
-    "Category": "控制",
-    "Pattern": "擊飛",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Knockup"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Knockup_A",
-    "Category": "控制",
-    "Pattern": "擊飛{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Knockup"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Knockup_B",
-    "Category": "控制",
-    "Pattern": "{秒}秒擊飛",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Knockup"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Root",
-    "Category": "控制",
-    "Pattern": "禁錮",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Root"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Root_A",
-    "Category": "控制",
-    "Pattern": "禁錮{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Root"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Root_B",
-    "Category": "控制",
-    "Pattern": "{秒}秒禁錮",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Root"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Taunt",
-    "Category": "控制",
-    "Pattern": "嘲諷",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Taunt"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Taunt_A",
-    "Category": "控制",
-    "Pattern": "嘲諷{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Taunt"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Taunt_B",
-    "Category": "控制",
-    "Pattern": "{秒}秒嘲諷",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Taunt"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Suppress",
-    "Category": "控制",
-    "Pattern": "壓制",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Suppress"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Suppress_A",
-    "Category": "控制",
-    "Pattern": "壓制{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Suppress"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Suppress_B",
-    "Category": "控制",
-    "Pattern": "{秒}秒壓制",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Suppress"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Freeze",
-    "Category": "控制",
-    "Pattern": "凍結",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Freeze"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Freeze_A",
-    "Category": "控制",
-    "Pattern": "凍結{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Freeze"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Freeze_B",
-    "Category": "控制",
-    "Pattern": "{秒}秒凍結",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Freeze"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Silence",
-    "Category": "控制",
-    "Pattern": "沉默",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Silence"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Silence_A",
-    "Category": "控制",
-    "Pattern": "沉默{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Silence"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Silence_B",
-    "Category": "控制",
-    "Pattern": "{秒}秒沉默",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Silence"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "CC_Vacuum",
-    "Category": "控制",
-    "Pattern": "拉往…中心",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "CrowdControl"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Vacuum"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_SpeedSlow",
-    "Category": "減益",
-    "Pattern": "緩速",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "SpeedSlow"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_SpeedSlow_A",
-    "Category": "減益",
-    "Pattern": "緩速{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "SpeedSlow"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_Bleeding",
-    "Category": "減益",
-    "Pattern": "出血",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Bleeding"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_Bleeding_A",
-    "Category": "減益",
-    "Pattern": "出血{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Bleeding"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_Poisoned",
-    "Category": "減益",
-    "Pattern": "中毒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Poisoned"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_Poisoned_A",
-    "Category": "減益",
-    "Pattern": "中毒{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Poisoned"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_ArmorBreak",
-    "Category": "減益",
-    "Pattern": "破甲",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "ArmorBreak"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_ArmorBreak_A",
-    "Category": "減益",
-    "Pattern": "破甲{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "ArmorBreak"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_Blind",
-    "Category": "減益",
-    "Pattern": "致盲",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Blind"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_Blind_A",
-    "Category": "減益",
-    "Pattern": "致盲{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Blind"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_Scorched",
-    "Category": "減益",
-    "Pattern": "灼傷",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Scorched"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_Scorched_A",
-    "Category": "減益",
-    "Pattern": "灼傷{秒}秒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Scorched"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_SpeedSlow_P",
-    "Category": "減益",
-    "Pattern": "緩速{x}%",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "SpeedSlow"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectValue",
-        "Value": "{x}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Debuff_SpeedSlow_P2",
-    "Category": "減益",
-    "Pattern": "緩速…移動速度{x}%",
-    "Priority": null,
-    "Note": "「緩速命中目標移動速度15%」整段算一個緩速",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Debuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "SpeedSlow"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "EffectValue",
-        "Value": "{x}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_魔法攻擊力",
-    "Category": "增益",
-    "Pattern": "魔法攻擊力",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MageATK"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_魔法攻擊",
-    "Category": "增益",
-    "Pattern": "魔法攻擊",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MageATK"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_近距離物理攻擊力",
-    "Category": "增益",
-    "Pattern": "近距離物理攻擊力",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MeleeATK"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_近距離物理攻擊",
-    "Category": "增益",
-    "Pattern": "近距離物理攻擊",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MeleeATK"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_近距離攻擊力",
-    "Category": "增益",
-    "Pattern": "近距離攻擊力",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MeleeATK"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_近距離攻擊",
-    "Category": "增益",
-    "Pattern": "近距離攻擊",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MeleeATK"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_遠距離物理攻擊力",
-    "Category": "增益",
-    "Pattern": "遠距離物理攻擊力",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "RemoteATK"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_遠距離物理攻擊",
-    "Category": "增益",
-    "Pattern": "遠距離物理攻擊",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "RemoteATK"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_遠距離攻擊力",
-    "Category": "增益",
-    "Pattern": "遠距離攻擊力",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "RemoteATK"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_遠距離攻擊",
-    "Category": "增益",
-    "Pattern": "遠距離攻擊",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "RemoteATK"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_近距離物理命中值",
-    "Category": "增益",
-    "Pattern": "近距離物理命中值",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MeleeHit"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_近距離物理命中",
-    "Category": "增益",
-    "Pattern": "近距離物理命中",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MeleeHit"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_近距離命中",
-    "Category": "增益",
-    "Pattern": "近距離命中",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MeleeHit"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_遠距離物理命中值",
-    "Category": "增益",
-    "Pattern": "遠距離物理命中值",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "RemoteHit"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_遠距離物理命中",
-    "Category": "增益",
-    "Pattern": "遠距離物理命中",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "RemoteHit"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_遠距離命中",
-    "Category": "增益",
-    "Pattern": "遠距離命中",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "RemoteHit"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_魔法防禦",
-    "Category": "增益",
-    "Pattern": "魔法防禦",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MDEF"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_防禦力",
-    "Category": "增益",
-    "Pattern": "防禦力",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "DEF"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_防禦",
-    "Category": "增益",
-    "Pattern": "防禦",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "DEF"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_最大生命值",
-    "Category": "增益",
-    "Pattern": "最大生命值",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MaxHP"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_最大魔力值",
-    "Category": "增益",
-    "Pattern": "最大魔力值",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MaxMP"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_魔力最大值",
-    "Category": "增益",
-    "Pattern": "魔力最大值",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "MaxMP"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_生命回復量",
-    "Category": "增益",
-    "Pattern": "生命回復量",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "HP_Recovery"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_魔力回復量",
-    "Category": "增益",
-    "Pattern": "魔力回復量",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Recovery_MP"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_命中值",
-    "Category": "增益",
-    "Pattern": "命中值",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Hit"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_必命中",
-    "Category": "增益",
-    "Pattern": "必命中",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "AbsoluteHit"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_直接迴避",
-    "Category": "增益",
-    "Pattern": "直接迴避",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "AbsoluteAvoid"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_魔法暴擊率",
-    "Category": "增益",
-    "Pattern": "魔法暴擊率",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Crt"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_暴擊率",
-    "Category": "增益",
-    "Pattern": "暴擊率",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Crt"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_暴擊",
-    "Category": "增益",
-    "Pattern": "暴擊",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Crt"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_迴避值",
-    "Category": "增益",
-    "Pattern": "迴避值",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Avoid"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_迴避",
-    "Category": "增益",
-    "Pattern": "迴避",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Avoid"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_攻擊速度",
-    "Category": "增益",
-    "Pattern": "攻擊速度",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "AS"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_攻速",
-    "Category": "增益",
-    "Pattern": "攻速",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "AS"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_移動速度",
-    "Category": "增益",
-    "Pattern": "移動速度",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Speed"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_格擋",
-    "Category": "增益",
-    "Pattern": "格擋",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "BlockRate"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_格檔",
-    "Category": "增益",
-    "Pattern": "格檔",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "BlockRate"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_吟唱速度",
-    "Category": "增益",
-    "Pattern": "吟唱速度",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "ChantTime"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_智慧",
-    "Category": "增益",
-    "Pattern": "智慧",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "INT"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_魔法屬性傷害",
-    "Category": "增益",
-    "Pattern": "魔法屬性傷害",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "ElementDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Stat_傷害減緩",
-    "Category": "增益",
-    "Pattern": "傷害減緩",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PassiveBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "ReduceDmg"
-      }
-    ]
-  },
-  {
-    "RuleID": "Vague_1",
-    "Category": "要改寫",
-    "Pattern": "攻擊力",
-    "Priority": null,
-    "Note": "沒寫近距離或遠距離：請把 Intro 改成「近距離攻擊力」「遠距離攻擊力」…",
-    "Actions": []
-  },
-  {
-    "RuleID": "Vague_2",
-    "Category": "要改寫",
-    "Pattern": "物理攻擊力",
-    "Priority": null,
-    "Note": "沒寫近距離或遠距離：請把 Intro 改成「近距離攻擊力」「遠距離攻擊力」…",
-    "Actions": []
-  },
-  {
-    "RuleID": "Vague_3",
-    "Category": "要改寫",
-    "Pattern": "物理攻擊",
-    "Priority": null,
-    "Note": "沒寫近距離或遠距離：請把 Intro 改成「近距離攻擊力」「遠距離攻擊力」…",
-    "Actions": []
-  },
-  {
-    "RuleID": "Vague_4",
-    "Category": "要改寫",
-    "Pattern": "命中",
-    "Priority": null,
-    "Note": "沒寫近距離或遠距離：請把 Intro 改成「近距離攻擊力」「遠距離攻擊力」…",
-    "Actions": []
-  },
-  {
-    "RuleID": "Vague_5",
-    "Category": "要改寫",
-    "Pattern": "物理命中值",
-    "Priority": null,
-    "Note": "沒寫近距離或遠距離：請把 Intro 改成「近距離攻擊力」「遠距離攻擊力」…",
-    "Actions": []
-  },
-  {
-    "RuleID": "Vague_6",
-    "Category": "要改寫",
-    "Pattern": "物理命中",
-    "Priority": null,
-    "Note": "沒寫近距離或遠距離：請把 Intro 改成「近距離攻擊力」「遠距離攻擊力」…",
-    "Actions": []
-  },
-  {
-    "RuleID": "Timed_Within",
-    "Category": "增益",
-    "Pattern": "{秒}秒內",
-    "Priority": null,
-    "Note": "N秒內：整招都是有時效的增益",
-    "Actions": [
-      {
-        "Kind": "更換組件",
-        "Target": "全部組件",
-        "Field": "PassiveBuff",
-        "Value": "ContinuanceBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "全部組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Timed_Last",
-    "Category": "增益",
-    "Pattern": "持續{秒}秒",
-    "Priority": null,
-    "Note": "持續N秒：時間只給寫在它前面的那個效果",
-    "Actions": [
-      {
-        "Kind": "更換組件",
-        "Target": "全部組件",
-        "Field": "PassiveBuff",
-        "Value": "ContinuanceBuff"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "前一個組件",
-        "Field": "EffectDurationTime",
-        "Value": "{秒}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_LightShield",
-    "Category": "條件",
-    "Pattern": "非重型盾牌",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_LightShield"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_HeavyShield",
-    "Category": "條件",
-    "Pattern": "裝備盾牌",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_HeavyShield"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_Sword",
-    "Category": "條件",
-    "Pattern": "劍類武器",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_OneHandedSword"
-      },
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_TwoHandedSword"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_TwoHand",
-    "Category": "條件",
-    "Pattern": "雙手武器(劍、斧、槌)",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_TwoHandedSword"
-      },
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_Axe"
-      },
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_GiantMallet"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_Staff",
-    "Category": "條件",
-    "Pattern": "單手或雙手的法杖",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_Stick"
-      },
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_LongStuff"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_Book",
-    "Category": "條件",
-    "Pattern": "魔法書",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_Book"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_Knife",
-    "Category": "條件",
-    "Pattern": "匕首或小刀",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_Dagger"
-      },
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_Knife"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_NotHeavy",
-    "Category": "條件",
-    "Pattern": "非裝備重型鎧甲",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipArmor_LightArmor"
-      },
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipArmor_ClothArmor"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_Heavy",
-    "Category": "條件",
-    "Pattern": "重型鎧甲",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipArmor_HeavyArmor"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_Random",
-    "Category": "條件",
-    "Pattern": "{x}%機率",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "Random_{x}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_HpLess",
-    "Category": "條件",
-    "Pattern": "生命值低於{x}%",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "HpLess_{x}"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_Combat",
-    "Category": "條件",
-    "Pattern": "戰鬥狀態中",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "EventTrigger"
-      },
-      {
-        "Kind": "加入清單",
-        "Target": "本規則組件",
-        "Field": "ConditionOR",
-        "Value": "InCombatStatus_True"
-      }
-    ]
-  },
-  {
-    "RuleID": "Lunge_1",
-    "Category": "位移",
-    "Pattern": "跳躍到指定地點",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Lunge"
-      }
-    ]
-  },
-  {
-    "RuleID": "Lunge_2",
-    "Category": "位移",
-    "Pattern": "跳躍至指定地點",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Lunge"
-      }
-    ]
-  },
-  {
-    "RuleID": "Charge_1",
-    "Category": "位移",
-    "Pattern": "衝向",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Charge"
-      }
-    ]
-  },
-  {
-    "RuleID": "Charge_2",
-    "Category": "位移",
-    "Pattern": "衝鋒",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Charge"
-      }
-    ]
-  },
-  {
-    "RuleID": "SwitchPos",
-    "Category": "位移",
-    "Pattern": "位置交換",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Utility"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "SwitchPos"
-      }
-    ]
-  },
-  {
-    "RuleID": "Teleport",
-    "Category": "位移",
-    "Pattern": "位移到",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Teleportation"
-      }
-    ]
-  },
-  {
-    "RuleID": "Trap",
-    "Category": "其他",
-    "Pattern": "安裝一個陷阱",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "PlaceTrap"
-      }
-    ]
-  },
-  {
-    "RuleID": "Damage_Stab",
-    "Category": "傷害",
-    "Pattern": "造成刺擊",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Damage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_OnHitMelee",
-    "Category": "條件",
-    "Pattern": "任何物理攻擊",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "EventTrigger"
-      },
-      {
-        "Kind": "加入清單",
-        "Target": "本規則組件",
-        "Field": "ConditionOR",
-        "Value": "OnHit_MeleeDamage"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_EquipWeapon_LongBow_4",
-    "Category": "條件",
-    "Pattern": "裝備弓時",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_LongBow"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_EquipWeapon_LongBow_5",
-    "Category": "條件",
-    "Pattern": "裝備長弓時",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_LongBow"
-      }
-    ]
-  },
-  {
-    "RuleID": "Cond_EquipWeapon_Crossbow_4",
-    "Category": "條件",
-    "Pattern": "裝備弩時",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "加入清單",
-        "Target": "第一個組件",
-        "Field": "ConditionOR",
-        "Value": "EquipWeapon_Crossbow"
-      }
-    ]
-  },
-  {
-    "RuleID": "RemoveAllCC_1",
-    "Category": "其他",
-    "Pattern": "解除所有控制狀態",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Utility"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "RemoveAllCC"
-      }
-    ]
-  },
-  {
-    "RuleID": "RemoveAllCC_2",
-    "Category": "其他",
-    "Pattern": "解除…所有負面狀態",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Utility"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "RemoveAllCC"
-      }
-    ]
-  },
-  {
-    "RuleID": "Threat",
-    "Category": "其他",
-    "Pattern": "仇恨值",
-    "Priority": null,
-    "Note": "仇恨組件目標數固定 -4（資料慣例）",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Utility"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Threat"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "TargetCount",
-        "Value": "-4"
-      }
-    ]
-  },
-  {
-    "RuleID": "Heal",
-    "Category": "其他",
-    "Pattern": "回復…生命值",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Health"
-      }
-    ]
-  },
-  {
-    "RuleID": "Heal_MaxHP",
-    "Category": "其他",
-    "Pattern": "回復…最大生命值的生命量",
-    "Priority": null,
-    "Note": "依目標最大生命值的百分比回復",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Health"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Target_MaxHP"
-      }
-    ]
-  },
-  {
-    "RuleID": "Revive",
-    "Category": "其他",
-    "Pattern": "復活",
-    "Priority": null,
-    "Note": "",
-    "Actions": [
-      {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
-        "Value": "Utility"
-      },
-      {
-        "Kind": "設定欄位",
-        "Target": "本規則組件",
-        "Field": "InfluenceStatus",
-        "Value": "Revive"
-      }
-    ]
-  },
-  {
-    "RuleID": "Upgrade",
-    "Category": "其他",
-    "Pattern": "升級",
-    "Priority": null,
-    "Note": "升級既有技能：後面描述的傷害其實是升級後的那招，改成 UpgradeSkill",
-    "Actions": [
-      {
-        "Kind": "更換組件",
-        "Target": "全部組件",
-        "Field": "Damage",
-        "Value": "UpgradeSkill"
-      }
-    ]
-  },
-  {
-    "RuleID": "Ignore_DealtDmg",
-    "Category": "忽略",
-    "Pattern": "造成的…傷害",
-    "Priority": 1,
-    "Note": "「造成的傷害有…機率」是在講條件，不是造成傷害",
-    "Actions": []
-  },
-  {
-    "RuleID": "Ignore_DmgWhen",
-    "Category": "忽略",
-    "Pattern": "造成任何…傷害時",
-    "Priority": 1,
-    "Note": "「對目標造成任何傷害時…」是觸發條件，不是造成傷害",
-    "Actions": []
-  }
-]
+{
+  "詞庫": [
+    {
+      "Word": "一個敵對目標",
+      "Kind": "目標",
+      "Value": "1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "一名敵對目標",
+      "Kind": "目標",
+      "Value": "1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "一名敵方目標",
+      "Kind": "目標",
+      "Value": "1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "一個敵方目標",
+      "Kind": "目標",
+      "Value": "1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "一名敵人",
+      "Kind": "目標",
+      "Value": "1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "一名敵軍",
+      "Kind": "目標",
+      "Value": "1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "一名友軍",
+      "Kind": "目標",
+      "Value": "1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "一個友方目標",
+      "Kind": "目標",
+      "Value": "1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "一名隊友",
+      "Kind": "目標",
+      "Value": "1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "一個隊友",
+      "Kind": "目標",
+      "Value": "1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "一個目標",
+      "Kind": "目標",
+      "Value": "1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "一名目標",
+      "Kind": "目標",
+      "Value": "1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "隊友及自身",
+      "Kind": "目標",
+      "Value": "-1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "隊友與自身",
+      "Kind": "目標",
+      "Value": "-1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "自身及隊友",
+      "Kind": "目標",
+      "Value": "-1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "自身與隊友",
+      "Kind": "目標",
+      "Value": "-1",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "最多{N}名",
+      "Kind": "目標",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "最多{N}人",
+      "Kind": "目標",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "最多{N}位",
+      "Kind": "目標",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "{N}秒",
+      "Kind": "秒",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "持續{N}秒",
+      "Kind": "秒",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "{N}秒內",
+      "Kind": "秒內",
+      "Value": "PassiveBuff>ContinuanceBuff",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "{x}%",
+      "Kind": "百分比",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "最多{N}次",
+      "Kind": "多段",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "{N}次",
+      "Kind": "多段",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "{N}段",
+      "Kind": "多段",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "提升",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "提高",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "增加",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "獲得",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "提昇",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "降低",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "減少",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "下降",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "造成",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "給予",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "受到",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "附帶",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "附加",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "回復",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "恢復",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "解除",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "傷害",
+      "Kind": "名詞",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "生命值",
+      "Kind": "名詞",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "負面狀態",
+      "Kind": "名詞",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "控制狀態",
+      "Kind": "名詞",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "砍擊",
+      "Kind": "名詞",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "突刺",
+      "Kind": "名詞",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "刺擊",
+      "Kind": "名詞",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "攻擊",
+      "Kind": "名詞",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "火屬性",
+      "Kind": "元素",
+      "Value": "FireDamage",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "水屬性",
+      "Kind": "元素",
+      "Value": "WaterDamage",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "地屬性",
+      "Kind": "元素",
+      "Value": "EarthDamage",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "風屬性",
+      "Kind": "元素",
+      "Value": "WindDamage",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "神聖屬性",
+      "Kind": "元素",
+      "Value": "HolyDamage",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "火焰",
+      "Kind": "元素",
+      "Value": "FireDamage",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "魔法攻擊力",
+      "Kind": "屬性",
+      "Value": "MageATK",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "魔法攻擊",
+      "Kind": "屬性",
+      "Value": "MageATK",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "近距離物理攻擊力",
+      "Kind": "屬性",
+      "Value": "MeleeATK",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "近距離物理攻擊",
+      "Kind": "屬性",
+      "Value": "MeleeATK",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "近距離攻擊力",
+      "Kind": "屬性",
+      "Value": "MeleeATK",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "遠距離物理攻擊力",
+      "Kind": "屬性",
+      "Value": "RemoteATK",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "遠距離物理攻擊",
+      "Kind": "屬性",
+      "Value": "RemoteATK",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "遠距離攻擊力",
+      "Kind": "屬性",
+      "Value": "RemoteATK",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "遠距離攻擊",
+      "Kind": "屬性",
+      "Value": "RemoteATK",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "近距離物理命中值",
+      "Kind": "屬性",
+      "Value": "MeleeHit",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "近距離命中",
+      "Kind": "屬性",
+      "Value": "MeleeHit",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "遠距離命中",
+      "Kind": "屬性",
+      "Value": "RemoteHit",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "魔法防禦",
+      "Kind": "屬性",
+      "Value": "MDEF",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "防禦力",
+      "Kind": "屬性",
+      "Value": "DEF",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "防禦",
+      "Kind": "屬性",
+      "Value": "DEF",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "最大生命值",
+      "Kind": "屬性",
+      "Value": "MaxHP",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "最大魔力值",
+      "Kind": "屬性",
+      "Value": "MaxMP",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "魔力最大值",
+      "Kind": "屬性",
+      "Value": "MaxMP",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "生命回復量",
+      "Kind": "屬性",
+      "Value": "HP_Recovery",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "魔力回復量",
+      "Kind": "屬性",
+      "Value": "Recovery_MP",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "命中值",
+      "Kind": "屬性",
+      "Value": "Hit",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "魔法暴擊率",
+      "Kind": "屬性",
+      "Value": "Crt",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "暴擊率",
+      "Kind": "屬性",
+      "Value": "Crt",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "暴擊",
+      "Kind": "屬性",
+      "Value": "Crt",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "迴避值",
+      "Kind": "屬性",
+      "Value": "Avoid",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "迴避",
+      "Kind": "屬性",
+      "Value": "Avoid",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "攻擊速度",
+      "Kind": "屬性",
+      "Value": "AS",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "攻速",
+      "Kind": "屬性",
+      "Value": "AS",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "移動速度",
+      "Kind": "屬性",
+      "Value": "Speed",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "格擋",
+      "Kind": "屬性",
+      "Value": "BlockRate",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "格檔",
+      "Kind": "屬性",
+      "Value": "BlockRate",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "吟唱速度",
+      "Kind": "屬性",
+      "Value": "ChantTime",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "智慧",
+      "Kind": "屬性",
+      "Value": "INT",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "魔法屬性傷害",
+      "Kind": "屬性",
+      "Value": "ElementDamage",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "傷害減緩",
+      "Kind": "屬性",
+      "Value": "ReduceDmg",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "暈眩",
+      "Kind": "效果",
+      "Value": "CrowdControl:Stun",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "擊退",
+      "Kind": "效果",
+      "Value": "CrowdControl:Knockback",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "擊飛",
+      "Kind": "效果",
+      "Value": "CrowdControl:Knockup",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "禁錮",
+      "Kind": "效果",
+      "Value": "CrowdControl:Root",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "嘲諷",
+      "Kind": "效果",
+      "Value": "CrowdControl:Taunt",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "壓制",
+      "Kind": "效果",
+      "Value": "CrowdControl:Suppress",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "凍結",
+      "Kind": "效果",
+      "Value": "CrowdControl:Freeze",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "沉默",
+      "Kind": "效果",
+      "Value": "CrowdControl:Silence",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "緩速",
+      "Kind": "效果",
+      "Value": "Debuff:SpeedSlow",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "出血",
+      "Kind": "效果",
+      "Value": "Debuff:Bleeding",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "中毒",
+      "Kind": "效果",
+      "Value": "Debuff:Poisoned",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "破甲",
+      "Kind": "效果",
+      "Value": "Debuff:ArmorBreak",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "致盲",
+      "Kind": "效果",
+      "Value": "Debuff:Blind",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "灼傷",
+      "Kind": "效果",
+      "Value": "Debuff:Scorched",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "跳躍到指定地點",
+      "Kind": "效果",
+      "Value": "Lunge",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "跳躍至指定地點",
+      "Kind": "效果",
+      "Value": "Lunge",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "衝向",
+      "Kind": "效果",
+      "Value": "Charge",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "位移到",
+      "Kind": "效果",
+      "Value": "Teleportation",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "安裝一個陷阱",
+      "Kind": "效果",
+      "Value": "PlaceTrap",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "按住按鍵持續施放",
+      "Kind": "效果",
+      "Value": "Channeled",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "位置交換",
+      "Kind": "效果",
+      "Value": "Utility:SwitchPos",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "復活",
+      "Kind": "效果",
+      "Value": "Utility:Revive",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "仇恨值",
+      "Kind": "效果",
+      "Value": "Utility:Threat",
+      "Extra": "TargetCount=-4",
+      "Note": ""
+    },
+    {
+      "Word": "必命中",
+      "Kind": "效果",
+      "Value": "PassiveBuff:AbsoluteHit",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "直接迴避",
+      "Kind": "效果",
+      "Value": "PassiveBuff:AbsoluteAvoid",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "最大生命值的生命量",
+      "Kind": "效果",
+      "Value": "Health:Target_MaxHP",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "範圍型的攻擊",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "任何物理攻擊",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=OnHit_MeleeDamage",
+      "Note": ""
+    },
+    {
+      "Word": "拉往",
+      "Kind": "效果",
+      "Value": "CrowdControl:Vacuum",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "非重型盾牌",
+      "Kind": "條件",
+      "Value": "EquipWeapon_LightShield",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備盾牌",
+      "Kind": "條件",
+      "Value": "EquipWeapon_HeavyShield",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "劍類武器",
+      "Kind": "條件",
+      "Value": "EquipWeapon_OneHandedSword,EquipWeapon_TwoHandedSword",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "魔法書",
+      "Kind": "條件",
+      "Value": "EquipWeapon_Book",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "匕首或小刀",
+      "Kind": "條件",
+      "Value": "EquipWeapon_Dagger,EquipWeapon_Knife",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "非裝備重型鎧甲",
+      "Kind": "條件",
+      "Value": "EquipArmor_LightArmor,EquipArmor_ClothArmor",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "重型鎧甲",
+      "Kind": "條件",
+      "Value": "EquipArmor_HeavyArmor",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備弓時",
+      "Kind": "條件",
+      "Value": "EquipWeapon_LongBow",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備長弓時",
+      "Kind": "條件",
+      "Value": "EquipWeapon_LongBow",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備弩時",
+      "Kind": "條件",
+      "Value": "EquipWeapon_Crossbow",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "升級",
+      "Kind": "更換",
+      "Value": "Damage>UpgradeSkill",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "立即施放",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "命中目標",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "擊中目標",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "命中時",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "命中的",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "吟唱{N}秒",
+      "Kind": "技能欄位",
+      "Value": "ChantTime",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "詠唱{N}秒",
+      "Kind": "技能欄位",
+      "Value": "ChantTime",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "以自身為中心",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "造成的傷害",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "造成任何傷害時",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "每揮中一次造成一次傷害",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "若受到傷害",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "此傷害",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "攻擊力",
+      "Kind": "要改寫",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "物理攻擊力",
+      "Kind": "要改寫",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "物理攻擊",
+      "Kind": "要改寫",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "命中",
+      "Kind": "要改寫",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "物理命中值",
+      "Kind": "要改寫",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "使其攻擊自己",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "命中的攻擊",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "攻擊命中",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "(消耗{n}支箭)",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "(僅限使用弓)",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "(僅限使用弩)",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "{秒}秒後安裝完畢",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "若有敵方目標觸發",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "雙手武器(劍、斧、槌)",
+      "Kind": "條件",
+      "Value": "EquipWeapon_TwoHandedSword,EquipWeapon_Axe,EquipWeapon_GiantMallet",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "單手或雙手的法杖",
+      "Kind": "條件",
+      "Value": "EquipWeapon_Stick,EquipWeapon_LongStuff",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "{x}%機率",
+      "Kind": "條件",
+      "Value": "Random_{x}",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "生命值低於{x}%",
+      "Kind": "條件",
+      "Value": "HpLess_{x}",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "戰鬥狀態中",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=InCombatStatus_True",
+      "Note": ""
+    },
+    {
+      "Word": "衝鋒",
+      "Kind": "效果",
+      "Value": "Charge",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "近距離物理命中",
+      "Kind": "屬性",
+      "Value": "MeleeHit",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "遠距離物理命中值",
+      "Kind": "屬性",
+      "Value": "RemoteHit",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "遠距離物理命中",
+      "Kind": "屬性",
+      "Value": "RemoteHit",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "近距離攻擊",
+      "Kind": "屬性",
+      "Value": "MeleeATK",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "物理命中",
+      "Kind": "要改寫",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    }
+  ],
+  "組合": [
+    {
+      "ComboID": "屬性傷害",
+      "Needs": "造成|給予|受到|附帶|附加;@元素;傷害|攻擊",
+      "Component": "ElementDamage",
+      "Status": "@元素",
+      "OncePerClause": true,
+      "Note": "造成火屬性傷害 → 屬性傷害(火)"
+    },
+    {
+      "ComboID": "屬性附帶",
+      "Needs": "附帶|附加;@元素",
+      "Component": "ElementDamage",
+      "Status": "@元素",
+      "OncePerClause": true,
+      "Note": "附帶火屬性 → 屬性傷害(火)"
+    },
+    {
+      "ComboID": "傷害",
+      "Needs": "造成|給予|受到;傷害",
+      "Component": "Damage",
+      "Status": "",
+      "OncePerClause": true,
+      "Note": "造成…傷害"
+    },
+    {
+      "ComboID": "招式傷害",
+      "Needs": "砍擊|突刺|刺擊",
+      "Component": "Damage",
+      "Status": "",
+      "OncePerClause": true,
+      "Note": "使用砍擊／突刺"
+    },
+    {
+      "ComboID": "治療",
+      "Needs": "回復;生命值",
+      "Component": "Health",
+      "Status": "",
+      "OncePerClause": true,
+      "Note": "回復…生命值"
+    },
+    {
+      "ComboID": "解除",
+      "Needs": "解除;負面狀態|控制狀態",
+      "Component": "Utility",
+      "Status": "RemoveAllCC",
+      "OncePerClause": true,
+      "Note": "解除…負面狀態"
+    },
+    {
+      "ComboID": "增益",
+      "Needs": "提升|提高|增加|獲得|提昇;@屬性",
+      "Component": "PassiveBuff",
+      "Status": "@屬性",
+      "OncePerClause": false,
+      "Note": "提升攻擊速度 → 增益(AS)；一句可以組好幾個"
+    },
+    {
+      "ComboID": "減益",
+      "Needs": "降低|減少|下降;@屬性",
+      "Component": "PassiveBuff",
+      "Status": "@屬性",
+      "OncePerClause": false,
+      "Note": "降低防禦 → 增益(DEF)，數值由你填負的"
+    }
+  ]
+}

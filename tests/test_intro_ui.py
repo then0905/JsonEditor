@@ -73,23 +73,26 @@ def test_rules_path_saved_globally():
 
 
 from plugins.hlo import intro_ui  # noqa: E402
-from plugins.hlo.intro_rules import rules_from_rows  # noqa: E402
+from plugins.hlo.intro_rules import rules_from_tables, WORDS_TABLE, COMBOS_TABLE  # noqa: E402
 
 SUB = "SkillData.SkillOperationDataList"
 
 
-def R(rid, pat, acts):
-    return {"RuleID": rid, "Pattern": pat,
-            "Actions": [dict(zip(("Kind", "Target", "Field", "Value"), a)) for a in acts]}
+def W(word, kind, value="", extra=""):
+    return {"Word": word, "Kind": kind, "Value": value, "Extra": extra}
 
 
-UI_RULES = [
-    R("dmg", "造成傷害", [("新增組件", "本規則組件", "", "Damage")]),
-    R("tgt", "最多{N}名", [("設定欄位", "全部組件", "TargetCount", "{N}")]),
-    R("stun", "附帶{秒}秒暈眩", [("新增組件", "本規則組件", "", "CrowdControl"),
-                             ("設定欄位", "本規則組件", "InfluenceStatus", "Stun"),
-                             ("設定欄位", "本規則組件", "EffectDurationTime", "{秒}")]),
-]
+UI_WORDS = [W("造成", "動作"), W("附帶", "動作"), W("回復", "動作"), W("傷害", "名詞"),
+            W("生命值", "名詞"), W("一名友軍", "目標", "1"), W("最多{N}名", "目標"),
+            W("{N}秒", "秒"), W("暈眩", "效果", "CrowdControl:Stun")]
+UI_COMBOS = [{"ComboID": "傷害", "Needs": "造成;傷害", "Component": "Damage", "OncePerClause": True},
+             {"ComboID": "治療", "Needs": "回復;生命值", "Component": "Health", "OncePerClause": True}]
+
+
+def UI_RULES():
+    rules, errs = rules_from_tables(UI_WORDS, UI_COMBOS)
+    assert errs == [], errs
+    return rules
 
 
 def _editor(skills, texts, select="A"):
@@ -123,8 +126,7 @@ def test_compose_dialog_apply_respects_checks():
     ed, msgs = _editor([skill("A", [comp("A", "Damage", TargetCount=1)]),
                         skill("B", [comp("B", "Damage")])],
                        {"TM_A_Intro": "對最多三名造成傷害，附帶1秒暈眩"})
-    rules, _ = rules_from_rows(UI_RULES)
-    dlg = intro_ui.ComposeDialog(ed, rules, [])
+    dlg = intro_ui.ComposeDialog(ed, UI_RULES(), [])
     dmg, cc = dlg.plan.comps
     tc = next(ch for ch in dmg.changes if ch.field == "TargetCount")
     assert tc.checked is False and cc.row_idx is None and cc.comp_id == "CrowdControl"
@@ -141,10 +143,9 @@ def test_compose_dialog_apply_respects_checks():
 
 def test_compose_dialog_highlights():
     ed, _ = _editor([skill("A", [comp("A", "Damage")])], {"TM_A_Intro": "造成傷害，召喚一隻狼"})
-    rules, _ = rules_from_rows(UI_RULES)
-    dlg = intro_ui.ComposeDialog(ed, rules, [])
+    dlg = intro_ui.ComposeDialog(ed, UI_RULES(), [])
     html = dlg.intro_html
-    assert f"background:{intro_ui.HIT_BG}" in html and "造成傷害" in html
+    assert f"background:{intro_ui.HIT_BG}" in html and ">造成</span>" in html and ">傷害</span>" in html
     assert f"background:{intro_ui.MISS_BG}" in html and "召喚一隻狼" in html
 
 
@@ -163,10 +164,17 @@ def test_click_exception_is_reported_not_raised():
         intro_ui.open_compose = orig
 
 
+def test_compose_dialog_shows_clause_breakdown():
+    ed, _ = _editor([skill("A", [comp("A", "Damage")])],
+                    {"TM_A_Intro": "使用長杖敲擊，造成傷害，附帶1秒暈眩"})
+    bd = intro_ui.ComposeDialog(ed, UI_RULES(), []).breakdown_html
+    assert "造成〔動作〕" in bd and "傷害〔名詞〕" in bd and "→ Damage" in bd
+    assert "CrowdControl(Stun)" in bd and "使用長杖敲擊" in bd and "沒認出" in bd
+
+
 def test_compose_highlights_each_keyword_separately():
     ed, _ = _editor([skill("A", [comp("A", "Health")])], {"TM_A_Intro": "回復一名友軍的生命值"})
-    rules, _ = rules_from_rows([R("heal", "回復…生命值", [("新增組件", "本規則組件", "", "Health")])])
-    html = intro_ui.ComposeDialog(ed, rules, []).intro_html
+    html = intro_ui.ComposeDialog(ed, UI_RULES(), []).intro_html
     assert ">回復</span>" in html and ">生命值</span>" in html and ">回復一名友軍的生命值<" not in html
 
 
@@ -230,9 +238,8 @@ def test_reconcile_job_filter_and_rerun():
         assert t.rowCount() >= 1 and set(_col0(t)) == {"C"}
     dlg.job.setCurrentIndex(0)
     with open(rp, "w", encoding="utf-8") as f:
-        json.dump(REC_RULES + [{"RuleID": "wolf", "Pattern": "召喚狼", "Actions": [
-            {"Kind": "新增組件", "Target": "本規則組件", "Field": "", "Value": "Summon"}]}], f,
-            ensure_ascii=False)
+        json.dump({WORDS_TABLE: REC_RULES[WORDS_TABLE] + [W("召喚狼", "效果", "Summon")],
+                   COMBOS_TABLE: REC_RULES[COMBOS_TABLE]}, f, ensure_ascii=False)
     dlg.rerun()
     texts = [dlg.t_unmatched.item(r, 2).text() for r in range(dlg.t_unmatched.rowCount())]
     assert "召喚狼" not in texts and dlg.t_rank.rowCount() == 0

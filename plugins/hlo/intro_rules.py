@@ -1,14 +1,18 @@
-"""HLO 擴充：技能說明 → SkillData 的規則引擎（無 Qt、無 pandas）。
+"""HLO 擴充：技能說明 → SkillData 的「拆詞＋組合」引擎（無 Qt、無 pandas）。
 
-規則檔（SkillIntroRules.json）一列一條規則：
-  RuleID / Category / Pattern / Priority / Note ＋ 子表 Actions（Kind / Target / Field / Value）
+規則檔（SkillIntroRules.json）有兩張表：
 
-Pattern 裡 ``{名稱}`` 抓一個數字（阿拉伯數字或 一～十、兩）；緊接 ``%`` 時自動 ÷100；
-``…`` 連接關鍵字：同一句裡依序出現就算，中間隔幾個字都行（如「回復…生命值」）；
-``*`` 略過最多 6 個字（如「造成*傷害」吃得下「造成較高的傷害」），不跨標點。
-Kind「更換組件」：把 Field 指定的組件換成 Value（例「180秒內」把 PassiveBuff 換成 ContinuanceBuff）；
-可寫成「組件(InfluenceStatus)」連狀態一起比對／替換（例 PassiveBuff(MeleeATK) → PassiveBuff(RemoteATK)）。
-比對順序：Priority 大的先，空白依 Pattern 長度（長的先）；已被比中的文字不能再比。
+詞庫（Word / Kind / Value / Extra / Note）——說明裡認得的詞，一個詞一列。
+  Word 裡 ``{名稱}`` 抓一個數字（阿拉伯數字或 一～十、兩）；緊接 ``%`` 時自動 ÷100。
+  Kind（詞類）決定這個詞做什麼，見 KIND_HELP。
+
+組合（ComboID / Needs / Component / Status / OncePerClause / Note）——同一句裡出現哪些詞就組出一個組件。
+  Needs 用 ``;`` 分隔，每一段是「a|b」（其中一個詞）或「@詞類」（該詞類的任一個詞），順序不拘。
+  Status 填狀態；寫「@詞類」就取那個詞的 Value（例 @元素 → FireDamage）。
+  OncePerClause 打勾：同一句只組一次（例「造成火屬性傷害」只算一個屬性傷害）。
+
+流程：說明用 ，。；,; 斷句 → 每句拆出詞庫裡的詞（長的詞先拆，故事字句不在詞庫就跳過）
+→ 依組合表組出組件 → 單詞效果 → 秒數／百分比給最近的效果 → 目標、條件、更換套到整招。
 """
 from __future__ import annotations
 
@@ -16,48 +20,39 @@ import json
 import re
 from dataclasses import dataclass, field
 
-NEEDS_REWRITE = "要改寫"   # Category＝要改寫：認得這個詞，但它說得不夠清楚 → 列為沒認出，提醒改 Intro
-KINDS = ("新增組件", "設定欄位", "加入清單", "更換組件")
-TARGETS = ("本規則組件", "前一個組件", "全部組件", "第一個組件", "技能")
+WORDS_TABLE = "詞庫"
+COMBOS_TABLE = "組合"
+NEEDS_REWRITE = "要改寫"
+ACTION = "動作"
+
+KIND_HELP = {
+    "目標": "目標數：Word 有 {N} 就取數字，否則填 Value（如 1、-1）；套到整招每個組件（組件自己設過的不蓋）",
+    "秒": "秒數 → 最近效果的 EffectDurationTime；那句沒有效果就給上一句最後一個",
+    "秒內": "「N秒內」：Value 填「原組件>新組件」（如 PassiveBuff>ContinuanceBuff），整招換掉並設秒數",
+    "百分比": "百分比 → 最近效果的 EffectValue（% 自動 ÷100）",
+    "多段": "「N次」：多加 N-1 個 MultipleDamage",
+    "動作": "提升、造成、回復…；給組合表用，同句可共用；下一句沒寫動作時沿用",
+    "屬性": "增減益的屬性；Value 填 InfluenceStatus（如 AS）",
+    "元素": "屬性傷害的元素；Value 填 InfluenceStatus（如 FireDamage）",
+    "名詞": "傷害、生命值…；給組合表用",
+    "效果": "單詞就是一個組件：Value 填「組件」或「組件:狀態」；Extra 可補欄位",
+    "條件": "Value 填 ConditionOR 值（多個用逗號；可寫 {名稱} 放抓到的數字），加到第一個組件",
+    "更換": "Value 填「原組件>新組件」，整招換掉；這一句本身不組組件（如「升級砍擊」）",
+    "技能欄位": "Value 填技能欄位名，抓到的數字寫進去（如「吟唱{N}秒」→ ChantTime）",
+    "忽略": "認得、但不產生資料（避免被列成沒認出）",
+    NEEDS_REWRITE: "認得但說得不夠清楚（如只寫「攻擊力」）→ 列為沒認出，提醒改說明",
+}
+KINDS = tuple(KIND_HELP)
+_NEED_NUMBER = {"秒", "秒內", "百分比", "多段", "技能欄位"}
+_NEED_VALUE = {"秒內", "屬性", "元素", "效果", "條件", "更換", "技能欄位"}
+_ARROW = {"秒內", "更換"}
+_MODIFIER = {"目標", "條件", "更換", "秒內", "忽略", "秒", "百分比", "技能欄位", NEEDS_REWRITE}
 
 _PH = re.compile(r"\{([^{}]+)\}")
-KEYWORD_SEP = "…"
-_GAP = r"[^，、。；,;]*?"          # 關鍵字之間：同一句裡任意字數
-_WILD = r"[^，、。；,;]{0,6}?"      # Pattern 裡的 * ：略過最多 6 個字（不跨標點）
 _NUM_RX = r"\d+(?:\.\d+)?|[零一二兩三四五六七八九十]+"
 _CN_DIGIT = {"零": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4,
              "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
-
-
-@dataclass
-class Action:
-    kind: str
-    target: str
-    field: str
-    value: str
-
-
-@dataclass
-class Rule:
-    rule_id: str
-    category: str
-    pattern: str
-    priority: int | None
-    note: str
-    actions: list[Action]
-    regex: re.Pattern = field(repr=False, default=None)
-    percent: dict[str, bool] = field(default_factory=dict)
-    order: int = 0
-    groups: dict[str, str] = field(default_factory=dict, repr=False)   # 名稱 -> regex 群組名
-
-
-@dataclass
-class Match:
-    rule: Rule
-    start: int
-    end: int
-    values: dict[str, int | float]
-    spans: list[tuple[int, int]] = field(default_factory=list)   # 實際佔用的文字（關鍵字寫法只佔關鍵字）
+CLAUSE_SPLIT = re.compile(r"[，。；,;!！?？]")
 
 
 def _s(v) -> str:
@@ -79,134 +74,77 @@ def parse_number(s: str) -> int | float | None:
     if "十" not in s:
         return _CN_DIGIT[s] if len(s) == 1 else None
     tens, _, ones = s.partition("十")
-    if len(tens) > 1 or len(ones) > 1 or (tens and tens not in _CN_DIGIT)             or (ones and ones not in _CN_DIGIT):
+    if len(tens) > 1 or len(ones) > 1 or (tens and tens not in _CN_DIGIT) \
+            or (ones and ones not in _CN_DIGIT):
         return None
-    t = _CN_DIGIT[tens] if tens else 1
-    o = _CN_DIGIT[ones] if ones else 0
-    return t * 10 + o
+    return (_CN_DIGIT[tens] if tens else 1) * 10 + (_CN_DIGIT[ones] if ones else 0)
 
 
-def _num_out(v: float):
+def _num_out(v):
     v = round(v, 6)
     return int(v) if float(v).is_integer() else v
 
 
-def _compile(pattern: str):
-    """→ (regex, {名稱: 群組名}, {名稱: 是否 %})；同名重複拋 ValueError。
-    「…」把 Pattern 切成幾個關鍵字：同一句裡依序出現就算，中間隔幾個字都可以（不跨標點）。"""
-    groups, percent, pieces = {}, {}, []
-    for k, part in enumerate(pattern.split(KEYWORD_SEP)):
-        parts, pos = [], 0
-        for m in _PH.finditer(part):
-            name = m.group(1)
-            if name in groups:
-                raise ValueError(f"「{{{name}}}」重複出現")
-            parts.append(_lit(part[pos:m.start()]))
-            g = f"g{len(groups)}"
-            groups[name] = g
-            percent[name] = part[m.end():m.end() + 1] == "%"
-            parts.append(f"(?P<{g}>{_NUM_RX})")
-            pos = m.end()
-        parts.append(_lit(part[pos:]))
-        pieces.append(f"(?P<p{k}>{''.join(parts)})")
-    return re.compile(_GAP.join(pieces)), groups, percent
+def _value(s: str):
+    """表格裡的值：像數字就轉數字（-4、0.5），否則原字串。"""
+    s = _s(s)
+    if re.fullmatch(r"-?\d+", s):
+        return int(s)
+    if re.fullmatch(r"-?\d+\.\d+", s):
+        return float(s)
+    return s
 
 
-def _lit(chunk: str) -> str:
-    return _WILD.join(re.escape(x) for x in chunk.split("*"))
+def _truthy(v) -> bool:
+    return v is True or _s(v).lower() in ("1", "true", "是", "y", "yes")
 
 
-def _priority(v) -> int | None:
-    s = _s(v)
-    if not s:
-        return None
-    try:
-        return int(float(s))
-    except ValueError:
-        return None
+@dataclass
+class Word:
+    word: str
+    kind: str
+    value: str = ""
+    extra: list[tuple[str, str, object]] = field(default_factory=list)   # (欄位, "=" 或 "+=", 值)
+    regex: re.Pattern = field(default=None, repr=False)
+    percent: bool = False
+    has_number: bool = False
+    order: int = 0
 
 
-def rules_from_rows(rows: list[dict]) -> tuple[list[Rule], list[str]]:
-    rules, errors = [], []
-    for i, row in enumerate(rows or []):
-        if not isinstance(row, dict):
-            errors.append(f"第 {i + 1} 列：不是物件")
-            continue
-        rid = _s(row.get("RuleID")) or f"(第 {i + 1} 列)"
-        pattern = _s(row.get("Pattern"))
-        why = None
-        if not pattern:
-            why = "Pattern 空白"
-        elif any(not p.strip() for p in pattern.split(KEYWORD_SEP)):
-            why = "「…」的前後都要有關鍵字（不能放開頭、結尾或連用）"
-        elif pattern.startswith("*") or pattern.endswith("*"):
-            why = "Pattern 開頭或結尾不能是 *（* 只能夾在兩段文字中間）"
-        acts = []
-        has_add = False
-        for a in row.get("Actions") or []:
-            if why:
-                break
-            a = a if isinstance(a, dict) else {}
-            act = Action(_s(a.get("Kind")), _s(a.get("Target")), _s(a.get("Field")), _s(a.get("Value")))
-            if act.kind not in KINDS:
-                why = f"Kind「{act.kind}」不認得（只能是 {'／'.join(KINDS)}）"
-            elif act.target not in TARGETS:
-                why = f"Target「{act.target}」不認得（只能是 {'／'.join(TARGETS)}）"
-            elif act.kind == "新增組件":
-                if act.target != "本規則組件":
-                    why = "『新增組件』的 Target 要是『本規則組件』"
-                elif not act.value:
-                    why = "『新增組件』的 Value 要填組件名稱"
-                has_add = True
-            elif act.kind == "更換組件":
-                if act.target not in ("全部組件", "第一個組件", "前一個組件"):
-                    why = "『更換組件』的 Target 要是『全部組件』『第一個組件』或『前一個組件』"
-                elif not (act.field and act.value):
-                    why = "『更換組件』的 Field 填原組件、Value 填新組件"
-            elif act.target == "本規則組件" and not has_add:
-                why = "『本規則組件』前面要先有『新增組件』"
-            elif not act.field:
-                why = f"『{act.kind}』的 Field 空白"
-            acts.append(act)
-        if why is None:
-            try:
-                rx, groups, percent = _compile(pattern)
-            except ValueError as e:
-                why = str(e)
-        if why:
-            errors.append(f"規則 {rid}：{why}")
-            continue
-        rules.append(Rule(rid, _s(row.get("Category")), pattern, _priority(row.get("Priority")),
-                          _s(row.get("Note")), acts, rx, percent, i, groups))
-    rules.sort(key=_order_key)
-    return rules, errors
+@dataclass
+class Combo:
+    combo_id: str
+    needs: list[tuple[str, object]]          # ("kind", 詞類) 或 ("word", {詞…})
+    component: str
+    status: str = ""
+    once: bool = False
 
 
-def literal_len(pattern: str) -> int:
-    """比對順序用的長度：只算實際的字，{名稱} 算 1 個字，… 和 * 不算。"""
-    return len(_PH.sub("#", pattern).replace(KEYWORD_SEP, "").replace("*", ""))
+@dataclass
+class RuleSet:
+    words: list[Word] = field(default_factory=list)
+    combos: list[Combo] = field(default_factory=list)
 
 
-def _order_key(r: Rule):
-    """Priority 大的先 → 實際字數多的先 → 連在一起的片語先於關鍵字／* 寫法 → 檔案順序。"""
-    loose = KEYWORD_SEP in r.pattern or "*" in r.pattern
-    return (-(r.priority or 0), -literal_len(r.pattern), loose, r.order)
+@dataclass
+class Token:
+    word: Word
+    start: int
+    end: int
+    number: object = None
+
+    @property
+    def kind(self) -> str:
+        return self.word.kind
 
 
-def load_rules(path: str) -> tuple[list[Rule], list[str]]:
-    try:
-        with open(path, encoding="utf-8") as f:
-            raw = json.load(f)
-    except FileNotFoundError:
-        return [], [f"找不到規則檔：{path}"]
-    except (OSError, ValueError) as e:
-        return [], [f"規則檔讀不了：{e}"]
-    if isinstance(raw, dict):          # {"表名": [...]} 也接受
-        lists = [v for v in raw.values() if isinstance(v, list)]
-        raw = lists[0] if lists else []
-    if not isinstance(raw, list):
-        return [], ["規則檔格式不對：最外層要是陣列"]
-    return rules_from_rows(raw)
+@dataclass
+class Clause:
+    start: int
+    end: int
+    text: str
+    words: list[tuple[str, str]]            # [(說明裡的字, 詞類)]
+    made: list[str]                         # 這句組出的組件（顯示用）
 
 
 @dataclass
@@ -214,67 +152,176 @@ class Composed:
     skill_fields: dict[str, object] = field(default_factory=dict)
     components: list[dict[str, object]] = field(default_factory=list)
     origins: list[str] = field(default_factory=list)
-    matches: list[Match] = field(default_factory=list)
-    unmatched: list[tuple[int, int, str]] = field(default_factory=list)
+    hits: list[tuple[int, int, str]] = field(default_factory=list)        # 認得的詞 (起, 迄, 說明)
+    unmatched: list[tuple[int, int, str]] = field(default_factory=list)   # 沒認出的句子／要改寫的詞
+    clauses: list[Clause] = field(default_factory=list)
 
 
-_SEG_SPLIT = re.compile(r"[，、。；,;]|並")
-
-
-def segments(text: str) -> list[tuple[int, int, str]]:
-    """以 ，、。；,; 與「並」切段；括號（半形或全形）裡的不切。"""
-    text = text or ""
-    depth, inside = 0, [False] * len(text)
-    for i, ch in enumerate(text):
-        if ch in "(（":
-            depth += 1
-        elif ch in ")）" and depth:
-            depth -= 1
-        inside[i] = depth > 0
-    seps = [m for m in _SEG_SPLIT.finditer(text) if not inside[m.start()]]
-    out, pos = [], 0
-    for m in seps + [None]:
-        end = m.start() if m else len(text)
-        chunk = text[pos:end]
-        lead = len(chunk) - len(chunk.lstrip())
-        body = chunk.strip()
-        if body:
-            s = pos + lead
-            out.append((s, s + len(body), body))
-        if m:
-            pos = m.end()
+# ── 讀規則 ───────────────────────────────────────────────────────────────
+def _parse_extra(s: str):
+    out = []
+    for part in filter(None, (p.strip() for p in _s(s).split(","))):
+        m = re.fullmatch(r"([A-Za-z_][\w]*)\s*(\+?=)\s*(.*)", part)
+        if not m or not m.group(3).strip():
+            raise ValueError(f"Extra「{part}」要寫成 欄位=值 或 欄位+=值")
+        out.append((m.group(1), m.group(2), _value(m.group(3))))
     return out
 
 
-def render_value(value: str, values: dict):
-    """整格只有一個 {名稱} → 保留數字型別；否則代換成字串（不認得的 {x} 原樣留著）。"""
-    m = _PH.fullmatch(value or "")
-    if m and m.group(1) in values:
-        return values[m.group(1)]
-    return _PH.sub(lambda x: str(values[x.group(1)]) if x.group(1) in values else x.group(0),
-                   value or "")
-
-
-def _put(target: dict, act: Action, val):
-    if act.kind == "加入清單":
-        cur = target.get(act.field)
-        lst = list(cur) if isinstance(cur, list) else []
-        if str(val) not in lst:
-            lst.append(str(val))
-        target[act.field] = lst
+def _word_from_row(i: int, row: dict) -> Word:
+    w, kind, value = _s(row.get("Word")), _s(row.get("Kind")), _s(row.get("Value"))
+    if not w:
+        raise ValueError("Word 空白")
+    if kind not in KINDS:
+        raise ValueError(f"詞類「{kind}」不認得（只能是 {'／'.join(KINDS)}）")
+    phs = _PH.findall(w)
+    if len(phs) > 1:
+        raise ValueError("一個詞只能抓一個數字")
+    if kind in _NEED_NUMBER and not phs:
+        raise ValueError(f"詞類「{kind}」的詞要有 {{數字}}（例如 {{N}}秒）")
+    if kind in _NEED_VALUE and not value:
+        raise ValueError(f"詞類「{kind}」要填 Value")
+    if kind == "目標" and not phs and not value:
+        raise ValueError("詞類「目標」要有 {N} 或填 Value")
+    if kind in _ARROW and value.count(">") != 1:
+        raise ValueError(f"詞類「{kind}」的 Value 要寫成「原組件>新組件」")
+    word = Word(w, kind, value, _parse_extra(row.get("Extra")), order=i, has_number=bool(phs))
+    m = _PH.search(w)
+    if m:
+        word.percent = w[m.end():m.end() + 1] == "%"
+        word.regex = re.compile(re.escape(w[:m.start()]) + f"({_NUM_RX})" + re.escape(w[m.end():]))
     else:
-        target[act.field] = val
+        word.regex = re.compile(re.escape(w))
+    return word
+
+
+def _combo_from_row(row: dict) -> Combo:
+    cid, needs_s = _s(row.get("ComboID")), _s(row.get("Needs"))
+    comp, status = _s(row.get("Component")), _s(row.get("Status"))
+    if not needs_s:
+        raise ValueError("Needs 空白")
+    if not comp:
+        raise ValueError("Component 空白")
+    needs, need_kinds = [], set()
+    for part in (p.strip() for p in needs_s.split(";")):
+        if not part:
+            raise ValueError("Needs 的「;」前後要有東西")
+        if part.startswith("@"):
+            if part[1:] not in KINDS:
+                raise ValueError(f"Needs 的「{part}」不是詞類")
+            needs.append(("kind", part[1:]))
+            need_kinds.add(part[1:])
+        else:
+            needs.append(("word", {x.strip() for x in part.split("|") if x.strip()}))
+    if status.startswith("@") and status[1:] not in need_kinds:
+        raise ValueError(f"Status「{status}」要是 Needs 裡有的「@詞類」")
+    return Combo(cid, needs, comp, status, _truthy(row.get("OncePerClause")))
+
+
+def _literal_len(w: Word) -> int:
+    return len(_PH.sub("#", w.word))
+
+
+def rules_from_tables(word_rows: list[dict], combo_rows: list[dict]) -> tuple[RuleSet, list[str]]:
+    rs, errors = RuleSet(), []
+    for i, row in enumerate(word_rows or []):
+        try:
+            rs.words.append(_word_from_row(i, row if isinstance(row, dict) else {}))
+        except ValueError as e:
+            name = _s(row.get("Word")) if isinstance(row, dict) else ""
+            errors.append(f"{WORDS_TABLE} 第 {i + 1} 列「{name}」：{e}")
+    for i, row in enumerate(combo_rows or []):
+        try:
+            rs.combos.append(_combo_from_row(row if isinstance(row, dict) else {}))
+        except ValueError as e:
+            name = _s(row.get("ComboID")) if isinstance(row, dict) else ""
+            errors.append(f"{COMBOS_TABLE} 第 {i + 1} 列「{name}」：{e}")
+    rs.words.sort(key=lambda w: (-_literal_len(w), w.order))
+    return rs, errors
+
+
+def load_rules(path: str) -> tuple[RuleSet, list[str]]:
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            raw = json.load(f)
+    except FileNotFoundError:
+        return RuleSet(), [f"找不到規則檔：{path}"]
+    except (OSError, ValueError) as e:
+        return RuleSet(), [f"規則檔讀不了：{e}"]
+    if isinstance(raw, list):
+        return RuleSet(), ["規則檔是舊格式（一張片語規則表）；請換成新版 SkillIntroRules.json"
+                           f"（「{WORDS_TABLE}」「{COMBOS_TABLE}」兩張表）"]
+    if not isinstance(raw, dict) or not isinstance(raw.get(WORDS_TABLE), list):
+        return RuleSet(), [f"規則檔要有「{WORDS_TABLE}」表（和「{COMBOS_TABLE}」表）"]
+    combos = raw.get(COMBOS_TABLE)
+    return rules_from_tables(raw[WORDS_TABLE], combos if isinstance(combos, list) else [])
+
+
+# ── 拆詞 ─────────────────────────────────────────────────────────────────
+def tokenize(text: str, rules: RuleSet, offset: int = 0) -> list[Token]:
+    """拆出詞庫裡的詞：長的詞先拆，拆走的字不能再被別的詞用；不在詞庫的字（故事）直接跳過。"""
+    text = text or ""
+    taken = [False] * len(text)
+    out = []
+    for w in rules.words:
+        for m in w.regex.finditer(text):
+            s, e = m.span()
+            if e <= s or any(taken[s:e]):
+                continue
+            n = None
+            if w.has_number:
+                n = parse_number(m.group(1))
+                if n is None:
+                    continue
+                if w.percent:
+                    n = _num_out(n / 100)
+            for k in range(s, e):
+                taken[k] = True
+            out.append(Token(w, s + offset, e + offset, n))
+    out.sort(key=lambda t: t.start)
+    return out
+
+
+def _clauses(text: str):
+    pos = 0
+    for m in list(CLAUSE_SPLIT.finditer(text)) + [None]:
+        end = m.start() if m else len(text)
+        chunk = text[pos:end]
+        body = chunk.strip()
+        if body:
+            s = pos + len(chunk) - len(chunk.lstrip())
+            yield s, body
+        if m:
+            pos = m.end()
+
+
+# ── 組出 ─────────────────────────────────────────────────────────────────
+def _new_comp(cid_status: str) -> dict:
+    cid, _, st = cid_status.partition(":")
+    comp = {"SkillComponentID": cid.strip()}
+    if st.strip():
+        comp["InfluenceStatus"] = st.strip()
+    return comp
+
+
+def _apply_extra(comp: dict, extra):
+    for k, op, v in extra:
+        if op == "+=":
+            lst = comp.get(k) if isinstance(comp.get(k), list) else []
+            if str(v) not in lst:
+                lst.append(str(v))
+            comp[k] = lst
+        else:
+            comp[k] = v
 
 
 _CID_IS = re.compile(r"^\s*([^()]+?)\s*(?:\(\s*([^()]*?)\s*\))?\s*$")
 
 
 def _replace(comp: dict, old: str, new: str):
-    """更換組件：``組件`` 或 ``組件(InfluenceStatus)``；兩邊都寫狀態時連狀態一起換。"""
+    """更換：``組件`` 或 ``組件(狀態)``；兩邊都寫狀態時連狀態一起換。"""
     mo, mn = _CID_IS.match(old or ""), _CID_IS.match(new or "")
-    if not (mo and mn):
-        return
-    if comp.get("SkillComponentID") != mo.group(1):
+    if not (mo and mn) or comp.get("SkillComponentID") != mo.group(1):
         return
     if mo.group(2) is not None and comp.get("InfluenceStatus", "") != mo.group(2):
         return
@@ -283,75 +330,130 @@ def _replace(comp: dict, old: str, new: str):
         comp["InfluenceStatus"] = mn.group(2)
 
 
-def compose(text: str, rules: list[Rule]) -> Composed:
+def _label(comp: dict) -> str:
+    st = comp.get("InfluenceStatus", "")
+    return f"{comp['SkillComponentID']}({st})" if st else comp["SkillComponentID"]
+
+
+def _hits_need(tok: Token, need) -> bool:
+    kind, val = need
+    return tok.kind == val if kind == "kind" else tok.word.word in val
+
+
+def _run_combos(toks: list[Token], combos: list[Combo], made: list):
+    used = set()
+    for cb in combos:
+        while True:
+            pick = []
+            for need in cb.needs:
+                hit = next((i for i, t in enumerate(toks)
+                            if i not in pick and (t.kind == ACTION or i not in used)
+                            and _hits_need(t, need)), None)
+                if hit is None:
+                    pick = None
+                    break
+                pick.append(hit)
+            if not pick or all(toks[i].kind == ACTION for i in pick):
+                break
+            comp = {"SkillComponentID": cb.component}
+            st = cb.status
+            if st.startswith("@"):
+                st = next(toks[i].word.value for i in pick if toks[i].kind == st[1:])
+            if st:
+                comp["InfluenceStatus"] = st
+            real = [toks[i] for i in pick if toks[i].start >= 0]
+            span = (min(t.start for t in real), max(t.end for t in real))
+            made.append([span, comp, cb.combo_id or cb.component])
+            for i in pick:
+                if toks[i].kind != ACTION:
+                    used.add(i)
+            if cb.once:
+                # 同一句只算一次：這個組合會用到的內容詞都算用過（「造成火屬性傷害」不再另算一個傷害）
+                for j, t in enumerate(toks):
+                    if t.kind != ACTION and any(_hits_need(t, n) for n in cb.needs):
+                        used.add(j)
+                break
+    return used
+
+
+def _nearest(made, tok: Token):
+    """同一句裡離這個詞最近的組件；一樣近時給前面那個。"""
+    def gap(m):
+        (s, e) = m[0]
+        return max(0, s - tok.end, tok.start - e), s
+    return min(made, key=gap)[1] if made else None
+
+
+def compose(text: str, rules: RuleSet) -> Composed:
+    text = text or ""
     c = Composed()
-    found = find_matches(text, rules)
-    vague = [m for m in found if m.rule.category == NEEDS_REWRITE]
-    c.matches = [m for m in found if m.rule.category != NEEDS_REWRITE]
-    deferred = []
-    for m in c.matches:
-        own = None
-        for act in m.rule.actions:
-            val = render_value(act.value, m.values)
-            if act.kind == "新增組件":
-                own = {"SkillComponentID": str(val)}
-                c.components.append(own)
-                c.origins.append(m.rule.rule_id)
-            elif act.target == "本規則組件":
-                _put(own, act, val)
-            elif act.target == "前一個組件":      # 說明裡寫在它前面、最近的一個組件
-                if c.components:
-                    if act.kind == "更換組件":
-                        _replace(c.components[-1], act.field, str(val))
-                    else:
-                        _put(c.components[-1], act, val)
-            elif act.target == "技能":
-                _put(c.skill_fields, act, val)
-            else:
-                deferred.append((act, val))
-    for act, val in deferred:
-        targets = c.components if act.target == "全部組件" else c.components[:1]
-        for comp in targets:
-            if act.kind == "更換組件":
-                _replace(comp, act.field, str(val))
-            elif act.kind == "設定欄位" and act.field in comp:
-                continue        # 組件自己（本規則組件／前一個組件）設過的值優先，不被整批覆蓋
-            else:
-                _put(comp, act, val)
-    spans = [sp for m in found for sp in (m.spans or [(m.start, m.end)])]
-    c.unmatched = [seg for seg in segments(text)
-                   if not any(s < seg[1] and seg[0] < e for s, e in spans)]
-    c.unmatched += [(m.start, m.end, text[m.start:m.end]) for m in vague]   # 認得但要改寫
+    skill_mods: list[Token] = []
+    last_actions: list[Token] = []
+    for off, body in _clauses(text):
+        toks = tokenize(body, rules, off)
+        acts = [t for t in toks if t.kind == ACTION]
+        if acts:
+            last_actions = acts
+        elif last_actions and any(t.kind == "屬性" for t in toks):
+            # 「提升移動速度，攻擊速度」：沒寫動作的句子沿用上一句的動作
+            toks = [Token(t.word, -1, -1) for t in last_actions] + toks
+        real = [t for t in toks if t.start >= 0]
+        c.hits += [(t.start, t.end, f"{t.kind}　{t.word.value}".strip())
+                   for t in real if t.kind != NEEDS_REWRITE]
+        c.unmatched += [(t.start, t.end, text[t.start:t.end]) for t in real if t.kind == NEEDS_REWRITE]
+        made = []
+        if any(t.kind == "更換" for t in toks):
+            # 「升級砍擊」這句是在說升級哪一招，不組組件
+            skill_mods += [t for t in toks if t.kind == "更換"]
+        else:
+            used = _run_combos(toks, rules.combos, made)
+            for i, t in enumerate(toks):
+                if t.kind == "效果" and i not in used:
+                    comp = _new_comp(t.word.value)
+                    _apply_extra(comp, t.word.extra)
+                    made.append([(t.start, t.end), comp, t.word.word])
+            made.sort(key=lambda m: m[0])
+            for t in real:
+                near = _nearest(made, t) or (c.components[-1] if c.components else None)
+                if t.kind == "秒" and near is not None:
+                    near["EffectDurationTime"] = t.number
+                elif t.kind == "百分比" and near is not None:
+                    near["EffectValue"] = t.number
+                elif t.kind == "多段":
+                    made += [[(t.start, t.end), {"SkillComponentID": "MultipleDamage"}, t.word.word]
+                             for _ in range(max(0, int(t.number) - 1))]
+                elif t.kind == "技能欄位":
+                    c.skill_fields[t.word.value] = t.number
+                elif t.kind in ("目標", "條件", "秒內"):
+                    skill_mods.append(t)
+        if not made and not any(t.kind in _MODIFIER for t in real):
+            c.unmatched.append((off, off + len(body), body))
+        c.clauses.append(Clause(off, off + len(body), body,
+                                [(text[t.start:t.end], t.kind) for t in real],
+                                [_label(m[1]) for m in made]))
+        c.components += [m[1] for m in made]
+        c.origins += [m[2] for m in made]
+    _apply_skill_mods(c, skill_mods)
     c.unmatched.sort()
     return c
 
 
-def find_matches(text: str, rules: list[Rule]) -> list[Match]:
-    text = text or ""
-    # 每個字被誰佔走：0＝沒人、1＝修飾（只設欄位，如目標數、秒數）、2＝效果（會新增組件，或忽略／要改寫）
-    taken = [0] * len(text)
-    out = []
-    for r in rules:
-        level = 1 if r.actions and all(a.kind != "新增組件" for a in r.actions) else 2
-        for m in r.regex.finditer(text):
-            s, e = m.start(), m.end()
-            if e <= s:
-                continue
-            spans = [m.span(f"p{k}") for k in range(len(r.regex.groupindex))
-                     if f"p{k}" in r.regex.groupindex]
-            # 關鍵字本身不能被佔；關鍵字之間可以夾修飾，但不能夾另一個效果
-            if any(taken[a:b][i] for a, b in spans for i in range(b - a)) or                     any(x == 2 for x in taken[s:e]):
-                continue
-            vals = {}
-            for name, g in r.groups.items():
-                n = parse_number(m.group(g))
-                if n is None:
-                    break
-                vals[name] = _num_out(n / 100) if r.percent.get(name) else n
-            else:
-                for a, b in spans:
-                    for k in range(a, b):
-                        taken[k] = level
-                out.append(Match(r, s, e, vals, spans))
-    out.sort(key=lambda x: x.start)
-    return out
+def _apply_skill_mods(c: Composed, mods: list[Token]):
+    for t in mods:
+        if t.kind == "目標":
+            n = t.number if t.number is not None else _value(t.word.value)
+            for comp in c.components:
+                comp.setdefault("TargetCount", n)         # 組件自己設過的（如仇恨 -4）不蓋
+        elif t.kind == "條件" and c.components:
+            lst = c.components[0].setdefault("ConditionOR", [])
+            num = "" if t.number is None else str(t.number)
+            for v in _PH.sub(num, t.word.value).split(","):
+                v = v.strip()
+                if v and v not in lst:
+                    lst.append(v)
+        elif t.kind in ("更換", "秒內"):
+            old, _, new = t.word.value.partition(">")
+            for comp in c.components:
+                _replace(comp, old.strip(), new.strip())
+                if t.kind == "秒內":
+                    comp.setdefault("EffectDurationTime", t.number)

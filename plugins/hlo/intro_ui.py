@@ -18,7 +18,7 @@ from .intro_apply import ApplyPlan, Change, CompPlan, apply_plan, norm_cell, pla
 from .intro_rules import compose, load_rules
 from .settings import ensure_rules_path
 
-HIT_BG = "#14532D"      # 比中的片語
+HIT_BG = "#14532D"      # 認得的詞
 MISS_BG = "#713F12"     # 沒認出的句段
 
 
@@ -45,9 +45,8 @@ def intro_for(editor, idx) -> tuple[str, str]:
 
 
 def highlight_html(text: str, composed) -> str:
-    marks = [(a, b, HIT_BG, m.rule.rule_id) for m in composed.matches
-             for a, b in (m.spans or [(m.start, m.end)])]
-    marks += [(s, e, MISS_BG, "沒有規則認得，或說得不夠清楚（要改寫）") for s, e, _t in composed.unmatched]
+    marks = [(a, b, HIT_BG, tip) for a, b, tip in composed.hits]
+    marks += [(s, e, MISS_BG, "詞庫沒有這句的詞，或說得不夠清楚（要改寫）") for s, e, _t in composed.unmatched]
     marks.sort()
     out, pos = [], 0
     for s, e, bg, tip in marks:
@@ -59,6 +58,23 @@ def highlight_html(text: str, composed) -> str:
         pos = e
     out.append(html.escape(text[pos:]))
     return "".join(out)
+
+
+def breakdown_html(composed, C) -> str:
+    """每一句：句子 → 拆出的詞〔詞類〕 → 組出的組件。"""
+    miss = {(s, e) for s, e, _t in composed.unmatched}
+    lines = []
+    for cl in composed.clauses:
+        words = "、".join(f"{html.escape(w)}〔{html.escape(k)}〕" for w, k in cl.words)
+        if cl.made:
+            tail = f"<span style='color:{C['green']}'>→ {html.escape('、'.join(cl.made))}</span>"
+        elif (cl.start, cl.end) in miss:
+            tail = f"<span style='color:{C['yellow']}'>沒認出</span>"
+        else:
+            tail = f"<span style='color:{C['txt3']}'>（修飾整招，不另組組件）</span>"
+        lines.append(f"<div style='margin:2px 0'>「{html.escape(cl.text)}」　"
+                     f"<span style='color:{C['txt2']}'>{words or '—'}</span>　{tail}</div>")
+    return "".join(lines)
 
 
 # ── 從說明組出 ───────────────────────────────────────────────────────────
@@ -86,12 +102,13 @@ class ComposeDialog(QDialog):
         self.plan: ApplyPlan = plan_apply(master, comp_rows, composed,
                                           set(editor.df.columns), set(sdf.columns))
         self.intro_html = highlight_html(text, composed)
+        self.breakdown_html = breakdown_html(composed, C)
         row_no = {idx: n + 1 for n, (idx, _r) in enumerate(comp_rows)}
 
         lo = QVBoxLayout(self)
         lo.setSpacing(8)
-        cap = QLabel("說明文字　<span style='color:%s'>■</span> 比中的片語　"
-                     "<span style='color:%s'>■</span> 沒有規則認得" % ("#22C55E", "#F59E0B"))
+        cap = QLabel("說明文字　<span style='color:%s'>■</span> 認得的詞　"
+                     "<span style='color:%s'>■</span> 沒認出／要改寫" % ("#22C55E", "#F59E0B"))
         cap.setStyleSheet(f"color:{C['txt2']}; font-size:12px; background:transparent;")
         lo.addWidget(cap)
         tb = QTextBrowser()
@@ -100,6 +117,14 @@ class ComposeDialog(QDialog):
         tb.setStyleSheet(f"QTextBrowser{{background:{C['input']}; border:1px solid {C['border']};"
                          f" border-radius:6px; padding:4px;}}")
         lo.addWidget(tb)
+        cap2 = QLabel("逐句拆解")
+        cap2.setStyleSheet(f"color:{C['txt2']}; font-size:12px; background:transparent;")
+        lo.addWidget(cap2)
+        bd = QTextBrowser()
+        bd.setHtml(f"<div style='font-size:12px; color:{C['txt']}'>{self.breakdown_html}</div>")
+        bd.setMaximumHeight(110)
+        bd.setStyleSheet(tb.styleSheet())
+        lo.addWidget(bd)
 
         errs = list(rule_errors or []) + self.plan.errors
         if errs:
@@ -110,7 +135,7 @@ class ComposeDialog(QDialog):
 
         self.tree = QTreeWidget()
         self.tree.setColumnCount(4)
-        self.tree.setHeaderLabels(["項目", "現在", "→ 會填成", "來源規則"])
+        self.tree.setHeaderLabels(["項目", "現在", "→ 會填成", "來源"])
         self.tree.setStyleSheet(_tree_qss(C))
         self.tree.setRootIsDecorated(True)
         self._items = []                    # [(item, Change|CompPlan)]
@@ -140,7 +165,7 @@ class ComposeDialog(QDialog):
                 _check_item(top, ch, [ch.field, ch.old, ch.new, ""])
             top.setExpanded(True)
         if not (self.plan.skill or self.plan.comps):
-            QTreeWidgetItem(self.tree, ["沒有任何規則比中這段說明"])
+            QTreeWidgetItem(self.tree, ["這段說明沒有組出任何東西"])
         self.tree.setColumnWidth(0, 260)
         self.tree.setColumnWidth(1, 140)
         self.tree.setColumnWidth(2, 160)
@@ -266,7 +291,7 @@ class ReconcileDialog(QDialog):
             self.tabs.addTab(t, name)
         lo.addWidget(self.tabs, 1)
 
-        hint = QLabel("雙擊一列跳到該技能；改完規則檔存檔後按「重新對帳」。")
+        hint = QLabel("雙擊一列跳到該技能；在規則檔的「詞庫」「組合」補詞、存檔後按「重新對帳」。")
         hint.setStyleSheet(f"color:{C['txt3']}; font-size:11px; background:transparent;")
         lo.addWidget(hint)
         row = QHBoxLayout()

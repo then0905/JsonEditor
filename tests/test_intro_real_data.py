@@ -47,7 +47,7 @@ def main(top=20):
     filled = [r for r in reps if r.status != "empty"]
     kinds = sum(1 for r in filled if not r.missing and not r.extra)
     print(f"資料：{GAME}")
-    print(f"規則 {len(rules)} 條；{len(reps)} 筆，{dt:.2f} 秒")
+    print(f"詞庫 {len(rules.words)} 詞、組合 {len(rules.combos)} 條；{len(reps)} 筆，{dt:.2f} 秒")
     print(f"完全對上 {n['ok']}、部分 {n['partial']}、對不上 {n['none']}、尚未填組件 {n['empty']}")
     print(f"已填組件的 {len(filled)} 筆中，組件種類完全對上 {kinds}")
     print("沒認出排行：")

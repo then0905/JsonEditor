@@ -174,26 +174,25 @@ def test_skill_shape():
     assert skill_shape(mgr, "SkillData") is None
 
 
-from plugins.hlo.intro_rules import rules_from_rows  # noqa: E402
+from plugins.hlo.intro_rules import rules_from_tables, WORDS_TABLE, COMBOS_TABLE  # noqa: E402
 from plugins.hlo.intro_apply import collect_skills, reconcile, unmatched_ranking  # noqa: E402
 
 
-def R(rid, pat, acts):
-    return {"RuleID": rid, "Pattern": pat,
-            "Actions": [dict(zip(("Kind", "Target", "Field", "Value"), a)) for a in acts]}
+def W(word, kind, value="", extra=""):
+    return {"Word": word, "Kind": kind, "Value": value, "Extra": extra}
 
 
-RULES = [
-    R("dmg", "造成", [("新增組件", "本規則組件", "", "Damage")]),
-    R("slow", "緩速", [("新增組件", "本規則組件", "", "Debuff"),
-                     ("設定欄位", "本規則組件", "InfluenceStatus", "SpeedSlow")]),
-    R("tgt", "最多{N}名", [("設定欄位", "全部組件", "TargetCount", "{N}")]),
-]
+RULES = {
+    WORDS_TABLE: [W("造成", "動作"), W("傷害", "名詞"), W("緩速", "效果", "Debuff:SpeedSlow"),
+                  W("最多{N}名", "目標")],
+    COMBOS_TABLE: [{"ComboID": "傷害", "Needs": "造成;傷害", "Component": "Damage",
+                    "OncePerClause": True}],
+}
 
 
 def _reports(skills, texts):
     mgr = make_env(skills, texts)
-    rules, errs = rules_from_rows(RULES)
+    rules, errs = rules_from_tables(RULES[WORDS_TABLE], RULES[COMBOS_TABLE])
     assert errs == []
     items = collect_skills(mgr, "SkillData", lambda k: texts.get(k, ""))
     return {r.skill_id: r for r in reconcile(items, rules)}
