@@ -173,6 +173,18 @@ def test_needs_rewrite_category_is_reported_as_unmatched():
     assert [m.rule.rule_id for m in c.matches] == ["as"]
 
 
+def test_component_own_value_beats_all_components():
+    rules, _ = rules_from_rows([
+        R("heal", "回復*生命值", [("新增組件", "本規則組件", "", "Health")]),
+        R("threat", "仇恨值", [("新增組件", "本規則組件", "", "Utility"),
+                            ("設定欄位", "本規則組件", "TargetCount", "-4")]),
+        R("one", "一名友軍", [("設定欄位", "全部組件", "TargetCount", "1")]),
+    ])
+    c = compose("對一名友軍回復生命值，小量提升怪物的仇恨值", rules)
+    assert [(x["SkillComponentID"], x["TargetCount"]) for x in c.components] == \
+        [("Health", "1"), ("Utility", "-4")]
+
+
 def test_previous_component_target():
     rules, errs = rules_from_rows([
         R("dmg", "造成傷害", [("新增組件", "本規則組件", "", "Damage")]),

@@ -422,7 +422,7 @@
   {
     "RuleID": "Damage_2",
     "Category": "傷害",
-    "Pattern": "受到傷害",
+    "Pattern": "目標受到傷害",
     "Priority": null,
     "Note": "",
     "Actions": [
@@ -2715,6 +2715,27 @@
     ]
   },
   {
+    "RuleID": "Stat_直接迴避",
+    "Category": "增益",
+    "Pattern": "直接迴避",
+    "Priority": null,
+    "Note": "",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "PassiveBuff"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "AbsoluteAvoid"
+      }
+    ]
+  },
+  {
     "RuleID": "Stat_魔法暴擊率",
     "Category": "增益",
     "Pattern": "魔法暴擊率",
@@ -3559,7 +3580,7 @@
     "Category": "其他",
     "Pattern": "仇恨值",
     "Priority": null,
-    "Note": "",
+    "Note": "仇恨組件目標數固定 -4（資料慣例）",
     "Actions": [
       {
         "Kind": "新增組件",
@@ -3572,6 +3593,12 @@
         "Target": "本規則組件",
         "Field": "InfluenceStatus",
         "Value": "Threat"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "TargetCount",
+        "Value": "-4"
       }
     ]
   },
@@ -3616,14 +3643,22 @@
     "Category": "其他",
     "Pattern": "升級",
     "Priority": null,
-    "Note": "",
+    "Note": "升級既有技能：後面描述的傷害其實是升級後的那招，改成 UpgradeSkill",
     "Actions": [
       {
-        "Kind": "新增組件",
-        "Target": "本規則組件",
-        "Field": "",
+        "Kind": "更換組件",
+        "Target": "全部組件",
+        "Field": "Damage",
         "Value": "UpgradeSkill"
       }
     ]
+  },
+  {
+    "RuleID": "Ignore_DealtDmg",
+    "Category": "忽略",
+    "Pattern": "造成的傷害",
+    "Priority": 1,
+    "Note": "「造成的傷害有…機率」是在講條件，不是造成傷害",
+    "Actions": []
   }
 ]

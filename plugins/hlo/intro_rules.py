@@ -293,9 +293,11 @@ def compose(text: str, rules: list[Rule]) -> Composed:
         for comp in targets:
             if act.kind == "更換組件":
                 _replace(comp, act.field, str(val))
+            elif act.kind == "設定欄位" and act.field in comp:
+                continue        # 組件自己（本規則組件／前一個組件）設過的值優先，不被整批覆蓋
             else:
                 _put(comp, act, val)
-    spans = [(m.start, m.end) for m in found]
+    spans =[(m.start, m.end) for m in found]
     c.unmatched = [seg for seg in segments(text)
                    if not any(s < seg[1] and seg[0] < e for s, e in spans)]
     c.unmatched += [(m.start, m.end, text[m.start:m.end]) for m in vague]   # 認得但要改寫
