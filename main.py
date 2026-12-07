@@ -35,6 +35,7 @@ from fill_form import (KIND_PK, KIND_TEXT, KIND_SHARED, column_kinds, rule_to_ce
                        cells_to_rule, cell_errors, kept_field_patterns)
 from fill_rules import reverse as _fill_reverse
 from text_lookup import lookup_spec, lookup_key
+import plugins as _plugins
 from row_filter import match as _rf_match, value_counts as _rf_counts
 from validation import (new_rule as _v_new_rule, normalize_rule as _v_norm,
                         OPS as _V_OPS, OP_LABELS as _V_OP_LABELS,
@@ -3551,6 +3552,14 @@ class TableEditor(QWidget):
             blo.addWidget(b)
             if text:
                 self._action_btns.append((b, text))
+        # 擴充按鈕（plugins/：只在適用的表出現）
+        for text, icon, tip, slot in _plugins.actions_for(self):
+            b = _mk_btn(text, "", icon=icon)
+            b.setFixedHeight(32)
+            b.setToolTip(tip)
+            b.clicked.connect(lambda _=False, f=slot: f())
+            blo.addWidget(b)
+            self._action_btns.append((b, text))
 
         self._action_bar = action_bar
         action_bar.installEventFilter(self)
