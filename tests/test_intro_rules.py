@@ -111,6 +111,62 @@ def test_segments_and_unmatched():
     assert [u[2] for u in c.unmatched] == ["召喚一隻狼"]
 
 
+def test_wildcard_skips_adjectives_not_punctuation():
+    rules, errs = rules_from_rows([R("d", "造成*傷害", [("新增組件", "本規則組件", "", "Damage")])])
+    assert errs == []
+    assert [m.rule.rule_id for m in find_matches("造成較高的傷害", rules)] == ["d"]
+    assert [m.rule.rule_id for m in find_matches("造成傷害", rules)] == ["d"]
+    assert find_matches("造成暈眩，再受到傷害", rules) == []      # 不跨標點
+
+
+def test_wildcard_blocked_by_taken_text():
+    rules, _ = rules_from_rows([
+        R("d", "造成*傷害", [("新增組件", "本規則組件", "", "Damage")]),
+        R("fire", "火屬性", [("新增組件", "本規則組件", "", "ElementDamage"),
+                          ("設定欄位", "本規則組件", "InfluenceStatus", "FireDamage")], pri=10)])
+    c = compose("造成火屬性傷害", rules)
+    assert [x["SkillComponentID"] for x in c.components] == ["ElementDamage"]
+
+
+def test_replace_component_kind():
+    rules, errs = rules_from_rows([
+        R("atk", "提升攻擊力", [("新增組件", "本規則組件", "", "PassiveBuff"),
+                             ("設定欄位", "本規則組件", "InfluenceStatus", "MeleeATK")]),
+        R("dmg", "造成傷害", [("新增組件", "本規則組件", "", "Damage")]),
+        R("buff", "{秒}秒內", [("更換組件", "全部組件", "PassiveBuff", "ContinuanceBuff"),
+                             ("設定欄位", "全部組件", "EffectDurationTime", "{秒}")]),
+    ])
+    assert errs == []
+    c = compose("180秒內，提升攻擊力，造成傷害", rules)
+    assert [x["SkillComponentID"] for x in c.components] == ["ContinuanceBuff", "Damage"]
+    assert c.components[0]["InfluenceStatus"] == "MeleeATK"
+    rules2, _ = rules_from_rows([
+        R("atk", "攻擊力", [("新增組件", "本規則組件", "", "PassiveBuff"),
+                         ("設定欄位", "本規則組件", "InfluenceStatus", "MeleeATK")]),
+        R("crt", "暴擊率", [("新增組件", "本規則組件", "", "PassiveBuff"),
+                         ("設定欄位", "本規則組件", "InfluenceStatus", "Crt")]),
+        R("bow", "裝備弓時", [("更換組件", "全部組件", "PassiveBuff(MeleeATK)", "PassiveBuff(RemoteATK)")]),
+    ])
+    c2 = compose("裝備弓時，提升攻擊力、暴擊率", rules2)
+    assert [(x["SkillComponentID"], x["InfluenceStatus"]) for x in c2.components] == \
+        [("PassiveBuff", "RemoteATK"), ("PassiveBuff", "Crt")]
+    bad, errs = rules_from_rows([R("x", "某", [("更換組件", "本規則組件", "A", "B")])])
+    assert bad == [] and len(errs) == 1
+
+
+def test_previous_component_target():
+    rules, errs = rules_from_rows([
+        R("dmg", "造成傷害", [("新增組件", "本規則組件", "", "Damage")]),
+        R("slow", "緩速", [("新增組件", "本規則組件", "", "Debuff")]),
+        R("dur", "持續{秒}秒", [("設定欄位", "前一個組件", "EffectDurationTime", "{秒}")]),
+    ])
+    assert errs == []
+    c = compose("造成傷害，並緩速，持續2.5秒", rules)
+    assert "EffectDurationTime" not in c.components[0]
+    assert c.components[1]["EffectDurationTime"] == 2.5
+    assert compose("持續3秒", rules).components == []      # 前面沒有組件 → 略過
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

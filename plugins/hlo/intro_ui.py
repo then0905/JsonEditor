@@ -321,14 +321,14 @@ class ReconcileDialog(QDialog):
         from .intro_apply import unmatched_ranking
         job = self.job.currentText()
         reps = [r for r in self.reports if job in ("", self.ALL_JOBS) or r.job == job]
-        n = {k: sum(1 for r in reps if r.status == k) for k in ("ok", "partial", "none")}
+        n = {k: sum(1 for r in reps if r.status == k) for k in ("ok", "partial", "none", "empty")}
         self.summary.setText(f"完全對上 {n['ok']}　部分對上 {n['partial']}　對不上 {n['none']}"
-                             f"　（共 {len(reps)} 筆）")
+                             f"　尚未填組件 {n['empty']}　（共 {len(reps)} 筆）")
         rows_u, rows_c, rows_d = [], [], []
         for r in reps:
             nm = self._names.get(r.row_idx, "")
             rows_u += [(r, [r.skill_id, nm, s]) for s in r.unmatched]
-            if r.missing or r.extra:
+            if r.status != "empty" and (r.missing or r.extra):
                 rows_c.append((r, [r.skill_id, nm, _fmt_keys(r.missing), _fmt_keys(r.extra)]))
             rows_d += [(r, [r.skill_id, c, f, a, b]) for c, f, a, b in r.value_diffs]
         self._put(self.t_unmatched, rows_u)

@@ -3,7 +3,10 @@
 規則檔（SkillIntroRules.json）一列一條規則：
   RuleID / Category / Pattern / Priority / Note ＋ 子表 Actions（Kind / Target / Field / Value）
 
-Pattern 裡 ``{名稱}`` 抓一個數字（阿拉伯數字或 一～十、兩）；緊接 ``%`` 時自動 ÷100。
+Pattern 裡 ``{名稱}`` 抓一個數字（阿拉伯數字或 一～十、兩）；緊接 ``%`` 時自動 ÷100；
+``*`` 略過最多 6 個字（如「造成*傷害」吃得下「造成較高的傷害」），不跨標點。
+Kind「更換組件」：把 Field 指定的組件換成 Value（例「180秒內」把 PassiveBuff 換成 ContinuanceBuff）；
+可寫成「組件(InfluenceStatus)」連狀態一起比對／替換（例 PassiveBuff(MeleeATK) → PassiveBuff(RemoteATK)）。
 比對順序：Priority 大的先，空白依 Pattern 長度（長的先）；已被比中的文字不能再比。
 """
 from __future__ import annotations
@@ -12,10 +15,11 @@ import json
 import re
 from dataclasses import dataclass, field
 
-KINDS = ("新增組件", "設定欄位", "加入清單")
-TARGETS = ("本規則組件", "全部組件", "第一個組件", "技能")
+KINDS = ("新增組件", "設定欄位", "加入清單", "更換組件")
+TARGETS = ("本規則組件", "前一個組件", "全部組件", "第一個組件", "技能")
 
 _PH = re.compile(r"\{([^{}]+)\}")
+_WILD = r"[^，、。；,;]{0,6}?"      # Pattern 裡的 * ：略過最多 6 個字（不跨標點）
 _NUM_RX = r"\d+(?:\.\d+)?|[零一二兩三四五六七八九十]+"
 _CN_DIGIT = {"零": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4,
              "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
@@ -89,14 +93,18 @@ def _compile(pattern: str):
         name = m.group(1)
         if name in groups:
             raise ValueError(f"「{{{name}}}」重複出現")
-        parts.append(re.escape(pattern[pos:m.start()]))
+        parts.append(_lit(pattern[pos:m.start()]))
         g = f"g{len(groups)}"
         groups[name] = g
         percent[name] = pattern[m.end():m.end() + 1] == "%"
         parts.append(f"(?P<{g}>{_NUM_RX})")
         pos = m.end()
-    parts.append(re.escape(pattern[pos:]))
+    parts.append(_lit(pattern[pos:]))
     return re.compile("".join(parts)), groups, percent
+
+
+def _lit(chunk: str) -> str:
+    return _WILD.join(re.escape(x) for x in chunk.split("*"))
 
 
 def _priority(v) -> int | None:
@@ -137,6 +145,11 @@ def rules_from_rows(rows: list[dict]) -> tuple[list[Rule], list[str]]:
                 elif not act.value:
                     why = "『新增組件』的 Value 要填組件名稱"
                 has_add = True
+            elif act.kind == "更換組件":
+                if act.target not in ("全部組件", "第一個組件", "前一個組件"):
+                    why = "『更換組件』的 Target 要是『全部組件』『第一個組件』或『前一個組件』"
+                elif not (act.field and act.value):
+                    why = "『更換組件』的 Field 填原組件、Value 填新組件"
             elif act.target == "本規則組件" and not has_add:
                 why = "『本規則組件』前面要先有『新增組件』"
             elif not act.field:
@@ -220,6 +233,23 @@ def _put(target: dict, act: Action, val):
         target[act.field] = val
 
 
+_CID_IS = re.compile(r"^\s*([^()]+?)\s*(?:\(\s*([^()]*?)\s*\))?\s*$")
+
+
+def _replace(comp: dict, old: str, new: str):
+    """更換組件：``組件`` 或 ``組件(InfluenceStatus)``；兩邊都寫狀態時連狀態一起換。"""
+    mo, mn = _CID_IS.match(old or ""), _CID_IS.match(new or "")
+    if not (mo and mn):
+        return
+    if comp.get("SkillComponentID") != mo.group(1):
+        return
+    if mo.group(2) is not None and comp.get("InfluenceStatus", "") != mo.group(2):
+        return
+    comp["SkillComponentID"] = mn.group(1)
+    if mn.group(2) is not None:
+        comp["InfluenceStatus"] = mn.group(2)
+
+
 def compose(text: str, rules: list[Rule]) -> Composed:
     c = Composed()
     c.matches = find_matches(text, rules)
@@ -234,6 +264,12 @@ def compose(text: str, rules: list[Rule]) -> Composed:
                 c.origins.append(m.rule.rule_id)
             elif act.target == "本規則組件":
                 _put(own, act, val)
+            elif act.target == "前一個組件":      # 說明裡寫在它前面、最近的一個組件
+                if c.components:
+                    if act.kind == "更換組件":
+                        _replace(c.components[-1], act.field, str(val))
+                    else:
+                        _put(c.components[-1], act, val)
             elif act.target == "技能":
                 _put(c.skill_fields, act, val)
             else:
@@ -241,7 +277,10 @@ def compose(text: str, rules: list[Rule]) -> Composed:
     for act, val in deferred:
         targets = c.components if act.target == "全部組件" else c.components[:1]
         for comp in targets:
-            _put(comp, act, val)
+            if act.kind == "更換組件":
+                _replace(comp, act.field, str(val))
+            else:
+                _put(comp, act, val)
     spans = [(m.start, m.end) for m in c.matches]
     c.unmatched = [seg for seg in segments(text)
                    if not any(s < seg[1] and seg[0] < e for s, e in spans)]

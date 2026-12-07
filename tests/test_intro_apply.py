@@ -199,6 +199,13 @@ def test_value_diff_only_for_rule_fields():
     assert rep["A"].status == "partial"
 
 
+def test_reconcile_empty_skill_is_its_own_status():
+    rep = _reports([skill("A", [comp("A", "Damage")]), skill("E", [])],
+                   {"TM_A_Intro": "造成傷害", "TM_E_Intro": "造成傷害，召喚狼"})
+    assert rep["E"].status == "empty"
+    assert rep["E"].missing == [("Damage", "")] and rep["E"].unmatched == ["召喚狼"]
+
+
 def test_unmatched_ranking():
     rep = _reports([skill("A", [comp("A", "Damage")]), skill("B", [comp("B", "Damage")])],
                    {"TM_A_Intro": "造成傷害，召喚一隻狼", "TM_B_Intro": "召喚一隻狼，吸血"})

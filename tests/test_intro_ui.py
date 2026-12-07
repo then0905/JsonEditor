@@ -182,6 +182,17 @@ def test_reconcile_dialog_summary_and_tabs():
     assert dlg.t_rank.item(0, 0).text() == "召喚狼" and dlg.t_rank.item(0, 1).text() == "2"
 
 
+def test_reconcile_dialog_empty_skills_not_in_comp_tab():
+    ed, _ = _editor([skill("A", [comp("A", "Damage")]), skill("E", [])],
+                    {"TM_A_Intro": "造成傷害", "TM_E_Intro": "造成傷害"}, select=None)
+    rp = os.path.join(tempfile.mkdtemp(), "r.json")
+    with open(rp, "w", encoding="utf-8") as f:
+        json.dump(REC_RULES, f, ensure_ascii=False)
+    dlg = intro_ui.ReconcileDialog(ed, rp, lambda *a: None)
+    assert "尚未填組件 1" in dlg.summary.text() and "完全對上 1" in dlg.summary.text()
+    assert dlg.t_comp.rowCount() == 0
+
+
 def test_reconcile_dialog_double_click_navigates():
     dlg, _rp, nav = _rec_dialog()
     sid = dlg.t_comp.item(0, 0).text()

@@ -234,7 +234,7 @@ class SkillReport:
     missing: list[tuple[str, str]]
     extra: list[tuple[str, str]]
     value_diffs: list[tuple[str, str, str, str]]
-    status: str                          # "ok" / "partial" / "none"
+    status: str                          # "ok" / "partial" / "none" / "empty"（還沒填組件）
 
 
 def collect_skills(manager, table: str, resolve_intro: Callable[[str], str]):
@@ -291,7 +291,9 @@ def reconcile(items, rules) -> list[SkillReport]:
                 if _field_change(fname, val, rows[idx].get(fname)) is not None:
                     diffs.append((_clabel(comp), fname, norm_cell(val), norm_cell(rows[idx].get(fname))))
         unmatched = [u[2] for u in c.unmatched]
-        if not (unmatched or missing or extra or diffs):
+        if not comp_rows:
+            status = "empty"             # 資料還沒填組件：不算規則對不上
+        elif not (unmatched or missing or extra or diffs):
             status = "ok"
         elif not used and (comp_rows or c.components):
             status = "none"
