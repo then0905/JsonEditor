@@ -148,6 +148,63 @@ def test_compose_dialog_highlights():
     assert f"background:{intro_ui.MISS_BG}" in html and "召喚一隻狼" in html
 
 
+from test_intro_apply import RULES as REC_RULES  # noqa: E402
+
+
+def _rec_dialog():
+    ed, _ = _editor(
+        [skill("A", [comp("A", "Damage")]),
+         skill("B", [comp("B", "Damage"), comp("B", "Utility", InfluenceStatus="RemoveAllCC")]),
+         skill("C", [comp("C", "Damage")], Job="Mage"),
+         skill("D", [comp("D", "Damage")])],
+        {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害，緩速", "TM_C_Intro": "召喚狼",
+         "TM_D_Intro": "造成傷害，召喚狼"}, select=None)
+    rp = os.path.join(tempfile.mkdtemp(), "SkillIntroRules.json")
+    with open(rp, "w", encoding="utf-8") as f:
+        json.dump(REC_RULES, f, ensure_ascii=False)
+    nav = []
+    dlg = intro_ui.ReconcileDialog(ed, rp, lambda *a: nav.append(a))
+    return dlg, rp, nav
+
+
+def _col0(t):
+    return [t.item(r, 0).text() for r in range(t.rowCount())]
+
+
+def test_reconcile_dialog_summary_and_tabs():
+    dlg, _rp, _nav = _rec_dialog()
+    s = dlg.summary.text()
+    assert "完全對上 1" in s and "部分對上 2" in s and "對不上 1" in s
+    reps = dlg.reports
+    assert dlg.t_unmatched.rowCount() == sum(len(r.unmatched) for r in reps) == 2
+    assert dlg.t_comp.rowCount() == sum(1 for r in reps if r.missing or r.extra) == 2
+    assert dlg.t_diff.rowCount() == sum(len(r.value_diffs) for r in reps) == 0
+    assert dlg.t_rank.item(0, 0).text() == "召喚狼" and dlg.t_rank.item(0, 1).text() == "2"
+
+
+def test_reconcile_dialog_double_click_navigates():
+    dlg, _rp, nav = _rec_dialog()
+    sid = dlg.t_comp.item(0, 0).text()
+    dlg.t_comp.cellDoubleClicked.emit(0, 1)
+    rep = next(r for r in dlg.reports if r.skill_id == sid)
+    assert nav == [("SkillData", False, rep.row_idx, None)]
+
+
+def test_reconcile_job_filter_and_rerun():
+    dlg, rp, _nav = _rec_dialog()
+    dlg.job.setCurrentText("Mage")
+    for t in (dlg.t_unmatched, dlg.t_comp):
+        assert t.rowCount() >= 1 and set(_col0(t)) == {"C"}
+    dlg.job.setCurrentIndex(0)
+    with open(rp, "w", encoding="utf-8") as f:
+        json.dump(REC_RULES + [{"RuleID": "wolf", "Pattern": "召喚狼", "Actions": [
+            {"Kind": "新增組件", "Target": "本規則組件", "Field": "", "Value": "Summon"}]}], f,
+            ensure_ascii=False)
+    dlg.rerun()
+    texts = [dlg.t_unmatched.item(r, 2).text() for r in range(dlg.t_unmatched.rowCount())]
+    assert "召喚狼" not in texts and dlg.t_rank.rowCount() == 0
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

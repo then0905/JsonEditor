@@ -10,8 +10,9 @@ import sys
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QTextBrowser, QTreeWidget,
-                               QTreeWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayout, QLabel,
+                               QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
+                               QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from .intro_apply import ApplyPlan, Change, CompPlan, apply_plan, norm_cell, plan_apply, skill_shape
 from .intro_rules import compose, load_rules
@@ -212,5 +213,163 @@ def open_compose(editor) -> None:
     ComposeDialog(editor, rules, errs).exec()
 
 
-def open_reconcile(editor) -> None:          # Task 7 補完
-    raise NotImplementedError
+# ── 說明對帳 ─────────────────────────────────────────────────────────────
+def _table_qss(C) -> str:
+    return (f"QTableWidget{{background:{C['input']}; color:{C['txt']}; border:1px solid {C['border']};"
+            f" border-radius:6px; gridline-color:{C['border']}; font-size:12px;}}"
+            f"QTableWidget::item:selected{{background:{C['card']}; color:{C['txt']};}}"
+            f"QHeaderView::section{{background:{C['panel']}; color:{C['txt2']}; border:none;"
+            f" border-bottom:1px solid {C['border']}; padding:4px 6px;}}")
+
+
+def _fmt_keys(keys) -> str:
+    return "、".join(f"{c}({i})" if i else c for c, i in keys)
+
+
+class ReconcileDialog(QDialog):
+    ALL_JOBS = "全部職業"
+
+    def __init__(self, editor, rules_path: str, navigate):
+        H = _host(editor)
+        super().__init__(editor)
+        self.ed, self.H, self.rules_path, self.navigate = editor, H, rules_path, navigate
+        C = H._C
+        self.reports = []
+        self.setWindowTitle(f"說明對帳 ─ {editor.table_name}")
+        self.setStyleSheet(H.APP_QSS)
+        self.setMinimumSize(900, 600)
+
+        lo = QVBoxLayout(self)
+        lo.setSpacing(8)
+        top = QHBoxLayout()
+        self.summary = QLabel()
+        self.summary.setStyleSheet(f"color:{C['txt']}; font-size:13px; background:transparent;")
+        top.addWidget(self.summary, 1)
+        self.job = QComboBox()
+        self.job.setMinimumWidth(160)
+        self.job.currentIndexChanged.connect(lambda *_: self._fill())
+        top.addWidget(self.job)
+        lo.addLayout(top)
+        self.err = QLabel()
+        self.err.setWordWrap(True)
+        self.err.setStyleSheet(f"color:{C['yellow']}; font-size:12px; background:transparent;")
+        lo.addWidget(self.err)
+
+        self.tabs = QTabWidget()
+        self.t_unmatched = self._mk_table(["技能ID", "名稱", "沒認出的句段"])
+        self.t_rank = self._mk_table(["句段", "出現次數"])
+        self.t_comp = self._mk_table(["技能ID", "名稱", "說明有、資料沒有", "資料有、說明沒講"])
+        self.t_diff = self._mk_table(["技能ID", "組件", "欄位", "規則值", "實際值"])
+        for t, name in ((self.t_unmatched, "沒認出的句段"), (self.t_rank, "出現次數排行"),
+                        (self.t_comp, "組件對不上"), (self.t_diff, "數值不同")):
+            self.tabs.addTab(t, name)
+        lo.addWidget(self.tabs, 1)
+
+        hint = QLabel("雙擊一列跳到該技能；改完規則檔存檔後按「重新對帳」。")
+        hint.setStyleSheet(f"color:{C['txt3']}; font-size:11px; background:transparent;")
+        lo.addWidget(hint)
+        row = QHBoxLayout()
+        b_open = H._mk_btn("開規則檔", "ghost")
+        b_rerun = H._mk_btn("重新對帳", "primary")
+        b_close = H._mk_btn("關閉", "ghost")
+        for b in (b_open, b_rerun):
+            b.setFixedHeight(32); b.setAutoDefault(False); row.addWidget(b)
+        row.addStretch(1)
+        b_close.setFixedHeight(32); b_close.setAutoDefault(False); row.addWidget(b_close)
+        b_open.clicked.connect(self._open_rules)
+        b_rerun.clicked.connect(self.rerun)
+        b_close.clicked.connect(self.close)
+        lo.addLayout(row)
+        self.rerun()
+
+    def _mk_table(self, headers):
+        t = QTableWidget(0, len(headers))
+        t.setHorizontalHeaderLabels(headers)
+        t.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        t.setSelectionBehavior(QAbstractItemView.SelectRows)
+        t.verticalHeader().setVisible(False)
+        t.horizontalHeader().setStretchLastSection(True)
+        t.setStyleSheet(_table_qss(self.H._C))
+        t.cellDoubleClicked.connect(lambda r, _c, tt=t: self._goto(tt, r))
+        return t
+
+    def _name(self, master_key) -> str:
+        key = norm_cell(master_key)
+        return self.ed._resolve_textref("Name", key) if key else ""
+
+    def rerun(self) -> None:
+        from .intro_apply import collect_skills, reconcile
+        rules, errs = load_rules(self.rules_path)
+        self.err.setText("⚠ " + "\n⚠ ".join(errs) if errs else "")
+        self.err.setVisible(bool(errs))
+        ed = self.ed
+        items = collect_skills(ed.manager, ed.table_name,
+                               lambda k: ed._resolve_textref("Intro", k))
+        self.reports = reconcile(items, rules)
+        self._names = {r: self._name(m.get("Name")) for r, m, _c, _t in items}
+        cur = self.job.currentText()
+        jobs = sorted({r.job for r in self.reports if r.job})
+        self.job.blockSignals(True)
+        self.job.clear()
+        self.job.addItems([self.ALL_JOBS] + jobs)
+        if cur in jobs:
+            self.job.setCurrentText(cur)
+        self.job.blockSignals(False)
+        self._fill()
+
+    def _fill(self):
+        from .intro_apply import unmatched_ranking
+        job = self.job.currentText()
+        reps = [r for r in self.reports if job in ("", self.ALL_JOBS) or r.job == job]
+        n = {k: sum(1 for r in reps if r.status == k) for k in ("ok", "partial", "none")}
+        self.summary.setText(f"完全對上 {n['ok']}　部分對上 {n['partial']}　對不上 {n['none']}"
+                             f"　（共 {len(reps)} 筆）")
+        rows_u, rows_c, rows_d = [], [], []
+        for r in reps:
+            nm = self._names.get(r.row_idx, "")
+            rows_u += [(r, [r.skill_id, nm, s]) for s in r.unmatched]
+            if r.missing or r.extra:
+                rows_c.append((r, [r.skill_id, nm, _fmt_keys(r.missing), _fmt_keys(r.extra)]))
+            rows_d += [(r, [r.skill_id, c, f, a, b]) for c, f, a, b in r.value_diffs]
+        self._put(self.t_unmatched, rows_u)
+        self._put(self.t_comp, rows_c)
+        self._put(self.t_diff, rows_d)
+        self._put(self.t_rank, [(None, [s, str(k)]) for s, k in unmatched_ranking(reps)])
+        for t in (self.t_unmatched, self.t_comp, self.t_diff):
+            t.resizeColumnsToContents()
+
+    @staticmethod
+    def _put(t, rows):
+        t.setRowCount(0)
+        t.setRowCount(len(rows))
+        for i, (rep, vals) in enumerate(rows):
+            for j, v in enumerate(vals):
+                it = QTableWidgetItem(v)
+                if j == 0 and rep is not None:
+                    it.setData(Qt.UserRole, rep.row_idx)
+                t.setItem(i, j, it)
+
+    def _goto(self, t, r):
+        it = t.item(r, 0)
+        idx = it.data(Qt.UserRole) if it is not None else None
+        if idx is None:
+            return
+        self.navigate(self.ed.table_name, False, idx, None)
+
+    def _open_rules(self):
+        win = self.ed.window()
+        fn = getattr(win, "_load_path", None)
+        if callable(fn):
+            fn(self.rules_path)
+
+
+def open_reconcile(editor) -> None:
+    editor.flush_pending_edits()
+    path = ensure_rules_path(editor, editor.manager)
+    if not path:
+        return
+    nav = getattr(editor.window(), "navigate_to", None)
+    dlg = ReconcileDialog(editor, path, nav if callable(nav) else (lambda *a: None))
+    dlg.setModal(False)
+    editor._hlo_reconcile = dlg            # 保住參照，非模態視窗才不會被回收
+    dlg.show()
