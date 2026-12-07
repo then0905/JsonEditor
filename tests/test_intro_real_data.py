@@ -16,7 +16,9 @@ from json_data_manager import JsonDataManager  # noqa: E402
 from plugins.hlo.intro_rules import load_rules  # noqa: E402
 from plugins.hlo.intro_apply import collect_skills, reconcile, unmatched_ranking  # noqa: E402
 
-GAME = r"D:\HLO\HLO_IdleGame\Assets\Resources\Json"
+GAMES = [r"D:\HLO\HolyLand\engine\HLO\Assets\AddressablesAssets\Json",   # 3D（開發目標）
+         r"D:\HLO\HLO_IdleGame\Assets\Resources\Json"]                    # 舊版（只讀規格來源）
+GAME = next((g for g in GAMES if os.path.exists(os.path.join(g, "SkillData.json"))), GAMES[0])
 RULES = os.path.join(ROOT, "plugins", "hlo", "SkillIntroRules.json")
 
 
@@ -44,6 +46,7 @@ def main(top=20):
     n = {k: sum(1 for r in reps if r.status == k) for k in ("ok", "partial", "none", "empty")}
     filled = [r for r in reps if r.status != "empty"]
     kinds = sum(1 for r in filled if not r.missing and not r.extra)
+    print(f"資料：{GAME}")
     print(f"規則 {len(rules)} 條；{len(reps)} 筆，{dt:.2f} 秒")
     print(f"完全對上 {n['ok']}、部分 {n['partial']}、對不上 {n['none']}、尚未填組件 {n['empty']}")
     print(f"已填組件的 {len(filled)} 筆中，組件種類完全對上 {kinds}")

@@ -134,6 +134,19 @@
   文字類欄位失焦才發 `multi_commit` → 確認（`TableEditor.multi_confirm` 可換替身）→ 每列 `update_cell`。
   換選取時未送出的值直接丟棄。多選時「刪除」刪全部選取。
 
+### 擴充（plugins/）與 HLO 從說明組出
+- 掛載點：`plugins.actions_for(editor)` 回傳 `[(文字, 圖示, 提示, 函式)]`，`TableEditor` 動作列迴圈後加按鈕；
+  擴充出錯一律吞掉（不能讓表開不起來）。只服務 HLO 的功能放 `plugins/hlo/`，**不要塞進 main.py**。
+- `plugins/hlo/`：`intro_rules.py`（純邏輯：規則載入、片語比對、`compose`）、`intro_apply.py`（只補不蓋的
+  `plan_apply/apply_plan`、對帳 `reconcile`）、`intro_ui.py`（預覽對話框、對帳視窗）、`settings.py`。
+- 適用判斷 `skill_shape`：Intro 欄是 text_ref ＋ 有 `SkillOperationDataList` 子表（不寫死檔名）。
+- 規則檔 `plugins/hlo/SkillIntroRules.json`（一般母表＋`Actions` 子表，用編輯器本身維護）；路徑存全域
+  config `_plugins.hlo.rules_path`（部署版指向 repo 這份，robocopy 不會蓋掉）。
+- intro_ui 不 `import main`（主程式以 `__main__` 執行會載第二份），改用 `sys.modules[type(editor).__module__]`
+  取 `APP_QSS/_C/_mk_btn`。
+- 測試：`tests/test_intro_rules.py`、`test_intro_apply.py`、`test_intro_ui.py`（offscreen）、
+  `test_intro_real_data.py`（真實 3D 資料對帳，只讀；印出涵蓋率與沒認出排行）。
+
 ---
 
 ## UI 結構

@@ -154,6 +154,12 @@ def test_replace_component_kind():
     assert bad == [] and len(errs) == 1
 
 
+def test_segments_do_not_split_inside_brackets():
+    assert [s[2] for s in segments("裝備單手武器(槌、劍)時，提升攻擊力")] == ["裝備單手武器(槌、劍)時", "提升攻擊力"]
+    assert [s[2] for s in segments("吟唱5秒（無法縮減，也無法減免），造成傷害")] == \
+        ["吟唱5秒（無法縮減，也無法減免）", "造成傷害"]
+
+
 def test_previous_component_target():
     rules, errs = rules_from_rows([
         R("dmg", "造成傷害", [("新增組件", "本規則組件", "", "Damage")]),

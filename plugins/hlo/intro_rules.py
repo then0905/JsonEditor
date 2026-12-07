@@ -198,9 +198,18 @@ _SEG_SPLIT = re.compile(r"[，、。；,;]|並")
 
 
 def segments(text: str) -> list[tuple[int, int, str]]:
+    """以 ，、。；,; 與「並」切段；括號（半形或全形）裡的不切。"""
     text = text or ""
+    depth, inside = 0, [False] * len(text)
+    for i, ch in enumerate(text):
+        if ch in "(（":
+            depth += 1
+        elif ch in ")）" and depth:
+            depth -= 1
+        inside[i] = depth > 0
+    seps = [m for m in _SEG_SPLIT.finditer(text) if not inside[m.start()]]
     out, pos = [], 0
-    for m in list(_SEG_SPLIT.finditer(text)) + [None]:
+    for m in seps + [None]:
         end = m.start() if m else len(text)
         chunk = text[pos:end]
         lead = len(chunk) - len(chunk.lstrip())
