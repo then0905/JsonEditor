@@ -33,6 +33,7 @@ def ensure_rules_path(parent, manager) -> str | None:
     """找不到規則檔時請使用者選一個現有的、或建立新的空規則檔。"""
     p = rules_path(manager)
     if p:
+        seed_rules_config(manager, p)
         return p
     from PySide6.QtWidgets import QFileDialog, QMessageBox
     box = QMessageBox(parent)
@@ -49,11 +50,63 @@ def ensure_rules_path(parent, manager) -> str | None:
         path, _ = QFileDialog.getSaveFileName(parent, "建立規則檔",
                                               os.path.join(start, "SkillIntroRules.json"), "JSON (*.json)")
         if path and not os.path.exists(path):
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump([], f)
+            write_empty_rules(path)
     else:
         return None
     if not path:
         return None
     set_rules_path(manager, path)
+    seed_rules_config(manager, path)
     return os.path.normpath(path)
+
+
+def write_empty_rules(path: str) -> None:
+    """新的空規則檔：詞庫、組合兩張空表。"""
+    from .intro_rules import COMBOS_TABLE, WORDS_TABLE
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({WORDS_TABLE: [], COMBOS_TABLE: []}, f, ensure_ascii=False, indent=2)
+
+
+def _rules_table_config() -> dict:
+    from .intro_rules import COMBOS_TABLE, KIND_HELP, KINDS, WORDS_TABLE
+
+    def col(t="string", note="", **kw):
+        return {"type": t, "note": note, **kw}
+    kind_note = "\n".join(f"{k}：{v}" for k, v in KIND_HELP.items())
+    words = {
+        "use_icon": False, "image_path": "", "primary_key": "Word", "classification_key": "Kind",
+        "columns": {
+            "Word": col(note="說明裡要認的詞。{N} 抓一個數字，{x}% 抓百分比（自動 ÷100）"),
+            "Kind": col("enum", kind_note, options=list(KINDS)),
+            "Value": col(note="依詞類填：屬性／元素填 InfluenceStatus；效果填「組件」或「組件:狀態」；"
+                              "條件填 ConditionOR 值；更換、秒內填「原組件>新組件」；技能欄位填欄位名；目標填數字"),
+            "Extra": col(note="只給「效果」用：欄位=值（設定）或 欄位+=值（加進清單），多個用逗號。"
+                              "例 TargetCount=-4、ConditionOR+=InCombatStatus_True"),
+            "Note": col(note="備註"),
+        },
+        "sub_tables": {},
+    }
+    combos = {
+        "use_icon": False, "image_path": "", "primary_key": "ComboID", "classification_key": "Component",
+        "columns": {
+            "ComboID": col(note="組合名稱（預覽的「來源」欄會顯示）"),
+            "Needs": col(note="同一句要有哪些詞，用 ; 分隔、順序不拘。每段寫 a|b（其中一個詞）或 @詞類（該詞類任一個詞）。"
+                              "例 造成|給予;@元素;傷害"),
+            "Component": col(note="組出的組件（SkillComponentID）"),
+            "Status": col(note="InfluenceStatus；寫 @詞類 就取那個詞的 Value（例 @屬性）"),
+            "OncePerClause": col("bool", "打勾＝同一句只組一次（例「造成火屬性傷害」只算一個屬性傷害）"),
+            "Note": col(note="備註"),
+        },
+        "sub_tables": {},
+    }
+    return {WORDS_TABLE: words, COMBOS_TABLE: combos}
+
+
+def seed_rules_config(manager, path: str) -> None:
+    """規則檔還沒有編輯器設定時，建好預設：依詞類分類、Kind 下拉、各欄說明。已有設定就不動。"""
+    key = os.path.normpath(path)
+    cur = manager._full_config.get(key)
+    if isinstance(cur, dict) and cur:
+        return
+    manager._full_config[key] = _rules_table_config()
+    manager.save_config()

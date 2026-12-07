@@ -72,6 +72,33 @@ def test_rules_path_saved_globally():
     assert settings.rules_path(other) == p
 
 
+def test_rules_config_seeded_once_not_overwritten():
+    mgr = make_env([skill("A", [comp("A", "Damage")])], {})
+    p = os.path.join(tempfile.mkdtemp(), "SkillIntroRules.json")
+    settings.write_empty_rules(p)
+    settings.seed_rules_config(mgr, p)
+    cfg = mgr._full_config[os.path.normpath(p)]
+    assert cfg["詞庫"]["primary_key"] == "Word" and cfg["詞庫"]["classification_key"] == "Kind"
+    kind = cfg["詞庫"]["columns"]["Kind"]
+    assert kind["type"] == "enum" and "效果" in kind["options"] and kind["note"]
+    assert cfg["組合"]["columns"]["OncePerClause"]["type"] == "bool"
+    cfg["詞庫"]["classification_key"] = "Value"            # 使用者自己改過
+    mgr.save_config()
+    settings.seed_rules_config(mgr, p)
+    assert mgr._full_config[os.path.normpath(p)]["詞庫"]["classification_key"] == "Value"
+    other = JsonDataManager(config_path=mgr.config_path)
+    other.load_json(p)
+    assert other.config["詞庫"]["classification_key"] == "Value"
+
+
+def test_new_rules_file_uses_two_tables():
+    from plugins.hlo.intro_rules import load_rules
+    p = os.path.join(tempfile.mkdtemp(), "SkillIntroRules.json")
+    settings.write_empty_rules(p)
+    rules, errs = load_rules(p)
+    assert errs == [] and rules.words == [] and rules.combos == []
+
+
 from plugins.hlo import intro_ui  # noqa: E402
 from plugins.hlo.intro_rules import rules_from_tables, WORDS_TABLE, COMBOS_TABLE  # noqa: E402
 
@@ -210,6 +237,18 @@ def test_reconcile_dialog_summary_and_tabs():
     assert dlg.t_comp.rowCount() == sum(1 for r in reps if r.missing or r.extra) == 2
     assert dlg.t_diff.rowCount() == sum(len(r.value_diffs) for r in reps) == 0
     assert dlg.t_rank.item(0, 0).text() == "召喚狼" and dlg.t_rank.item(0, 1).text() == "2"
+
+
+def test_reconcile_rank_column_fits_text():
+    ed, _ = _editor([skill("A", [comp("A", "Damage")])],
+                    {"TM_A_Intro": "造成傷害，擁有龍鱗狀態才可以施放而且說明很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長"}, select=None)
+    rp = os.path.join(tempfile.mkdtemp(), "r.json")
+    with open(rp, "w", encoding="utf-8") as f:
+        json.dump(REC_RULES, f, ensure_ascii=False)
+    dlg = intro_ui.ReconcileDialog(ed, rp, lambda *a: None)
+    t = dlg.t_rank
+    fit = max(t.sizeHintForColumn(0), t.horizontalHeader().sectionSizeHint(0))
+    assert t.columnWidth(0) == fit, (t.columnWidth(0), fit)      # 有依內容調整欄寬
 
 
 def test_reconcile_dialog_empty_skills_not_in_comp_tab():

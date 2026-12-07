@@ -142,6 +142,7 @@
 - 適用判斷 `skill_shape`：Intro 欄是 text_ref ＋ 有 `SkillOperationDataList` 子表（不寫死檔名）。
 - 規則檔 `plugins/hlo/SkillIntroRules.json`＝`{"詞庫": [...], "組合": [...]}` 兩張表（用編輯器本身維護；舊的單表片語格式會報錯）；路徑存全域
   config `_plugins.hlo.rules_path`（部署版指向 repo 這份，robocopy 不會蓋掉）。
+  第一次用時 `settings.seed_rules_config` 幫規則檔建編輯器設定（依 Kind 分類、Kind enum、各欄 note），已有設定不動。
 - intro_ui 不 `import main`（主程式以 `__main__` 執行會載第二份），改用 `sys.modules[type(editor).__module__]`
   取 `APP_QSS/_C/_mk_btn`。
 - 測試：`tests/test_intro_rules.py`、`test_intro_apply.py`、`test_intro_ui.py`（offscreen）、

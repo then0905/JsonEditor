@@ -361,7 +361,7 @@ class ReconcileDialog(QDialog):
         self._put(self.t_comp, rows_c)
         self._put(self.t_diff, rows_d)
         self._put(self.t_rank, [(None, [s, str(k)]) for s, k in unmatched_ranking(reps)])
-        for t in (self.t_unmatched, self.t_comp, self.t_diff):
+        for t in (self.t_unmatched, self.t_comp, self.t_diff, self.t_rank):
             t.resizeColumnsToContents()
 
     @staticmethod
