@@ -163,6 +163,13 @@ def test_click_exception_is_reported_not_raised():
         intro_ui.open_compose = orig
 
 
+def test_compose_highlights_each_keyword_separately():
+    ed, _ = _editor([skill("A", [comp("A", "Health")])], {"TM_A_Intro": "回復一名友軍的生命值"})
+    rules, _ = rules_from_rows([R("heal", "回復…生命值", [("新增組件", "本規則組件", "", "Health")])])
+    html = intro_ui.ComposeDialog(ed, rules, []).intro_html
+    assert ">回復</span>" in html and ">生命值</span>" in html and ">回復一名友軍的生命值<" not in html
+
+
 from test_intro_apply import RULES as REC_RULES  # noqa: E402
 
 

@@ -209,6 +209,68 @@ def test_wildcard_at_pattern_edges_rejected():
     assert rules == [] and len(errs) == 3
 
 
+def test_keywords_any_distance_in_same_sentence():
+    rules, errs = rules_from_rows([
+        R("heal", "回復…生命值", [("新增組件", "本規則組件", "", "Health")]),
+        R("one", "一名友軍", [("設定欄位", "全部組件", "TargetCount", "1")]),
+    ])
+    assert errs == []
+    text = "回復一名在戰場上奮戰已久的友軍的小量生命值"           # 中間隔很多字也算
+    assert [x["SkillComponentID"] for x in compose(text, rules).components] == ["Health"]
+    c = compose("回復一名友軍的小量生命值", rules)
+    assert [(x["SkillComponentID"], x.get("TargetCount")) for x in c.components] == [("Health", "1")]
+    assert c.unmatched == []
+    m = next(x for x in c.matches if x.rule.rule_id == "heal")
+    assert m.spans == [(0, 2), (9, 12)]                      # 只佔用關鍵字本身
+
+
+def test_keywords_do_not_cross_sentence_or_taken_text():
+    rules, _ = rules_from_rows([
+        R("heal", "回復…生命值", [("新增組件", "本規則組件", "", "Health")]),
+        R("dmg", "造成…傷害", [("新增組件", "本規則組件", "", "Damage")]),
+        R("fire", "火屬性", [("新增組件", "本規則組件", "", "ElementDamage")], pri=10),
+    ])
+    assert compose("回復速度提升，並降低生命值", rules).components == []
+    assert [x["SkillComponentID"] for x in compose("造成火屬性傷害", rules).components] == ["ElementDamage"]
+
+
+def test_keywords_gap_may_contain_modifiers():
+    rules, _ = rules_from_rows([
+        R("heal", "回復…生命值", [("新增組件", "本規則組件", "", "Health")]),
+        R("party", "自身及隊友", [("設定欄位", "全部組件", "TargetCount", "-1")]),
+        R("dmg", "造成…傷害", [("新增組件", "本規則組件", "", "Damage")]),
+        R("max", "最多{N}名", [("設定欄位", "全部組件", "TargetCount", "{N}")]),
+    ])
+    c = compose("回復自身及隊友的生命值", rules)
+    assert [(x["SkillComponentID"], x.get("TargetCount")) for x in c.components] == [("Health", "-1")]
+    c = compose("造成周圍最多3名敵人物理傷害", rules)
+    assert [(x["SkillComponentID"], x.get("TargetCount")) for x in c.components] == [("Damage", 3)]
+
+
+def test_keywords_order_matters():
+    rules, _ = rules_from_rows([R("heal", "回復…生命值", [("新增組件", "本規則組件", "", "Health")])])
+    assert compose("生命值會回復", rules).components == []
+
+
+def test_contiguous_phrase_beats_keywords_of_same_length():
+    rules, _ = rules_from_rows([
+        R("kw", "使用…砍擊", [("新增組件", "本規則組件", "", "Damage")]),
+        R("hi", "傷害較高", [("新增組件", "本規則組件", "", "Damage")]),
+    ])
+    c = compose("對一個敵對目標使用傷害較高的砍擊", rules)
+    assert [m.rule.rule_id for m in c.matches] == ["hi"] and len(c.components) == 1
+
+
+def test_placeholder_names_do_not_change_order():
+    a, _ = rules_from_rows([R("x", "持續{秒數很長的名字}秒", []), R("y", "持續五秒鐘", [])])
+    assert [r.rule_id for r in a] == ["y", "x"]          # 實際字數 4 < 5，名稱長短不影響
+
+
+def test_keyword_separator_misuse_rejected():
+    rules, errs = rules_from_rows([R("a", "…生命值", []), R("b", "回復…", []), R("c", "回復……生命值", [])])
+    assert rules == [] and len(errs) == 3
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

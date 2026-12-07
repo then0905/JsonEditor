@@ -4,6 +4,7 @@
   RuleID / Category / Pattern / Priority / Note ＋ 子表 Actions（Kind / Target / Field / Value）
 
 Pattern 裡 ``{名稱}`` 抓一個數字（阿拉伯數字或 一～十、兩）；緊接 ``%`` 時自動 ÷100；
+``…`` 連接關鍵字：同一句裡依序出現就算，中間隔幾個字都行（如「回復…生命值」）；
 ``*`` 略過最多 6 個字（如「造成*傷害」吃得下「造成較高的傷害」），不跨標點。
 Kind「更換組件」：把 Field 指定的組件換成 Value（例「180秒內」把 PassiveBuff 換成 ContinuanceBuff）；
 可寫成「組件(InfluenceStatus)」連狀態一起比對／替換（例 PassiveBuff(MeleeATK) → PassiveBuff(RemoteATK)）。
@@ -20,6 +21,8 @@ KINDS = ("新增組件", "設定欄位", "加入清單", "更換組件")
 TARGETS = ("本規則組件", "前一個組件", "全部組件", "第一個組件", "技能")
 
 _PH = re.compile(r"\{([^{}]+)\}")
+KEYWORD_SEP = "…"
+_GAP = r"[^，、。；,;]*?"          # 關鍵字之間：同一句裡任意字數
 _WILD = r"[^，、。；,;]{0,6}?"      # Pattern 裡的 * ：略過最多 6 個字（不跨標點）
 _NUM_RX = r"\d+(?:\.\d+)?|[零一二兩三四五六七八九十]+"
 _CN_DIGIT = {"零": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4,
@@ -54,6 +57,7 @@ class Match:
     start: int
     end: int
     values: dict[str, int | float]
+    spans: list[tuple[int, int]] = field(default_factory=list)   # 實際佔用的文字（關鍵字寫法只佔關鍵字）
 
 
 def _s(v) -> str:
@@ -88,20 +92,24 @@ def _num_out(v: float):
 
 
 def _compile(pattern: str):
-    """→ (regex, {名稱: 群組名}, {名稱: 是否 %})；同名重複拋 ValueError。"""
-    parts, groups, percent, pos = [], {}, {}, 0
-    for m in _PH.finditer(pattern):
-        name = m.group(1)
-        if name in groups:
-            raise ValueError(f"「{{{name}}}」重複出現")
-        parts.append(_lit(pattern[pos:m.start()]))
-        g = f"g{len(groups)}"
-        groups[name] = g
-        percent[name] = pattern[m.end():m.end() + 1] == "%"
-        parts.append(f"(?P<{g}>{_NUM_RX})")
-        pos = m.end()
-    parts.append(_lit(pattern[pos:]))
-    return re.compile("".join(parts)), groups, percent
+    """→ (regex, {名稱: 群組名}, {名稱: 是否 %})；同名重複拋 ValueError。
+    「…」把 Pattern 切成幾個關鍵字：同一句裡依序出現就算，中間隔幾個字都可以（不跨標點）。"""
+    groups, percent, pieces = {}, {}, []
+    for k, part in enumerate(pattern.split(KEYWORD_SEP)):
+        parts, pos = [], 0
+        for m in _PH.finditer(part):
+            name = m.group(1)
+            if name in groups:
+                raise ValueError(f"「{{{name}}}」重複出現")
+            parts.append(_lit(part[pos:m.start()]))
+            g = f"g{len(groups)}"
+            groups[name] = g
+            percent[name] = part[m.end():m.end() + 1] == "%"
+            parts.append(f"(?P<{g}>{_NUM_RX})")
+            pos = m.end()
+        parts.append(_lit(part[pos:]))
+        pieces.append(f"(?P<p{k}>{''.join(parts)})")
+    return re.compile(_GAP.join(pieces)), groups, percent
 
 
 def _lit(chunk: str) -> str:
@@ -129,6 +137,8 @@ def rules_from_rows(rows: list[dict]) -> tuple[list[Rule], list[str]]:
         why = None
         if not pattern:
             why = "Pattern 空白"
+        elif any(not p.strip() for p in pattern.split(KEYWORD_SEP)):
+            why = "「…」的前後都要有關鍵字（不能放開頭、結尾或連用）"
         elif pattern.startswith("*") or pattern.endswith("*"):
             why = "Pattern 開頭或結尾不能是 *（* 只能夾在兩段文字中間）"
         acts = []
@@ -168,8 +178,19 @@ def rules_from_rows(rows: list[dict]) -> tuple[list[Rule], list[str]]:
             continue
         rules.append(Rule(rid, _s(row.get("Category")), pattern, _priority(row.get("Priority")),
                           _s(row.get("Note")), acts, rx, percent, i, groups))
-    rules.sort(key=lambda r: (-(r.priority or 0), -len(r.pattern), r.order))
+    rules.sort(key=_order_key)
     return rules, errors
+
+
+def literal_len(pattern: str) -> int:
+    """比對順序用的長度：只算實際的字，{名稱} 算 1 個字，… 和 * 不算。"""
+    return len(_PH.sub("#", pattern).replace(KEYWORD_SEP, "").replace("*", ""))
+
+
+def _order_key(r: Rule):
+    """Priority 大的先 → 實際字數多的先 → 連在一起的片語先於關鍵字／* 寫法 → 檔案順序。"""
+    loose = KEYWORD_SEP in r.pattern or "*" in r.pattern
+    return (-(r.priority or 0), -literal_len(r.pattern), loose, r.order)
 
 
 def load_rules(path: str) -> tuple[list[Rule], list[str]]:
@@ -297,7 +318,7 @@ def compose(text: str, rules: list[Rule]) -> Composed:
                 continue        # 組件自己（本規則組件／前一個組件）設過的值優先，不被整批覆蓋
             else:
                 _put(comp, act, val)
-    spans =[(m.start, m.end) for m in found]
+    spans = [sp for m in found for sp in (m.spans or [(m.start, m.end)])]
     c.unmatched = [seg for seg in segments(text)
                    if not any(s < seg[1] and seg[0] < e for s, e in spans)]
     c.unmatched += [(m.start, m.end, text[m.start:m.end]) for m in vague]   # 認得但要改寫
@@ -307,12 +328,19 @@ def compose(text: str, rules: list[Rule]) -> Composed:
 
 def find_matches(text: str, rules: list[Rule]) -> list[Match]:
     text = text or ""
-    taken = [False] * len(text)
+    # 每個字被誰佔走：0＝沒人、1＝修飾（只設欄位，如目標數、秒數）、2＝效果（會新增組件，或忽略／要改寫）
+    taken = [0] * len(text)
     out = []
     for r in rules:
+        level = 1 if r.actions and all(a.kind != "新增組件" for a in r.actions) else 2
         for m in r.regex.finditer(text):
             s, e = m.start(), m.end()
-            if e <= s or any(taken[s:e]):
+            if e <= s:
+                continue
+            spans = [m.span(f"p{k}") for k in range(len(r.regex.groupindex))
+                     if f"p{k}" in r.regex.groupindex]
+            # 關鍵字本身不能被佔；關鍵字之間可以夾修飾，但不能夾另一個效果
+            if any(taken[a:b][i] for a, b in spans for i in range(b - a)) or                     any(x == 2 for x in taken[s:e]):
                 continue
             vals = {}
             for name, g in r.groups.items():
@@ -321,8 +349,9 @@ def find_matches(text: str, rules: list[Rule]) -> list[Match]:
                     break
                 vals[name] = _num_out(n / 100) if r.percent.get(name) else n
             else:
-                for k in range(s, e):
-                    taken[k] = True
-                out.append(Match(r, s, e, vals))
+                for a, b in spans:
+                    for k in range(a, b):
+                        taken[k] = level
+                out.append(Match(r, s, e, vals, spans))
     out.sort(key=lambda x: x.start)
     return out

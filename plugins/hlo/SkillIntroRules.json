@@ -407,7 +407,7 @@
   {
     "RuleID": "Damage_1",
     "Category": "傷害",
-    "Pattern": "造成*傷害",
+    "Pattern": "造成…傷害",
     "Priority": null,
     "Note": "",
     "Actions": [
@@ -437,7 +437,7 @@
   {
     "RuleID": "Damage_3",
     "Category": "傷害",
-    "Pattern": "受到*物理傷害",
+    "Pattern": "受到…物理傷害",
     "Priority": null,
     "Note": "",
     "Actions": [
@@ -467,7 +467,7 @@
   {
     "RuleID": "Damage_5",
     "Category": "傷害",
-    "Pattern": "使用*砍擊",
+    "Pattern": "使用…砍擊",
     "Priority": null,
     "Note": "",
     "Actions": [
@@ -512,7 +512,7 @@
   {
     "RuleID": "Damage_8",
     "Category": "傷害",
-    "Pattern": "給予*傷害",
+    "Pattern": "給予…傷害",
     "Priority": null,
     "Note": "",
     "Actions": [
@@ -527,7 +527,7 @@
   {
     "RuleID": "Damage_9",
     "Category": "傷害",
-    "Pattern": "使用*突刺",
+    "Pattern": "使用…突刺",
     "Priority": null,
     "Note": "",
     "Actions": [
@@ -542,7 +542,7 @@
   {
     "RuleID": "Damage_10",
     "Category": "傷害",
-    "Pattern": "造成*物理攻擊",
+    "Pattern": "造成…物理攻擊",
     "Priority": null,
     "Note": "",
     "Actions": [
@@ -557,7 +557,7 @@
   {
     "RuleID": "Hits_2_造成",
     "Category": "傷害",
-    "Pattern": "造成兩次*傷害",
+    "Pattern": "造成兩次…傷害",
     "Priority": 5,
     "Note": "2 段傷害",
     "Actions": [
@@ -599,7 +599,7 @@
   {
     "RuleID": "Hits_3_造成",
     "Category": "傷害",
-    "Pattern": "造成三次*傷害",
+    "Pattern": "造成三次…傷害",
     "Priority": 5,
     "Note": "3 段傷害",
     "Actions": [
@@ -653,7 +653,7 @@
   {
     "RuleID": "Hits_4_造成",
     "Category": "傷害",
-    "Pattern": "造成四次*傷害",
+    "Pattern": "造成四次…傷害",
     "Priority": 5,
     "Note": "4 段傷害",
     "Actions": [
@@ -719,7 +719,7 @@
   {
     "RuleID": "Hits_5_造成",
     "Category": "傷害",
-    "Pattern": "造成五次*傷害",
+    "Pattern": "造成五次…傷害",
     "Priority": 5,
     "Note": "5 段傷害",
     "Actions": [
@@ -797,7 +797,7 @@
   {
     "RuleID": "Hits_8_造成",
     "Category": "傷害",
-    "Pattern": "造成八次*傷害",
+    "Pattern": "造成八次…傷害",
     "Priority": 5,
     "Note": "8 段傷害",
     "Actions": [
@@ -1808,7 +1808,7 @@
   {
     "RuleID": "CC_Vacuum",
     "Category": "控制",
-    "Pattern": "拉往*中心",
+    "Pattern": "拉往…中心",
     "Priority": null,
     "Note": "",
     "Actions": [
@@ -2144,7 +2144,7 @@
   {
     "RuleID": "Debuff_SpeedSlow_P2",
     "Category": "減益",
-    "Pattern": "緩速*移動速度{x}%",
+    "Pattern": "緩速…移動速度{x}%",
     "Priority": null,
     "Note": "「緩速命中目標移動速度15%」整段算一個緩速",
     "Actions": [
@@ -3557,7 +3557,7 @@
   {
     "RuleID": "RemoveAllCC_2",
     "Category": "其他",
-    "Pattern": "解除*所有負面狀態",
+    "Pattern": "解除…所有負面狀態",
     "Priority": null,
     "Note": "",
     "Actions": [
@@ -3605,7 +3605,7 @@
   {
     "RuleID": "Heal",
     "Category": "其他",
-    "Pattern": "回復*生命值",
+    "Pattern": "回復…生命值",
     "Priority": null,
     "Note": "",
     "Actions": [
@@ -3614,6 +3614,27 @@
         "Target": "本規則組件",
         "Field": "",
         "Value": "Health"
+      }
+    ]
+  },
+  {
+    "RuleID": "Heal_MaxHP",
+    "Category": "其他",
+    "Pattern": "回復…最大生命值的生命量",
+    "Priority": null,
+    "Note": "依目標最大生命值的百分比回復",
+    "Actions": [
+      {
+        "Kind": "新增組件",
+        "Target": "本規則組件",
+        "Field": "",
+        "Value": "Health"
+      },
+      {
+        "Kind": "設定欄位",
+        "Target": "本規則組件",
+        "Field": "InfluenceStatus",
+        "Value": "Target_MaxHP"
       }
     ]
   },
@@ -3656,9 +3677,17 @@
   {
     "RuleID": "Ignore_DealtDmg",
     "Category": "忽略",
-    "Pattern": "造成的傷害",
+    "Pattern": "造成的…傷害",
     "Priority": 1,
     "Note": "「造成的傷害有…機率」是在講條件，不是造成傷害",
+    "Actions": []
+  },
+  {
+    "RuleID": "Ignore_DmgWhen",
+    "Category": "忽略",
+    "Pattern": "造成任何…傷害時",
+    "Priority": 1,
+    "Note": "「對目標造成任何傷害時…」是觸發條件，不是造成傷害",
     "Actions": []
   }
 ]
