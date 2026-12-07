@@ -148,6 +148,21 @@ def test_compose_dialog_highlights():
     assert f"background:{intro_ui.MISS_BG}" in html and "召喚一隻狼" in html
 
 
+def test_click_exception_is_reported_not_raised():
+    ed, msgs = _editor([skill("A", [comp("A", "Damage")])], {"TM_A_Intro": "造成傷害"})
+    orig = intro_ui.open_compose
+
+    def boom(_ed):
+        raise RuntimeError("測試用錯誤")
+    intro_ui.open_compose = boom
+    try:
+        slot = next(f for t, _i, _tip, f in plugins.actions_for(ed) if t == "從說明組出")
+        slot()                                  # 不可往外拋
+        assert any("擴充出錯" in m for m in msgs)
+    finally:
+        intro_ui.open_compose = orig
+
+
 from test_intro_apply import RULES as REC_RULES  # noqa: E402
 
 

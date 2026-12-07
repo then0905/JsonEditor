@@ -173,6 +173,17 @@ def test_previous_component_target():
     assert compose("持續3秒", rules).components == []      # 前面沒有組件 → 略過
 
 
+def test_malformed_chinese_number_does_not_crash():
+    assert parse_number("十十") is None and parse_number("二十十") is None
+    rules, _ = rules_from_rows([R("p", "提升{n}點", [("設定欄位", "技能", "X", "{n}")])])
+    assert compose("提升十十點", rules).skill_fields == {}
+
+
+def test_wildcard_at_pattern_edges_rejected():
+    rules, errs = rules_from_rows([R("a", "*傷害", []), R("b", "傷害*", []), R("c", "*", [])])
+    assert rules == [] and len(errs) == 3
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

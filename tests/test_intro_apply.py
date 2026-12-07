@@ -109,6 +109,27 @@ def test_list_field_appends_without_duplicates():
     assert all(not cp.changes for cp in pb.comps)
 
 
+def test_pairing_prefers_specific_status_first():
+    from plugins.hlo.intro_apply import pair_components
+    rows = [(0, {"SkillComponentID": "PassiveBuff", "InfluenceStatus": "MeleeATK"}),
+            (1, {"SkillComponentID": "PassiveBuff", "InfluenceStatus": "DEF"})]
+    comps = [{"SkillComponentID": "PassiveBuff"},
+             {"SkillComponentID": "PassiveBuff", "InfluenceStatus": "MeleeATK"}]
+    assert pair_components(comps, rows) == [1, 0]
+
+
+def test_new_component_row_uses_type_defaults():
+    from json_data_manager import default_for_type
+    mgr = make_env([skill("A", [comp("A", "Damage")])], {})
+    sub_cfg = mgr.config["SkillData"].setdefault("sub_tables", {}).setdefault("SkillOperationDataList", {})
+    sub_cfg.setdefault("columns", {})["EffectValue"] = {"type": "float"}
+    c = Composed(components=[{"SkillComponentID": "Debuff", "InfluenceStatus": "Bleeding"}], origins=["b"])
+    p = plan_apply(master_of(mgr, "A")[1], rows_of(mgr, "A"), c, *cols(mgr))
+    apply_plan(mgr, "SkillData", "A", p)
+    new = rows_of(mgr, "A")[-1][1]
+    assert new["SkillComponentID"] == "Debuff" and new["EffectValue"] == default_for_type("float")
+
+
 def test_same_value_numeric_and_list():
     assert same_value("2", 2.0) and same_value("0.15", 0.15) and not same_value("1", "2")
     assert same_value("A, B", ["B", "A"])

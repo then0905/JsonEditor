@@ -74,7 +74,7 @@ def parse_number(s: str) -> int | float | None:
     if "十" not in s:
         return _CN_DIGIT[s] if len(s) == 1 else None
     tens, _, ones = s.partition("十")
-    if len(tens) > 1 or len(ones) > 1:
+    if len(tens) > 1 or len(ones) > 1 or (tens and tens not in _CN_DIGIT)             or (ones and ones not in _CN_DIGIT):
         return None
     t = _CN_DIGIT[tens] if tens else 1
     o = _CN_DIGIT[ones] if ones else 0
@@ -128,6 +128,8 @@ def rules_from_rows(rows: list[dict]) -> tuple[list[Rule], list[str]]:
         why = None
         if not pattern:
             why = "Pattern 空白"
+        elif pattern.startswith("*") or pattern.endswith("*"):
+            why = "Pattern 開頭或結尾不能是 *（* 只能夾在兩段文字中間）"
         acts = []
         has_add = False
         for a in row.get("Actions") or []:

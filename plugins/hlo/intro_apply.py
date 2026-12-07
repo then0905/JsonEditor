@@ -11,6 +11,8 @@ from typing import Callable
 
 import pandas as pd
 
+from json_data_manager import new_row_defaults
+
 from .intro_rules import Composed, compose
 
 SUB_NAME = "SkillOperationDataList"
@@ -110,21 +112,22 @@ def skill_shape(manager, table: str) -> tuple[str, str, str] | None:
 
 
 def pair_components(composed_comps: list[dict], comp_rows: list[tuple[int, dict]]) -> list[int | None]:
-    used, out = set(), []
-    for c in composed_comps:
-        want_id = norm_cell(c.get(CID))
-        want_is = norm_cell(c.get(IST))
-        hit = None
-        for idx, row in comp_rows:
-            if idx in used or norm_cell(row.get(CID)) != want_id:
+    """依序一對一配對；先配有寫 InfluenceStatus 的（要完全相同），再配沒寫的，避免沒寫的先搶走。"""
+    used, out = set(), [None] * len(composed_comps)
+    for specific in (True, False):
+        for i, c in enumerate(composed_comps):
+            want_id = norm_cell(c.get(CID))
+            want_is = norm_cell(c.get(IST))
+            if bool(want_is) != specific:
                 continue
-            if want_is and norm_cell(row.get(IST)) != want_is:
-                continue
-            hit = idx
-            break
-        if hit is not None:
-            used.add(hit)
-        out.append(hit)
+            for idx, row in comp_rows:
+                if idx in used or norm_cell(row.get(CID)) != want_id:
+                    continue
+                if want_is and norm_cell(row.get(IST)) != want_is:
+                    continue
+                out[i] = idx
+                used.add(idx)
+                break
     return out
 
 
@@ -200,9 +203,11 @@ def apply_plan(manager, table: str, pk_value: str, plan: ApplyPlan) -> tuple[int
                 n_cells += 1
     if new_rows:
         sdf = manager.sub_tables[sub_full]
+        sub_cols_cfg = ((manager.config.get(table, {}) or {}).get("sub_tables", {}) or {})             .get(sub_name, {}).get("columns", {})
+        base = new_row_defaults(sdf.columns, sub_cols_cfg)     # 依欄位型別給預設值（同「新增列」）
         built = []
         for cp in new_rows:
-            row = {c: "" for c in sdf.columns}
+            row = dict(base)
             row[fk] = str(pk_value)
             row[CID] = cp.comp_id
             for ch in cp.changes:
