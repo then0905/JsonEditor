@@ -172,6 +172,82 @@ def load_rules(path: str) -> tuple[list[Rule], list[str]]:
     return rules_from_rows(raw)
 
 
+@dataclass
+class Composed:
+    skill_fields: dict[str, object] = field(default_factory=dict)
+    components: list[dict[str, object]] = field(default_factory=list)
+    origins: list[str] = field(default_factory=list)
+    matches: list[Match] = field(default_factory=list)
+    unmatched: list[tuple[int, int, str]] = field(default_factory=list)
+
+
+_SEG_SPLIT = re.compile(r"[，、。；,;]|並")
+
+
+def segments(text: str) -> list[tuple[int, int, str]]:
+    text = text or ""
+    out, pos = [], 0
+    for m in list(_SEG_SPLIT.finditer(text)) + [None]:
+        end = m.start() if m else len(text)
+        chunk = text[pos:end]
+        lead = len(chunk) - len(chunk.lstrip())
+        body = chunk.strip()
+        if body:
+            s = pos + lead
+            out.append((s, s + len(body), body))
+        if m:
+            pos = m.end()
+    return out
+
+
+def render_value(value: str, values: dict):
+    """整格只有一個 {名稱} → 保留數字型別；否則代換成字串（不認得的 {x} 原樣留著）。"""
+    m = _PH.fullmatch(value or "")
+    if m and m.group(1) in values:
+        return values[m.group(1)]
+    return _PH.sub(lambda x: str(values[x.group(1)]) if x.group(1) in values else x.group(0),
+                   value or "")
+
+
+def _put(target: dict, act: Action, val):
+    if act.kind == "加入清單":
+        cur = target.get(act.field)
+        lst = list(cur) if isinstance(cur, list) else []
+        if str(val) not in lst:
+            lst.append(str(val))
+        target[act.field] = lst
+    else:
+        target[act.field] = val
+
+
+def compose(text: str, rules: list[Rule]) -> Composed:
+    c = Composed()
+    c.matches = find_matches(text, rules)
+    deferred = []
+    for m in c.matches:
+        own = None
+        for act in m.rule.actions:
+            val = render_value(act.value, m.values)
+            if act.kind == "新增組件":
+                own = {"SkillComponentID": str(val)}
+                c.components.append(own)
+                c.origins.append(m.rule.rule_id)
+            elif act.target == "本規則組件":
+                _put(own, act, val)
+            elif act.target == "技能":
+                _put(c.skill_fields, act, val)
+            else:
+                deferred.append((act, val))
+    for act, val in deferred:
+        targets = c.components if act.target == "全部組件" else c.components[:1]
+        for comp in targets:
+            _put(comp, act, val)
+    spans = [(m.start, m.end) for m in c.matches]
+    c.unmatched = [seg for seg in segments(text)
+                   if not any(s < seg[1] and seg[0] < e for s, e in spans)]
+    return c
+
+
 def find_matches(text: str, rules: list[Rule]) -> list[Match]:
     text = text or ""
     taken = [False] * len(text)

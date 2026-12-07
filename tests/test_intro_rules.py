@@ -73,6 +73,44 @@ def test_load_rules_bad_json():
     assert load_rules(p + ".none")[1]      # 找不到檔 → 有錯誤訊息
 
 
+from plugins.hlo.intro_rules import compose, segments  # noqa: E402
+
+BASE = [
+    R("tgt", "最多{N}名", [("設定欄位", "全部組件", "TargetCount", "{N}")]),
+    R("dmg", "造成", [("新增組件", "本規則組件", "", "Damage"), ("設定欄位", "全部組件", "EffectReceive", "-1")]),
+    R("slow", "緩速命中目標移動速度{x}%", [("新增組件", "本規則組件", "", "Debuff"),
+                                     ("設定欄位", "本規則組件", "InfluenceStatus", "SpeedSlow"),
+                                     ("設定欄位", "本規則組件", "EffectValue", "{x}")]),
+    R("dur", "持續{秒}秒", [("設定欄位", "全部組件", "EffectDurationTime", "{秒}")]),
+    R("shield", "裝備盾牌", [("加入清單", "第一個組件", "ConditionOR", "EquipWeapon_HeavyShield")]),
+    R("jump", "跳躍至指定地點", [("新增組件", "本規則組件", "", "Lunge"), ("設定欄位", "技能", "Type", "Circle")]),
+]
+
+
+def test_compose_order_targets_values():
+    rules, _ = rules_from_rows(BASE)
+    c = compose("跳躍至指定地點，並對最多五名造成傷害，並緩速命中目標移動速度15%，持續2.5秒", rules)
+    assert [x["SkillComponentID"] for x in c.components] == ["Lunge", "Damage", "Debuff"]
+    assert c.origins == ["jump", "dmg", "slow"]
+    assert all(x["TargetCount"] == 5 for x in c.components)
+    assert c.components[2]["EffectValue"] == 0.15 and c.components[2]["InfluenceStatus"] == "SpeedSlow"
+    assert all(x["EffectDurationTime"] == 2.5 for x in c.components)
+    assert c.skill_fields == {"Type": "Circle"}
+
+
+def test_compose_list_field_on_first_component():
+    rules, _ = rules_from_rows(BASE)
+    c = compose("裝備盾牌才可以使用，對最多一名造成傷害", rules)
+    assert c.components[0]["ConditionOR"] == ["EquipWeapon_HeavyShield"]
+
+
+def test_segments_and_unmatched():
+    assert [s[2] for s in segments("對一個敵對目標，並附帶暈眩。 ")] == ["對一個敵對目標", "附帶暈眩"]
+    rules, _ = rules_from_rows(BASE)
+    c = compose("造成傷害，召喚一隻狼", rules)
+    assert [u[2] for u in c.unmatched] == ["召喚一隻狼"]
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0
