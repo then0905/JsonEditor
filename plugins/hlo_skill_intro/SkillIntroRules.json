@@ -484,6 +484,20 @@
       "Note": ""
     },
     {
+      "Word": "物理防禦力",
+      "Kind": "屬性",
+      "Value": "DEF",
+      "Extra": "",
+      "Note": "補數字時數值要放在「物理」前面"
+    },
+    {
+      "Word": "物理防禦",
+      "Kind": "屬性",
+      "Value": "DEF",
+      "Extra": "",
+      "Note": "補數字時數值要放在「物理」前面"
+    },
+    {
       "Word": "防禦力",
       "Kind": "屬性",
       "Value": "DEF",
@@ -918,6 +932,146 @@
       "Note": ""
     },
     {
+      "Word": "比較高的",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "較高的",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "較高",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "更高的",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "極高的",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "大量的",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "大量",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "些許的",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "些許",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "稍微",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "小量的",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "小量",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "少量",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "大幅度",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "大幅",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "極大的",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "巨大的",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "更多的",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "更多",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
+      "Word": "強力的",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "從 Data 補數字時被數字取代"
+    },
+    {
       "Word": "立即施放",
       "Kind": "忽略",
       "Value": "",
@@ -1249,6 +1403,104 @@
       "OncePerClause": false,
       "OnlyIfNone": false,
       "Note": "降低防禦 → 增益(DEF)，數值由你填負的"
+    }
+  ],
+  "數值寫法": [
+    {
+      "Component": "Damage",
+      "AddType": "*",
+      "Field": "EffectValue",
+      "Unit": "%",
+      "Position": "名稱前",
+      "Note": "造成110%近距離物理傷害"
+    },
+    {
+      "Component": "ElementDamage",
+      "AddType": "*",
+      "Field": "EffectValue",
+      "Unit": "%",
+      "Position": "名稱前",
+      "Note": "造成125%火屬性傷害"
+    },
+    {
+      "Component": "UpgradeSkill",
+      "AddType": "*",
+      "Field": "EffectValue",
+      "Unit": "%",
+      "Position": "名稱前",
+      "Note": "升級後的倍率"
+    },
+    {
+      "Component": "Health",
+      "AddType": "*",
+      "Field": "EffectValue",
+      "Unit": "%",
+      "Position": "名稱前",
+      "Note": "回復量倍率"
+    },
+    {
+      "Component": "PassiveBuff",
+      "AddType": "Rate",
+      "Field": "EffectValue",
+      "Unit": "%",
+      "Position": "名稱前",
+      "Note": "提升25%最大生命值"
+    },
+    {
+      "Component": "PassiveBuff",
+      "AddType": "Value",
+      "Field": "EffectValue",
+      "Unit": "點",
+      "Position": "名稱前",
+      "Note": "提升8點近距離物理命中"
+    },
+    {
+      "Component": "ContinuanceBuff",
+      "AddType": "Rate",
+      "Field": "EffectValue",
+      "Unit": "%",
+      "Position": "名稱前",
+      "Note": "提升35%生命回復量"
+    },
+    {
+      "Component": "ContinuanceBuff",
+      "AddType": "Value",
+      "Field": "EffectValue",
+      "Unit": "點",
+      "Position": "名稱前",
+      "Note": "提升6點近距離物理攻擊"
+    },
+    {
+      "Component": "Debuff",
+      "AddType": "Rate",
+      "Field": "EffectValue",
+      "Unit": "%",
+      "Position": "名稱前",
+      "Note": "15%緩速"
+    },
+    {
+      "Component": "Debuff",
+      "AddType": "*",
+      "Field": "EffectDurationTime",
+      "Unit": "秒",
+      "Position": "句尾",
+      "Note": "…，持續2.5秒"
+    },
+    {
+      "Component": "CrowdControl",
+      "AddType": "*",
+      "Field": "EffectDurationTime",
+      "Unit": "秒",
+      "Position": "句尾",
+      "Note": "…，持續1秒"
+    },
+    {
+      "Component": "ContinuanceBuff",
+      "AddType": "*",
+      "Field": "EffectDurationTime",
+      "Unit": "秒",
+      "Position": "句尾",
+      "Note": "…，持續180秒"
     }
   ]
 }

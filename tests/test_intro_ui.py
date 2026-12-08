@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 sys.path.insert(0, HERE)
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtCore import Qt  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
 
@@ -363,6 +364,29 @@ def test_reconcile_stale_tab_and_sync_all():
     assert _text(tm, "TM_A_Intro") == "造成{150%:Damage}傷害"
     left = [dlg.t_stale.item(r, 0).text() for r in range(dlg.t_stale.rowCount())]
     assert left == ["B"]                  # 對不到資料的仍列出，不會被改
+
+
+def test_reconcile_fill_dialog_lists_and_applies_checked():
+    ed, _ = _editor([skill("A", [comp("A", "Damage", EffectValue=1.1)]),
+                     skill("B", [comp("B", "Damage", EffectValue=1.2),
+                                 comp("B", "Debuff", InfluenceStatus="SpeedSlow", EffectValue=0.1)])],
+                    {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害"}, select=None)
+    tm = _with_text_store(ed)
+    rp = os.path.join(tempfile.mkdtemp(), "r.json")
+    rules = dict(REC_RULES, 數值寫法=[{"Component": "Damage", "AddType": "*", "Field": "EffectValue",
+                                     "Unit": "%", "Position": "名稱前"}])
+    with open(rp, "w", encoding="utf-8") as f:
+        json.dump(rules, f, ensure_ascii=False)
+    dlg = intro_ui.ReconcileDialog(ed, rp, lambda *a: None)
+    fd = dlg.make_fill_dialog()
+    t = fd.table
+    assert t.rowCount() == 2
+    assert [t.item(r, 1).text() for r in range(2)] == ["A", "B"]
+    assert t.item(0, 3).text() == "造成傷害" and t.item(0, 4).text() == "造成{110%:Damage}傷害"
+    assert fd.missing_table.rowCount() == 1 and fd.missing_table.item(0, 2).text() == "Debuff(SpeedSlow)"
+    t.item(1, 0).setCheckState(Qt.Unchecked)
+    assert fd.apply() == 1
+    assert _text(tm, "TM_A_Intro") == "造成{110%:Damage}傷害" and _text(tm, "TM_B_Intro") == "造成傷害"
 
 
 def test_reconcile_job_filter_and_rerun():

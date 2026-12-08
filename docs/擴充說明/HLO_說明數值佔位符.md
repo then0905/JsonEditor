@@ -25,6 +25,7 @@
 | 單位 | 預設欄位 | 顯示怎麼算 |
 |---|---|---|
 | `%` | EffectValue | 資料 ×100（1.35 → 135%） |
+| `點` | EffectValue | 原值（8 → 8點）；AddType＝Value 的 buff 用這個 |
 | `秒` | EffectDurationTime | 原值（2.5 → 2.5秒） |
 | `名`／`人`／`位`／`個` | TargetCount | 原值（5 → 5名） |
 
@@ -37,6 +38,7 @@
 
 | 情況 | 你做的事 | 自動發生的事 |
 |---|---|---|
+| 第一次轉換（說明沒寫數字、Data 已經有值） | **說明對帳** ▸ **從 Data 補數字到說明** ▸ 勾選 ▸ 套用 | 數字照 Data 補進說明，直接是佔位符（見 [說明對帳](HLO_說明對帳.md#補數字)） |
 | 開發新技能 | 照靈感寫純文字說明 ▸ **從說明組出** ▸ 套用 | Data 填好，說明的數字換成佔位符 |
 | 調數值 | 在 JsonEditor 改 Data（例 EffectValue 1.35 → 1.5） | 說明裡的 `{135%:Damage}` 立刻變成 `{150%:Damage}` |
 | 在別的工具或直接改了 JSON | **說明對帳** ▸ **說明數字過期** ▸ **全部同步說明數字** | 一次補齊 |
@@ -58,4 +60,5 @@
 | 檔案 | 內容 |
 |---|---|
 | `plugins/hlo_skill_intro/intro_placeholders.py` | 佔位符格式：解析、顯示格式、對到資料值、同步、插入 |
-| `plugins/hlo_skill_intro/intro_sync.py` | 改 Data 自動同步（掛在編輯器資料層的 `hooks["cell_changed"]`）、找過期、全部同步 |
+| `plugins/hlo_skill_intro/intro_fill.py` | 從 Data 補數字到說明（數值寫法表、名稱前／句尾、數字取代程度詞） |
+| `plugins/hlo_skill_intro/intro_sync.py` | 改 Data 自動同步（擴充用插件主機的 `api.on_cell_changed` 收到通知）、找過期、全部同步 |

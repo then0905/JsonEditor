@@ -68,6 +68,7 @@
 | 更換 | 整招換組件；這一句本身不組組件 | `原組件>新組件` | 升級＝`Damage>UpgradeSkill` |
 | 技能欄位 | 數字寫進技能本身的欄位 | 欄位名 | `吟唱{N}秒`＝`ChantTime` |
 | 忽略 | 認得、不產生資料（不會被列成沒認出） | ― | 立即施放、命中目標 |
+| 程度 | 較高的、大量、稍微…；「從 Data 補數字」時緊貼著數字的會被數字取代 | ― | 較高的、大量的、稍微、小量 |
 | 要改寫 | 說得不夠清楚：不組，列進沒認出，提醒改說明 | ― | 攻擊力、命中 |
 
 **組合表**
@@ -107,6 +108,27 @@
 
 **補充**
 - 新的寫法認不出來時，照 [補詞流程](#補詞流程) 的流程補。
+
+<a id="數值寫法"></a>
+**數值寫法表（從 Data 補數字到說明用）**
+
+| 欄位 | 說明 |
+|---|---|
+| Component | 組件，例 `Damage`、`PassiveBuff` |
+| AddType | 這個組件的 AddType 是什麼時用這列；`*` 或空白＝不限。AddType 完全相同的列優先 |
+| Field | 要補的欄位，例 `EffectValue`、`EffectDurationTime` |
+| Unit | `%`＝資料 ×100（1.1 → 110%）；`點`＝原值（8 → 8點）；`秒`＝原值（2.5 → 2.5秒） |
+| Position | `名稱前`＝數值放在名稱前面；`句尾`＝那一句最後加「，持續N秒」 |
+
+| Component | AddType | Field | Unit | Position | 結果 |
+|---|---|---|---|---|---|
+| Damage | * | EffectValue | % | 名稱前 | 造成`{110%:Damage}`近距離物理傷害 |
+| PassiveBuff | Rate | EffectValue | % | 名稱前 | 提升`{25%:PassiveBuff}`最大生命值 |
+| PassiveBuff | Value | EffectValue | 點 | 名稱前 | 提升`{8點:PassiveBuff}`近距離命中 |
+| Debuff | * | EffectDurationTime | 秒 | 句尾 | …並附帶出血，持續`{5秒:Debuff}` |
+
+- 表裡沒有的組件／AddType 不補（例 Debuff 的 Value、MultipleDamage）。要補就加一列。
+- **名稱前**怎麼找：名稱前一個詞（程度詞不算）是動作詞 → 放動作詞後面；否則放名稱前面。所以「提升近距離物理攻擊以及近距離命中」第二個數字會放在「近距離命中」前面。
 
 <a id="補詞流程"></a>
 ## 補詞庫：讓它認得更多寫法

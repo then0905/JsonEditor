@@ -336,16 +336,19 @@ class ReconcileDialog(QDialog):
         row = QHBoxLayout()
         b_open = H._mk_btn("開規則檔", "ghost")
         b_rerun = H._mk_btn("重新對帳", "primary")
+        b_fill = H._mk_btn("從 Data 補數字到說明", "ghost")
+        b_fill.setToolTip("說明裡沒寫數字的，照 Data 自動補成 {數字:組件}（套用前可逐筆勾選）")
         b_sync = H._mk_btn("全部同步說明數字", "ghost")
         b_sync.setToolTip("把說明裡 {數字:組件} 的數字全部改成 Data 的值（對不到資料的不動）")
         b_close = H._mk_btn("關閉", "ghost")
-        for b in (b_open, b_rerun, b_sync):
+        for b in (b_open, b_rerun, b_fill, b_sync):
             b.setFixedHeight(32); b.setAutoDefault(False); row.addWidget(b)
         row.addStretch(1)
         b_close.setFixedHeight(32); b_close.setAutoDefault(False); row.addWidget(b_close)
         b_open.clicked.connect(self._open_rules)
         b_rerun.clicked.connect(self.rerun)
         b_sync.clicked.connect(lambda: self.sync_all())
+        b_fill.clicked.connect(lambda: self.open_fill())
         b_close.clicked.connect(self.close)
         lo.addLayout(row)
         self.rerun()
@@ -428,6 +431,17 @@ class ReconcileDialog(QDialog):
                     it.setData(Qt.UserRole, rep.row_idx)
                 t.setItem(i, j, it)
 
+    def make_fill_dialog(self):
+        from .intro_fill import plan_fill_all
+        rules, errs = load_rules(self.rules_path)
+        items, missing = plan_fill_all(self.ed.manager, self.ed.table_name, rules)
+        return FillDialog(self, items, missing, errs)
+
+    def open_fill(self):
+        dlg = self.make_fill_dialog()
+        if dlg.exec() and dlg.applied:
+            self.rerun()
+
     def sync_all(self, confirm: bool = True) -> int:
         """把說明裡過期的數字全部改成 Data 的值。"""
         from .intro_sync import sync_all
@@ -471,3 +485,120 @@ def open_reconcile(editor) -> None:
     dlg.setModal(False)
     editor._hlo_reconcile = dlg            # 保住參照，非模態視窗才不會被回收
     dlg.show()
+
+
+# ── 從 Data 補數字到說明 ──────────────────────────────────────────────────
+class FillDialog(QDialog):
+    """整張表的補數字預覽：每筆一列、可勾選；另一頁列 Data 有、說明沒提到的組件。"""
+
+    def __init__(self, rec: "ReconcileDialog", items, missing, rule_errors=()):
+        super().__init__(rec)
+        self.rec, self.ed, self.H = rec, rec.ed, rec.H
+        self.items, self.missing, self.applied = items, missing, 0
+        C = self.H._C
+        self.setWindowTitle("從 Data 補數字到說明")
+        self.setStyleSheet(self.H.APP_QSS)
+        self.setMinimumSize(1000, 600)
+        lo = QVBoxLayout(self)
+        lo.setSpacing(8)
+        cap = QLabel(f"說明裡沒寫數字的，照 Data 補成 {{數字:組件}}（數字取代「較高的、大量…」這類程度詞）。"
+                     f"會改 {len(items)} 筆說明；判斷錯的取消勾選。")
+        cap.setWordWrap(True)
+        cap.setStyleSheet(f"color:{C['txt2']}; font-size:12px; background:transparent;")
+        lo.addWidget(cap)
+        if rule_errors:
+            el = QLabel("⚠ " + "\n⚠ ".join(rule_errors))
+            el.setWordWrap(True)
+            el.setStyleSheet(f"color:{C['yellow']}; font-size:12px; background:transparent;")
+            lo.addWidget(el)
+        tabs = QTabWidget()
+        self.table = rec._mk_table(["補", "技能ID", "名稱", "補之前", "補之後"])
+        self.table.setWordWrap(True)
+        self.missing_table = rec._mk_table(["技能ID", "名稱", "說明沒提到的組件"])
+        tabs.addTab(self.table, f"會補的說明（{len(items)}）")
+        tabs.addTab(self.missing_table, f"說明沒提到、要手動補（{len(missing)}）")
+        lo.addWidget(tabs, 1)
+        self._fill_tables()
+        row = QHBoxLayout()
+        b_all = self.H._mk_btn("全選", "ghost")
+        b_none = self.H._mk_btn("全不選", "ghost")
+        b_cancel = self.H._mk_btn("取消", "ghost")
+        self.b_ok = self.H._mk_btn("套用", "primary")
+        for b in (b_all, b_none, b_cancel, self.b_ok):
+            b.setFixedHeight(32)
+            b.setAutoDefault(False)
+        row.addWidget(b_all); row.addWidget(b_none); row.addStretch(1)
+        row.addWidget(b_cancel); row.addWidget(self.b_ok)
+        lo.addLayout(row)
+        b_all.clicked.connect(lambda: self._check_all(True))
+        b_none.clicked.connect(lambda: self._check_all(False))
+        b_cancel.clicked.connect(self.reject)
+        self.b_ok.clicked.connect(self._ok)
+        self.table.itemChanged.connect(lambda *_: self._update_count())
+        self._update_count()
+
+    def _fill_tables(self):
+        t = self.table
+        t.blockSignals(True)
+        t.setRowCount(len(self.items))
+        for r, it in enumerate(self.items):
+            chk = QTableWidgetItem()
+            chk.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
+            chk.setCheckState(Qt.Checked if it.checked else Qt.Unchecked)
+            t.setItem(r, 0, chk)
+            sid = QTableWidgetItem(it.skill_id)
+            sid.setData(Qt.UserRole, it.row_idx)
+            t.setItem(r, 1, sid)
+            t.setItem(r, 2, QTableWidgetItem(self.rec._names.get(it.row_idx, "")))
+            t.setItem(r, 3, QTableWidgetItem(it.before))
+            after = QTableWidgetItem(it.after)
+            after.setForeground(QColor(self.H._C["green"]))
+            after.setToolTip("補上：" + "、".join(it.inserted))
+            t.setItem(r, 4, after)
+        t.resizeColumnsToContents()
+        t.setColumnWidth(3, 420)
+        t.blockSignals(False)
+        mt = self.missing_table
+        mt.setRowCount(len(self.missing))
+        for r, m in enumerate(self.missing):
+            sid = QTableWidgetItem(m.skill_id)
+            sid.setData(Qt.UserRole, m.row_idx)
+            mt.setItem(r, 0, sid)
+            mt.setItem(r, 1, QTableWidgetItem(self.rec._names.get(m.row_idx, "")))
+            mt.setItem(r, 2, QTableWidgetItem(f"{m.component}({m.status})" if m.status else m.component))
+        mt.resizeColumnsToContents()
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.table.resizeRowsToContents()       # 顯示後欄寬才確定，這時再算換行後的列高
+
+    def _sync(self):
+        for r, it in enumerate(self.items):
+            cell = self.table.item(r, 0)
+            it.checked = cell is not None and cell.checkState() == Qt.Checked
+
+    def _check_all(self, on: bool):
+        self.table.blockSignals(True)
+        for r in range(self.table.rowCount()):
+            self.table.item(r, 0).setCheckState(Qt.Checked if on else Qt.Unchecked)
+        self.table.blockSignals(False)
+        self._update_count()
+
+    def _update_count(self):
+        self._sync()
+        n = sum(1 for it in self.items if it.checked)
+        self.b_ok.setText(f"套用（{n} 筆）")
+        self.b_ok.setEnabled(n > 0)
+
+    def apply(self) -> int:
+        from .intro_fill import apply_fill
+        self._sync()
+        self.ed.flush_pending_edits()
+        n = apply_fill(self.ed.manager, self.ed.table_name, self.items)
+        self.applied = n
+        self.ed.status_message.emit(f"已補 {n} 筆說明的數字（記得存檔）", self.H._C["green"])
+        return n
+
+    def _ok(self):
+        self.apply()
+        self.accept()

@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 PH_RX = re.compile(r"\{([^{}:]+):([^{}]+)\}")
 SKILL_PREFIX = "技能."
-UNIT_FIELD = {"%": "EffectValue", "秒": "EffectDurationTime",
+UNIT_FIELD = {"%": "EffectValue", "點": "EffectValue", "秒": "EffectDurationTime",
               "名": "TargetCount", "人": "TargetCount", "位": "TargetCount", "個": "TargetCount"}
 _NUM_RX = re.compile(r"\d+(?:\.\d+)?|[零一二兩三四五六七八九十]+")
 _REF_RX = re.compile(r"([A-Za-z_]\w*)(?:#(\d+))?(?:\.([A-Za-z_]\w*))?")
@@ -183,6 +183,47 @@ def make_ref(comp_id: str | None, index: int, field_name: str, display: str) -> 
     if field_name != default_field(display):
         ref += f".{field_name}"
     return ref
+
+
+def edit_at(raw: str, inserts: list[tuple[int, str]], deletes: list[tuple[int, int]]) -> str:
+    """純文字座標上：在 pos 插入文字、刪掉 (起, 迄) 那段；同一個位置先刪再插。"""
+    raw = raw or ""
+    _plain, phs = strip(raw)
+
+    def to_raw(pos):
+        shift = 0
+        for p in phs:
+            if p.plain_end <= pos:
+                shift += (p.raw_end - p.raw_start) - (p.plain_end - p.plain_start)
+            elif p.plain_start < pos < p.plain_end:
+                return p.raw_end
+        return pos + shift
+    ops = [(to_raw(s), to_raw(e), "", 0, k) for k, (s, e) in enumerate(sorted(set(deletes)))]
+    ops += [(to_raw(pos), to_raw(pos), text, 1, k) for k, (pos, text) in enumerate(inserts)]
+    res = raw
+    # 由右往左改；同一個起點：插入（先加入的排前面）最後做，才不會被刪掉
+    for s, e, text, _kind, _k in sorted(ops, key=lambda o: (o[0], -o[3], -o[4]), reverse=True):
+        res = res[:s] + text + res[e:]
+    return res
+
+
+def insert_at(raw: str, items: list[tuple[int, str]]) -> str:
+    """在純文字座標 pos 插入文字（座標是去掉佔位符後的純文字）；落在佔位符裡面就改插在它後面。"""
+    raw = raw or ""
+    _plain, phs = strip(raw)
+    out = []
+    for order, (pos, text) in enumerate(items):
+        shift = 0
+        for p in phs:
+            if p.plain_end <= pos:
+                shift += (p.raw_end - p.raw_start) - (p.plain_end - p.plain_start)
+            elif p.plain_start < pos < p.plain_end:
+                pos, shift = p.plain_end, shift + (p.raw_end - p.raw_start) - (p.plain_end - p.plain_start)
+        out.append((pos + shift, order, text))
+    res = raw
+    for rpos, _order, text in sorted(out, key=lambda x: (x[0], x[1]), reverse=True):
+        res = res[:rpos] + text + res[rpos:]
+    return res
 
 
 def insert(raw: str, items: list[tuple[int, int, str]]) -> str:

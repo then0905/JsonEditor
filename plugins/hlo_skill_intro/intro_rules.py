@@ -25,6 +25,9 @@ from .intro_placeholders import UNIT_FIELD, strip as strip_placeholders
 
 WORDS_TABLE = "詞庫"
 COMBOS_TABLE = "組合"
+FILLS_TABLE = "數值寫法"
+FILL_UNITS = {"%": 100.0, "點": 1.0, "秒": 1.0}
+FILL_POSITIONS = ("名稱前", "句尾")
 NEEDS_REWRITE = "要改寫"
 ACTION = "動作"
 
@@ -43,6 +46,7 @@ KIND_HELP = {
     "更換": "Value 填「原組件>新組件」，整招換掉；這一句本身不組組件（如「升級砍擊」）",
     "技能欄位": "Value 填技能欄位名，抓到的數字寫進去（如「吟唱{N}秒」→ ChantTime）",
     "忽略": "認得、但不產生資料（避免被列成沒認出）",
+    "程度": "較高的、大量、稍微…；從 Data 補數字時，緊貼著數字的程度詞會被數字取代",
     NEEDS_REWRITE: "認得但說得不夠清楚（如只寫「攻擊力」）→ 列為沒認出，提醒改說明",
 }
 KINDS = tuple(KIND_HELP)
@@ -125,9 +129,20 @@ class Combo:
 
 
 @dataclass
+class FillRule:
+    """從 Data 補數字到說明時，某種組件（＋AddType）的某個欄位要寫成什麼、放哪。"""
+    component: str
+    addtype: str            # "*"＝不限
+    field: str
+    unit: str               # % ／ 點 ／ 秒
+    position: str           # 名稱前 ／ 句尾（句尾寫成「，持續N秒」）
+
+
+@dataclass
 class RuleSet:
     words: list[Word] = field(default_factory=list)
     combos: list[Combo] = field(default_factory=list)
+    fills: list[FillRule] = field(default_factory=list)
 
 
 @dataclass
@@ -173,6 +188,7 @@ class Composed:
     hits: list[tuple[int, int, str]] = field(default_factory=list)        # 認得的詞 (起, 迄, 說明)
     unmatched: list[tuple[int, int, str]] = field(default_factory=list)   # 沒認出的句子／要改寫的詞
     clauses: list[Clause] = field(default_factory=list)
+    anchors: list[tuple] = field(default_factory=list)   # 每個組件的 (名稱前位置, 句尾位置, 要被數字取代的程度詞 [(起,迄)])
 
 
 # ── 讀規則 ───────────────────────────────────────────────────────────────
@@ -237,11 +253,25 @@ def _combo_from_row(row: dict) -> Combo:
                  _truthy(row.get("OnlyIfNone")))
 
 
+def _fill_from_row(row: dict) -> FillRule:
+    comp, field_, unit, pos = (_s(row.get(k)) for k in ("Component", "Field", "Unit", "Position"))
+    if not comp:
+        raise ValueError("Component 空白")
+    if not field_:
+        raise ValueError("Field 空白")
+    if unit not in FILL_UNITS:
+        raise ValueError(f"Unit「{unit}」不認得（只能是 {'／'.join(FILL_UNITS)}）")
+    if pos not in FILL_POSITIONS:
+        raise ValueError(f"Position「{pos}」不認得（只能是 {'／'.join(FILL_POSITIONS)}）")
+    return FillRule(comp, _s(row.get("AddType")) or "*", field_, unit, pos)
+
+
 def _literal_len(w: Word) -> int:
     return len(_PH.sub("#", w.word))
 
 
-def rules_from_tables(word_rows: list[dict], combo_rows: list[dict]) -> tuple[RuleSet, list[str]]:
+def rules_from_tables(word_rows: list[dict], combo_rows: list[dict],
+                      fill_rows: list[dict] | None = None) -> tuple[RuleSet, list[str]]:
     rs, errors = RuleSet(), []
     for i, row in enumerate(word_rows or []):
         try:
@@ -255,6 +285,11 @@ def rules_from_tables(word_rows: list[dict], combo_rows: list[dict]) -> tuple[Ru
         except ValueError as e:
             name = _s(row.get("ComboID")) if isinstance(row, dict) else ""
             errors.append(f"{COMBOS_TABLE} 第 {i + 1} 列「{name}」：{e}")
+    for i, row in enumerate(fill_rows or []):
+        try:
+            rs.fills.append(_fill_from_row(row if isinstance(row, dict) else {}))
+        except ValueError as e:
+            errors.append(f"{FILLS_TABLE} 第 {i + 1} 列：{e}")
     rs.words.sort(key=lambda w: (-_literal_len(w), w.order))
     return rs, errors
 
@@ -272,8 +307,9 @@ def load_rules(path: str) -> tuple[RuleSet, list[str]]:
                            f"（「{WORDS_TABLE}」「{COMBOS_TABLE}」兩張表）"]
     if not isinstance(raw, dict) or not isinstance(raw.get(WORDS_TABLE), list):
         return RuleSet(), [f"規則檔要有「{WORDS_TABLE}」表（和「{COMBOS_TABLE}」表）"]
-    combos = raw.get(COMBOS_TABLE)
-    return rules_from_tables(raw[WORDS_TABLE], combos if isinstance(combos, list) else [])
+    combos, fills = raw.get(COMBOS_TABLE), raw.get(FILLS_TABLE)
+    return rules_from_tables(raw[WORDS_TABLE], combos if isinstance(combos, list) else [],
+                             fills if isinstance(fills, list) else [])
 
 
 # ── 拆詞 ─────────────────────────────────────────────────────────────────
@@ -383,7 +419,7 @@ def _run_combos(toks: list[Token], combos: list[Combo], made: list):
                 comp["InfluenceStatus"] = st
             real = [toks[i] for i in pick if toks[i].start >= 0]
             span = (min(t.start for t in real), max(t.end for t in real))
-            made.append([span, comp, cb.combo_id or cb.component])
+            made.append([span, comp, cb.combo_id or cb.component, _name_pos(toks, pick, span)])
             for i in pick:
                 if toks[i].kind != ACTION:
                     used.add(i)
@@ -394,6 +430,32 @@ def _run_combos(toks: list[Token], combos: list[Combo], made: list):
                         used.add(j)
                 break
     return used
+
+
+DEGREE = "程度"
+
+
+def _name_pos(toks: list[Token], pick: list[int], span) -> tuple[int, list[tuple[int, int]]]:
+    """→ (數值要插的位置, 會被數字取代的程度詞)。
+    位置＝組件名稱前面：名稱前一個詞（程度詞不算）是這個組合的動作詞 → 動作詞後；否則名稱前。
+    程度詞：夾在那個詞和名稱之間的，加上緊貼在動作詞前面的（稍微提升）。"""
+    content = [toks[i] for i in pick if toks[i].kind != ACTION and toks[i].start >= 0]
+    if not content:
+        return span[0], []
+    first = min(content, key=lambda t: t.start)
+    return _anchor_before(toks, first, [toks[i] for i in pick if toks[i].kind == ACTION and toks[i].start >= 0])
+
+
+def _anchor_before(toks: list[Token], first: Token, actions: list[Token]) -> tuple[int, list[tuple[int, int]]]:
+    degree = [t for t in toks if t.kind == DEGREE and t.start >= 0]
+    before = [t for t in toks if t.start >= 0 and t.end <= first.start and t.kind != DEGREE]
+    prev = max(before, key=lambda t: t.end) if before else None
+    lo = prev.end if prev is not None else -1
+    rm = [(t.start, t.end) for t in degree if t.start >= lo and t.end <= first.start]
+    if prev is not None and prev.kind == ACTION and any(a is prev for a in actions):
+        rm += [(t.start, t.end) for t in degree if t.end == prev.start]
+        return prev.end, rm
+    return first.start, rm
 
 
 def _nearest(made, tok: Token):
@@ -444,7 +506,7 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo]) -> tuple[Composed, 
                 if t.kind == "效果" and i not in used:
                     comp = _new_comp(t.word.value)
                     _apply_extra(comp, t.word.extra)
-                    made.append([(t.start, t.end), comp, t.word.word])
+                    made.append([(t.start, t.end), comp, t.word.word, _anchor_before(toks, t, [])])
             made.sort(key=lambda m: m[0])
             for t in real:
                 near = _nearest(made, t) or (c.components[-1] if c.components else None)
@@ -455,7 +517,7 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo]) -> tuple[Composed, 
                     near["EffectValue"] = t.number
                     pending.append((t, near, "EffectValue"))
                 elif t.kind == "多段":
-                    made += [[(t.start, t.end), {"SkillComponentID": "MultipleDamage"}, t.word.word]
+                    made += [[(t.start, t.end), {"SkillComponentID": "MultipleDamage"}, t.word.word, (t.start, [])]
                              for _ in range(max(0, int(t.number) - 1))]
                 elif t.kind == "技能欄位":
                     c.skill_fields[t.word.value] = t.number
@@ -469,6 +531,7 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo]) -> tuple[Composed, 
                                 [_label(m[1]) for m in made]))
         c.components += [m[1] for m in made]
         c.origins += [m[2] for m in made]
+        c.anchors += [(m[3][0], off + len(body), m[3][1]) for m in made]
     made_ids = {comp["SkillComponentID"] for comp in c.components}
     _apply_skill_mods(c, skill_mods, pending)
     c.numbers = _number_refs(c, pending)

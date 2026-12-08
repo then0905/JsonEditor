@@ -63,13 +63,13 @@ def ensure_rules_path(parent, manager) -> str | None:
 
 def write_empty_rules(path: str) -> None:
     """新的空規則檔：詞庫、組合兩張空表。"""
-    from .intro_rules import COMBOS_TABLE, WORDS_TABLE
+    from .intro_rules import COMBOS_TABLE, FILLS_TABLE, WORDS_TABLE
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({WORDS_TABLE: [], COMBOS_TABLE: []}, f, ensure_ascii=False, indent=2)
+        json.dump({WORDS_TABLE: [], COMBOS_TABLE: [], FILLS_TABLE: []}, f, ensure_ascii=False, indent=2)
 
 
 def _rules_table_config() -> dict:
-    from .intro_rules import COMBOS_TABLE, KIND_HELP, KINDS, WORDS_TABLE
+    from .intro_rules import COMBOS_TABLE, FILLS_TABLE, KIND_HELP, KINDS, WORDS_TABLE
 
     def col(t="string", note="", **kw):
         return {"type": t, "note": note, **kw}
@@ -102,7 +102,21 @@ def _rules_table_config() -> dict:
         },
         "sub_tables": {},
     }
-    return {WORDS_TABLE: words, COMBOS_TABLE: combos}
+    fills = {
+        "use_icon": False, "image_path": "", "primary_key": "Component", "classification_key": "Component",
+        "columns": {
+            "Component": col(note="組件（SkillComponentID）"),
+            "AddType": col(note="這個組件的 AddType 是什麼時用這列；* 或空白＝不限（AddType 完全相同的列優先）"),
+            "Field": col(note="要補的欄位，例 EffectValue、EffectDurationTime"),
+            "Unit": col("enum", "% ＝資料×100（1.1→110%）；點＝原值（8→8點）；秒＝原值（2.5→2.5秒）",
+                        options=["%", "點", "秒"]),
+            "Position": col("enum", "名稱前＝數值放在名稱前面（提升8點近距離物理命中）；句尾＝那一句最後加「，持續N秒」",
+                            options=["名稱前", "句尾"]),
+            "Note": col(note="備註"),
+        },
+        "sub_tables": {},
+    }
+    return {WORDS_TABLE: words, COMBOS_TABLE: combos, FILLS_TABLE: fills}
 
 
 def seed_rules_config(manager, path: str) -> None:
@@ -118,8 +132,12 @@ def seed_rules_config(manager, path: str) -> None:
     changed = False
     for tname, tcfg in want.items():
         have = cur.get(tname)
+        if have is None:
+            cur[tname] = tcfg       # 新版才有的表
+            changed = True
+            continue
         if not isinstance(have, dict):
-            continue                # 使用者整張表的設定被刪或改壞：不替他重建
+            continue                # 設定被改壞：不替他重建
         cols = have.setdefault("columns", {})
         for cname, ccfg in tcfg["columns"].items():
             if cname not in cols:
