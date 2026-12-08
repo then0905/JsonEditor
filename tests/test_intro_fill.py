@@ -177,6 +177,15 @@ def test_plan_and_apply_fill_for_whole_table():
     assert text_of(tm, "TM_B_Intro") == "造成較高的傷害"
 
 
+def test_negative_value_filled_as_absolute():
+    rules, errs = rules_from_tables(WORDS + [W("降低", "動作"), W("攻擊速度", "屬性", "AS")],
+                                    COMBOS + [{"ComboID": "減益", "Needs": "降低;@屬性", "Component": "PassiveBuff",
+                                               "Status": "@屬性"}], FILLS)
+    assert errs == [], errs
+    r = fill_intro("降低攻擊速度", {}, [C("PassiveBuff", InfluenceStatus="AS", AddType="Value", EffectValue=-0.25)], rules)
+    assert r.text == "降低{0.25點:PassiveBuff}攻擊速度"
+
+
 def test_fill_rules_validation():
     _r, errs = rules_from_tables(WORDS, COMBOS, FILLS + [F("Damage", "*", "EffectValue", "倍", "名稱前"),
                                                          F("Damage", "*", "EffectValue", "%", "中間"),

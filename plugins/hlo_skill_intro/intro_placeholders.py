@@ -118,10 +118,11 @@ def display_value(display: str):
 
 
 def format_display(display: str, value) -> str:
+    """一律顯示絕對值：增減由說明裡的「提升／降低」表達（-0.25 → 「降低0.25點」）。"""
     parts = split_number(display)
     if not parts:
         return display
-    return f"{parts[0]}{_fmt(float(value) * _scale(display))}{parts[2]}"
+    return f"{parts[0]}{_fmt(abs(float(value)) * _scale(display))}{parts[2]}"
 
 
 def _to_float(v):
@@ -165,7 +166,7 @@ def sync_text(raw: str, master: dict, comps: list[dict]) -> SyncResult:
             out.append(raw[p.raw_start:p.raw_end])
             continue
         cur = display_value(p.display)
-        if cur is not None and abs(cur - val) < 1e-9:
+        if cur is not None and abs(cur - abs(val)) < 1e-9:     # 顯示的是絕對值
             out.append(raw[p.raw_start:p.raw_end])
             continue
         new_disp = format_display(p.display, val)

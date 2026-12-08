@@ -64,7 +64,7 @@ def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet) -> Fil
             v = _to_float(row.get(fr.field))
             if not v:
                 continue
-            display = _fmt(v * FILL_UNITS[fr.unit]) + fr.unit
+            display = _fmt(abs(v) * FILL_UNITS[fr.unit]) + fr.unit      # 絕對值：增減由「提升／降低」表達
             ph = f"{{{display}:{make_ref(cid, nth, fr.field, display)}}}"
             if fr.position == "名稱前":
                 items.append((name_pos, ph))

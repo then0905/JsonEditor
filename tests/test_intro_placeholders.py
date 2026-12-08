@@ -51,6 +51,15 @@ def test_format_display_scales_percent_and_keeps_unit():
     assert format_display("15%", 0.125) == "12.5%"
 
 
+def test_negative_values_display_as_absolute():
+    assert format_display("0.25點", -0.25) == "0.25點"
+    assert format_display("10%", -0.3) == "30%"
+    comps = [C("PassiveBuff", EffectValue="-0.25")]
+    assert sync_text("降低{0.25點:PassiveBuff}攻擊速度", {}, comps).changes == []      # 數值一樣，不算過期
+    comps = [C("PassiveBuff", EffectValue="-0.3")]
+    assert sync_text("降低{0.25點:PassiveBuff}攻擊速度", {}, comps).text == "降低{0.3點:PassiveBuff}攻擊速度"
+
+
 def test_resolve_by_index_and_skill_field():
     assert resolve(parse_ref("Damage", "135%"), MASTER, COMPS) == 1.35
     assert resolve(parse_ref("Damage#2", "80%"), MASTER, COMPS) == 0.8
