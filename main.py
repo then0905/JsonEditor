@@ -35,7 +35,7 @@ from fill_form import (KIND_PK, KIND_TEXT, KIND_SHARED, column_kinds, rule_to_ce
                        cells_to_rule, cell_errors, kept_field_patterns)
 from fill_rules import reverse as _fill_reverse
 from text_lookup import lookup_spec, lookup_key
-import plugins as _plugins
+import plugin_host
 from row_filter import match as _rf_match, value_counts as _rf_counts
 from validation import (new_rule as _v_new_rule, normalize_rule as _v_norm,
                         OPS as _V_OPS, OP_LABELS as _V_OP_LABELS,
@@ -3552,8 +3552,8 @@ class TableEditor(QWidget):
             blo.addWidget(b)
             if text:
                 self._action_btns.append((b, text))
-        # 擴充按鈕（plugins/：只在適用的表出現）
-        for text, icon, tip, slot in _plugins.actions_for(self):
+        # 擴充按鈕：插件主機問各擴充「這張表要不要掛按鈕」（編輯器本身不認得任何擴充）
+        for text, icon, tip, slot in plugin_host.get_host().actions_for(self):
             b = _mk_btn(text, "", icon=icon)
             b.setFixedHeight(32)
             b.setToolTip(tip)
@@ -6785,6 +6785,96 @@ class _Pane:
         self.doc = None          # 目前顯示的 _Doc（None = 顯示提示）
 
 
+class PluginsDialog(QDialog):
+    """🧩 擴充清單：載入了哪些擴充、狀態、勾選啟用（改 plugin.json，重開後生效）。"""
+    STATUS = {"loaded": ("已載入", "green"), "disabled": ("已停用", "txt3"), "error": ("載入失敗", "red")}
+
+    def __init__(self, host, parent=None):
+        super().__init__(parent)
+        self.host = host
+        self.setWindowTitle("擴充")
+        self.setStyleSheet(APP_QSS)
+        self.setMinimumSize(820, 360)
+        lo = QVBoxLayout(self)
+        lo.setSpacing(8)
+        cap = QLabel("擴充放在 plugins 資料夾，一個擴充一個資料夾（含 plugin.json）。"
+                     "放進去＝安裝、刪掉＝移除；勾選啟用或停用後，重開編輯器才會生效。")
+        cap.setWordWrap(True)
+        cap.setStyleSheet(f"color:{_C['txt2']}; font-size:12px; background:transparent;")
+        lo.addWidget(cap)
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(["啟用", "名稱", "版本", "狀態", "說明"])
+        self.table.verticalHeader().setVisible(False)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setStyleSheet(
+            f"QTableWidget{{background:{_C['input']}; color:{_C['txt']}; border:1px solid {_C['border']};"
+            f" border-radius:6px; gridline-color:{_C['border']}; font-size:12px;}}"
+            f"QHeaderView::section{{background:{_C['panel']}; color:{_C['txt2']}; border:none;"
+            f" border-bottom:1px solid {_C['border']}; padding:4px 6px;}}")
+        lo.addWidget(self.table, 1)
+        self.note = QLabel("")
+        self.note.setStyleSheet(f"color:{_C['yellow']}; font-size:12px; background:transparent;")
+        lo.addWidget(self.note)
+        row = QHBoxLayout()
+        b_dir = _mk_btn("開啟擴充資料夾", "ghost")
+        b_dir.clicked.connect(self._open_dir)
+        b_close = _mk_btn("關閉", "ghost")
+        b_close.clicked.connect(self.accept)
+        for b in (b_dir, b_close):
+            b.setFixedHeight(32); b.setAutoDefault(False)
+        row.addWidget(b_dir); row.addStretch(1); row.addWidget(b_close)
+        lo.addLayout(row)
+        self._fill()
+
+    def _fill(self):
+        t = self.table
+        t.blockSignals(True)
+        t.setRowCount(len(self.host.plugins))
+        for i, p in enumerate(self.host.plugins):
+            chk = QTableWidgetItem()
+            chk.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
+            chk.setCheckState(Qt.Checked if p.enabled else Qt.Unchecked)
+            chk.setData(Qt.UserRole, p.id)
+            t.setItem(i, 0, chk)
+            t.setItem(i, 1, QTableWidgetItem(p.name))
+            t.setItem(i, 2, QTableWidgetItem(p.version))
+            label, color = self.STATUS.get(p.status, (p.status, "txt"))
+            st = QTableWidgetItem(label + (f"：{p.error}" if p.error else ""))
+            st.setForeground(QColor(_C[color]))
+            st.setToolTip(p.error or p.path)
+            t.setItem(i, 3, st)
+            d = QTableWidgetItem(p.description)
+            d.setToolTip(f"{p.description}\n資料夾：{p.path}")
+            t.setItem(i, 4, d)
+        if not self.host.plugins:
+            self.note.setText("plugins 資料夾裡沒有任何擴充：" + "；".join(self.host.dirs))
+        t.resizeColumnsToContents()
+        t.blockSignals(False)
+        try:
+            t.itemChanged.disconnect(self._toggled)
+        except (RuntimeError, TypeError):
+            pass
+        t.itemChanged.connect(self._toggled)
+
+    def _toggled(self, it):
+        if it.column() != 0:
+            return
+        pid = it.data(Qt.UserRole)
+        try:
+            self.host.set_enabled(pid, it.checkState() == Qt.Checked)
+        except Exception as e:
+            self.note.setText(f"改不了 {pid} 的 plugin.json：{e}")
+            return
+        self.note.setText("已改設定，重開編輯器後生效")
+
+    def _open_dir(self):
+        d = self.host.dirs[0] if self.host.dirs else ""
+        if d and os.path.isdir(d):
+            os.startfile(d)
+
+
 class App(QMainWindow):
     _windows: list = []          # 所有開著的主視窗（檔案分頁拖出去會多開一個）
     DRAG_OUT_PX = 40             # 分頁拖到分頁列外多遠才算「拖出去」
@@ -6817,6 +6907,11 @@ class App(QMainWindow):
         if shared_from is None:
             self._text_store = TextStore(App._find_open_any, App._open_bg_any, App._text_changed_any)
             self._boot_mgr.hooks["text_store"] = self._text_store
+            # 擴充的「儲存格改了」監聽：資料層 update_cell → 插件主機 → 各擴充
+            hooks = self._boot_mgr.hooks.setdefault("cell_changed", [])
+            disp = plugin_host.get_host().dispatch_cell_changed
+            if disp not in hooks:
+                hooks.append(disp)
         else:
             self._text_store = shared_from._text_store
         App._windows.append(self)
@@ -6944,6 +7039,7 @@ class App(QMainWindow):
             ("🩺", self.open_health_check, "資料健檢"),
             ("✅", self.open_validation_rules, "驗證規則（自訂資料驗證）"),
             ("⚙",  self.open_config,       "配置設定"),
+            ("🧩", self.open_plugins,      "擴充：已安裝的擴充與狀態"),
             ("🕓", self._show_recent_menu, "最近開啟"),
         ]:
             b = _mk_btn(text, "ghost")
@@ -8254,6 +8350,9 @@ class App(QMainWindow):
         if tname not in self.manager.tables: return
         self._show_config_dialog(tname)
 
+    def open_plugins(self):
+        PluginsDialog(plugin_host.get_host(), self).exec()
+
     def open_health_check(self):
         idx = self._tab_widget.currentIndex()
         if idx < 0:
@@ -9048,6 +9147,16 @@ if __name__ == "__main__":
     except Exception:
         pass
     sys.excepthook = _excepthook
+
+    if "--check-plugins" in sys.argv:
+        # 打包驗證用：載入擴充並 import 每個子模組，結果寫成 JSON 後結束（不開視窗）
+        _i = sys.argv.index("--check-plugins")
+        _out = sys.argv[_i + 1] if _i + 1 < len(sys.argv) else _log_path() + ".plugins.json"
+        _app = QApplication(sys.argv)
+        _host = plugin_host.get_host()
+        with open(_out, "w", encoding="utf-8") as _f:
+            json.dump({"plugin_dirs": _host.dirs, "plugins": _host.self_check()}, _f, ensure_ascii=False, indent=2)
+        sys.exit(0)
 
     try:
         app = QApplication(sys.argv)

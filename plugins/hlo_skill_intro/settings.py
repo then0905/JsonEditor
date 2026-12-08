@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 
-REPO_RULES = r"D:\HLO\excel工具\JsonEditor\plugins\hlo\SkillIntroRules.json"
+REPO_RULES = r"D:\HLO\excel工具\JsonEditor\plugins\hlo_skill_intro\SkillIntroRules.json"
 
 
 def _section(manager) -> dict:
@@ -21,8 +21,9 @@ def rules_path(manager) -> str | None:
     cur = (manager._full_config.get("_plugins", {}) or {}).get("hlo", {}).get("rules_path")
     if cur and os.path.exists(cur):
         return cur
-    for cand in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "SkillIntroRules.json"),
-                 REPO_RULES):
+    # repo 那份優先：部署版 exe 旁邊的擴充資料夾每次部署會被蓋掉，在那裡改規則會遺失
+    for cand in (REPO_RULES,
+                 os.path.join(os.path.dirname(os.path.abspath(__file__)), "SkillIntroRules.json")):
         if os.path.exists(cand):
             set_rules_path(manager, cand)
             return os.path.normpath(cand)

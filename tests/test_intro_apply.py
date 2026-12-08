@@ -8,10 +8,11 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins"))  # 擴充資料夾
 
 from json_data_manager import JsonDataManager  # noqa: E402
-from plugins.hlo.intro_rules import Composed  # noqa: E402
-from plugins.hlo.intro_apply import (  # noqa: E402
+from hlo_skill_intro.intro_rules import Composed  # noqa: E402
+from hlo_skill_intro.intro_apply import (  # noqa: E402
     plan_apply, apply_plan, same_value, norm_cell, skill_shape)
 
 SUB = "SkillData.SkillOperationDataList"
@@ -110,7 +111,7 @@ def test_list_field_appends_without_duplicates():
 
 
 def test_pairing_prefers_specific_status_first():
-    from plugins.hlo.intro_apply import pair_components
+    from hlo_skill_intro.intro_apply import pair_components
     rows = [(0, {"SkillComponentID": "PassiveBuff", "InfluenceStatus": "MeleeATK"}),
             (1, {"SkillComponentID": "PassiveBuff", "InfluenceStatus": "DEF"})]
     comps = [{"SkillComponentID": "PassiveBuff"},
@@ -174,8 +175,8 @@ def test_skill_shape():
     assert skill_shape(mgr, "SkillData") is None
 
 
-from plugins.hlo.intro_rules import rules_from_tables, WORDS_TABLE, COMBOS_TABLE  # noqa: E402
-from plugins.hlo.intro_apply import collect_skills, reconcile, unmatched_ranking  # noqa: E402
+from hlo_skill_intro.intro_rules import rules_from_tables, WORDS_TABLE, COMBOS_TABLE  # noqa: E402
+from hlo_skill_intro.intro_apply import collect_skills, reconcile, unmatched_ranking  # noqa: E402
 
 
 def W(word, kind, value="", extra=""):
@@ -233,8 +234,8 @@ def test_unmatched_ranking():
     assert unmatched_ranking(list(rep.values())) == [("召喚一隻狼", 2), ("吸血", 1)]
 
 
-from plugins.hlo.intro_rules import compose  # noqa: E402
-from plugins.hlo.intro_apply import convert_intro, skill_data  # noqa: E402
+from hlo_skill_intro.intro_rules import compose  # noqa: E402
+from hlo_skill_intro.intro_apply import convert_intro, skill_data  # noqa: E402
 
 
 def _plan_for(mgr, sid, text):

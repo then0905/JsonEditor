@@ -1,13 +1,13 @@
 # 🧩 HLO 擴充：詞庫與組合規則
 
-> 這是 JsonEditor 的 **HLO 擴充**（程式在 `plugins/hlo/`），只在 **SkillData** 出現（有「Intro 文字參照欄＋SkillOperationDataList 子表」的表），開別的 JSON 看不到。
+> 這是 JsonEditor 的 **HLO 擴充**（程式在 `plugins/hlo_skill_intro/`），只在 **SkillData** 出現（有「Intro 文字參照欄＋SkillOperationDataList 子表」的表），開別的 JSON 看不到。
 > 相關說明：[從說明組出](HLO_從說明組出.md)・[說明對帳](HLO_說明對帳.md)・[詞庫與組合規則](HLO_詞庫與組合規則.md)・[說明數值佔位符](HLO_說明數值佔位符.md)　｜　回 [JsonEditor 使用說明](../使用說明/JsonEditor使用說明.md#c11)
 
 <a id="寫法"></a>
 ## 規則檔怎麼寫
 
 
-> 📍 **開啟路徑**：**說明對帳** ▸ **開規則檔**（檔案是 `plugins\hlo\SkillIntroRules.json`，第一次用時找不到會問你要選現有檔案還是建新的）
+> 📍 **開啟路徑**：**說明對帳** ▸ **開規則檔**（檔案是 `plugins\hlo_skill_intro\SkillIntroRules.json`，第一次用時找不到會問你要選現有檔案還是建新的）
 
 規則檔用 JsonEditor 編輯，裡面有兩張表：**詞庫**（認得哪些詞）和 **組合**（哪些詞湊在一起組出什麼組件）。
 
@@ -186,7 +186,7 @@
 | 「攻擊力」「命中」不猜 | 列進沒認出 | 改 SkillText 說明，寫清楚是哪一種 |
 | 長的詞先拆 | 加了「最大生命值的生命量」後，「生命值」不會再從裡面拆出來 | 想讓短詞也算到，就不要加包住它的長詞 |
 | 組合有順序 | 表上排前面的先組；「屬性傷害」排在「傷害」前面 | 新增會互相搶詞的組合時，注意放的位置（用 ↑↓ 調整） |
-| 規則檔位置 | 桌面版直接讀 `D:\HLO\excel工具\JsonEditor\plugins\hlo\SkillIntroRules.json` | 這個檔在 JsonEditor 的 git 裡；補完一批記得 commit，存檔前會自動留 `.bak` 備份 |
+| 規則檔位置 | 桌面版直接讀 `D:\HLO\excel工具\JsonEditor\plugins\hlo_skill_intro\SkillIntroRules.json` | 這個檔在 JsonEditor 的 git 裡；補完一批記得 commit，存檔前會自動留 `.bak` 備份 |
 
 <a id="什麼時候要改程式"></a>
 ## 什麼時候要改程式

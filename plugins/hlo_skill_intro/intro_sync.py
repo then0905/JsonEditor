@@ -1,6 +1,6 @@
 """HLO 擴充：改 SkillData 的值時，自動更新說明（SkillText）裡對應的 {顯示:參照}。
 
-靠編輯器資料層的掛載點 ``manager.hooks["cell_changed"]``（json_data_manager.update_cell）。
+由插件主機的 ``api.on_cell_changed`` 呼叫（見 __init__.register）。
 寫回文字走編輯器既有的跨檔文字服務 ``hooks["text_store"]``（文字檔沒開會在背景開成分頁）。
 """
 from __future__ import annotations
@@ -69,13 +69,6 @@ def on_cell_changed(manager, table: str, row_idx, col: str, _value) -> None:
     if row_idx not in df.index or key_col not in df.columns:
         return
     sync_skill(manager, master_t, norm_cell(df.at[row_idx, key_col]))
-
-
-def install(manager) -> None:
-    """把同步掛到 manager 的 cell_changed（重複呼叫不會掛兩次）。"""
-    lst = manager.hooks.setdefault("cell_changed", [])
-    if on_cell_changed not in lst:
-        lst.append(on_cell_changed)
 
 
 @dataclass

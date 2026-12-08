@@ -146,22 +146,31 @@
   文字類欄位失焦才發 `multi_commit` → 確認（`TableEditor.multi_confirm` 可換替身）→ 每列 `update_cell`。
   換選取時未送出的值直接丟棄。多選時「刪除」刪全部選取。
 
-### 擴充（plugins/）與 HLO 從說明組出
-- 掛載點：`plugins.actions_for(editor)` 回傳 `[(文字, 圖示, 提示, 函式)]`，`TableEditor` 動作列迴圈後加按鈕；
-  擴充出錯一律吞掉（不能讓表開不起來）。只服務 HLO 的功能放 `plugins/hlo/`，**不要塞進 main.py**。
-- `plugins/hlo/`：`intro_rules.py`（純邏輯：詞庫＋組合載入、`tokenize` 拆詞、`compose` 逐句組組件）、`intro_apply.py`（只補不蓋的
-  `plan_apply/apply_plan`、對帳 `reconcile`）、`intro_ui.py`（預覽對話框、對帳視窗）、`settings.py`。
+### 擴充（插件主機 plugin_host.py）與 HLO 從說明組出
+- **編輯器本體不認得任何擴充**（`tests/test_plugin_host.py` 檢查 main.py / json_data_manager.py / plugin_host.py 不出現 hlo）。
+  `plugin_host.get_host()` 啟動時掃 `plugins/<id>/`（打包版在 exe 旁邊，原始檔、不編進 exe），
+  有 `plugin.json`（name / version / description / enabled）的才算擴充；enabled 的 import 後呼叫 `register(api)`。
+- API：`api.add_action(文字, run(editor), when=條件(editor), icon=, tip=)`、`api.on_cell_changed(fn(manager, 表, 列, 欄, 值))`、
+  `api.plugin_id` / `api.plugin_dir`。`TableEditor` 動作列迴圈後問 `get_host().actions_for(self)`；
+  App 第一個視窗把 `host.dispatch_cell_changed` 掛到資料層 `hooks["cell_changed"]`。
+- 載入／when／按鈕執行／監聽出錯一律攔下（狀態列紅字、🧩 清單顯示「載入失敗：原因」），註冊到一半的按鈕不留。
+  模組名＝資料夾名，和已有模組同名會拒絕載入。頂列 🧩 `PluginsDialog`：清單、勾選啟用（改 plugin.json，重開生效）。
+- 打包：`JsonEditor.bat` 不再 `--include-package=plugins`，改 `--include-module=html,…`（擴充會用、主程式沒用到的標準模組要明確帶），
+  部署時主程式 `/MIR /XD plugins`、再把 `plugins/` 複製到 `%DEPLOY%\plugins`（不刪部署版裡自己放的擴充）。
+  驗證打包版：`JsonEditor.exe --check-plugins out.json`（載入並 import 每個子模組，寫結果後結束）。
+- HLO 擴充 `plugins/hlo_skill_intro/`：`__init__.register` 掛「從說明組出」「說明對帳」（when＝`skill_shape`）與 `intro_sync.on_cell_changed`；
+  `intro_rules.py`（詞庫＋組合、`tokenize`、`compose`）、`intro_apply.py`（只補不蓋、對帳）、`intro_placeholders.py`、
+  `intro_sync.py`、`intro_ui.py`、`settings.py`。測試 import 時把 `plugins/` 加進 sys.path、用 `hlo_skill_intro.xxx`。
 - 適用判斷 `skill_shape`：Intro 欄是 text_ref ＋ 有 `SkillOperationDataList` 子表（不寫死檔名）。
-- 規則檔 `plugins/hlo/SkillIntroRules.json`＝`{"詞庫": [...], "組合": [...]}` 兩張表（用編輯器本身維護；舊的單表片語格式會報錯）；路徑存全域
-  config `_plugins.hlo.rules_path`（部署版指向 repo 這份，robocopy 不會蓋掉）。
+- 規則檔 `plugins/hlo_skill_intro/SkillIntroRules.json`＝`{"詞庫": [...], "組合": [...]}` 兩張表（用編輯器本身維護；舊的單表片語格式會報錯）；路徑存全域
+  config `_plugins.hlo.rules_path`（repo 那份優先：部署版旁邊的副本每次部署會被蓋掉）。
   第一次用時 `settings.seed_rules_config` 幫規則檔建編輯器設定（依 Kind 分類、Kind enum、各欄 note），已有設定不動。
 - intro_ui 不 `import main`（主程式以 `__main__` 執行會載第二份），改用 `sys.modules[type(editor).__module__]`
   取 `APP_QSS/_C/_mk_btn`。
 - 說明數值佔位符 `{顯示:參照}`（`intro_placeholders.py`）：從說明組出可把數字換成佔位符（`intro_apply.intro_refs/convert_intro`）；
-  改 Data 自動同步說明（`intro_sync.py`）掛在資料層通用掛載點 `manager.hooks["cell_changed"]`
-  （`json_data_manager.update_cell` 改完呼叫 `fn(manager, 表, 列, 欄, 值)`，出錯吞掉）；`hlo.actions_for` 時 `install`。
+  改 Data 自動同步說明（`intro_sync.py`）經插件主機的 `api.on_cell_changed` 收到通知。
 - 使用說明分開：編輯器本體在 `docs/使用說明/`，擴充每個大功能一個檔在 `docs/擴充說明/`（不要寫回編輯器說明）。
-- 測試：`tests/test_intro_rules.py`、`test_intro_apply.py`、`test_intro_placeholders.py`、`test_intro_sync.py`、
+- 測試：`tests/test_plugin_host.py`、`test_plugin_ui.py`（插件主機）、`test_intro_rules.py`、`test_intro_apply.py`、`test_intro_placeholders.py`、`test_intro_sync.py`、
   `test_intro_ui.py`（offscreen）、`test_intro_real_data.py`（真實 3D 資料對帳，只讀；印出涵蓋率與沒認出排行）。
 
 ---

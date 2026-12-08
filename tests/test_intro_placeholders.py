@@ -6,8 +6,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins"))  # 擴充資料夾
 
-from plugins.hlo.intro_placeholders import (  # noqa: E402
+from hlo_skill_intro.intro_placeholders import (  # noqa: E402
     parse_ref, strip, format_display, resolve, sync_text, make_ref, insert)
 
 

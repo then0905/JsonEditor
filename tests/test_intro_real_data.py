@@ -10,16 +10,17 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins"))  # 擴充資料夾
 sys.stdout.reconfigure(encoding="utf-8")
 
 from json_data_manager import JsonDataManager  # noqa: E402
-from plugins.hlo.intro_rules import load_rules  # noqa: E402
-from plugins.hlo.intro_apply import collect_skills, reconcile, unmatched_ranking  # noqa: E402
+from hlo_skill_intro.intro_rules import load_rules  # noqa: E402
+from hlo_skill_intro.intro_apply import collect_skills, reconcile, unmatched_ranking  # noqa: E402
 
 GAMES = [r"D:\HLO\HolyLand\engine\HLO\Assets\AddressablesAssets\Json",   # 3D（開發目標）
          r"D:\HLO\HLO_IdleGame\Assets\Resources\Json"]                    # 舊版（只讀規格來源）
 GAME = next((g for g in GAMES if os.path.exists(os.path.join(g, "SkillData.json"))), GAMES[0])
-RULES = os.path.join(ROOT, "plugins", "hlo", "SkillIntroRules.json")
+RULES = os.path.join(ROOT, "plugins", "hlo_skill_intro", "SkillIntroRules.json")
 
 
 def main(top=20):

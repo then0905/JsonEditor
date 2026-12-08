@@ -9,8 +9,9 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins"))  # 擴充資料夾
 
-from plugins.hlo.intro_rules import (  # noqa: E402
+from hlo_skill_intro.intro_rules import (  # noqa: E402
     parse_number, rules_from_tables, load_rules, compose, tokenize, WORDS_TABLE, COMBOS_TABLE)
 
 
@@ -239,7 +240,7 @@ def test_load_rules_file_formats():
 
 
 def test_repo_rules_file_loads_clean():
-    rules, errs = load_rules(os.path.join(ROOT, "plugins", "hlo", "SkillIntroRules.json"))
+    rules, errs = load_rules(os.path.join(ROOT, "plugins", "hlo_skill_intro", "SkillIntroRules.json"))
     assert errs == [], errs
     assert len(rules.words) > 100 and len(rules.combos) >= 5
 

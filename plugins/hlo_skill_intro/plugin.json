@@ -1,0 +1,6 @@
+{
+  "name": "HLO 技能說明組出",
+  "version": "1.0.0",
+  "description": "SkillData 專用：從技能說明（Intro）拆詞組出組件、說明對帳、說明數值佔位符與改 Data 自動同步說明",
+  "enabled": true
+}

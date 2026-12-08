@@ -10,6 +10,7 @@ import tempfile
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins"))  # 擴充資料夾
 sys.path.insert(0, HERE)
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
@@ -17,9 +18,8 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 app = QApplication.instance() or QApplication([])
 
 import main as M  # noqa: E402
-import plugins  # noqa: E402
-import plugins.hlo as hlo  # noqa: E402
-from plugins.hlo import settings  # noqa: E402
+import plugin_host  # noqa: E402
+from hlo_skill_intro import settings  # noqa: E402
 from json_data_manager import JsonDataManager  # noqa: E402
 from test_intro_apply import make_env, skill, comp  # noqa: E402
 
@@ -47,18 +47,24 @@ def test_buttons_only_on_skill_shape():
 
 
 def test_plugin_exception_does_not_break_editor():
-    mgr = make_env([skill("A", [comp("A", "Damage")])], {})
-    orig = hlo.actions_for
-
-    def boom(_ed):
-        raise RuntimeError("壞掉")
-    hlo.actions_for = boom
+    import tempfile as _t
+    base = _t.mkdtemp()
+    d = os.path.join(base, "broken_when_plugin")
+    os.makedirs(d)
+    with open(os.path.join(d, "plugin.json"), "w", encoding="utf-8") as f:
+        f.write('{"name": "壞掉的條件"}')
+    with open(os.path.join(d, "__init__.py"), "w", encoding="utf-8") as f:
+        f.write("def register(api):\n    api.add_action('壞', lambda ed: None, when=lambda ed: 1 / 0)\n")
+    host = plugin_host.PluginHost([base])
+    host.load()
+    old = plugin_host.get_host()
+    plugin_host.set_host(host)
     try:
+        mgr = make_env([skill("A", [comp("A", "Damage")])], {})
         ed = M.TableEditor("SkillData", mgr)
-        assert "從說明組出" not in _btn_texts(ed) and "新增" in _btn_texts(ed)
-        assert plugins.actions_for(ed) == []
+        assert "壞" not in _btn_texts(ed) and "新增" in _btn_texts(ed)
     finally:
-        hlo.actions_for = orig
+        plugin_host.set_host(old)
 
 
 def test_rules_path_saved_globally():
@@ -92,15 +98,15 @@ def test_rules_config_seeded_once_not_overwritten():
 
 
 def test_new_rules_file_uses_two_tables():
-    from plugins.hlo.intro_rules import load_rules
+    from hlo_skill_intro.intro_rules import load_rules
     p = os.path.join(tempfile.mkdtemp(), "SkillIntroRules.json")
     settings.write_empty_rules(p)
     rules, errs = load_rules(p)
     assert errs == [] and rules.words == [] and rules.combos == []
 
 
-from plugins.hlo import intro_ui  # noqa: E402
-from plugins.hlo.intro_rules import rules_from_tables, WORDS_TABLE, COMBOS_TABLE  # noqa: E402
+from hlo_skill_intro import intro_ui  # noqa: E402
+from hlo_skill_intro.intro_rules import rules_from_tables, WORDS_TABLE, COMBOS_TABLE  # noqa: E402
 
 SUB = "SkillData.SkillOperationDataList"
 
@@ -193,10 +199,10 @@ def _text(tm, key):
     return str(df.loc[df["TextID"] == key, "TextContent"].iloc[0])
 
 
-def test_opening_skill_table_installs_intro_sync():
-    from plugins.hlo import intro_sync
-    ed, _ = _editor([skill("A", [comp("A", "Damage")])], {"TM_A_Intro": "造成傷害"})
-    assert intro_sync.on_cell_changed in ed.manager.hooks.get("cell_changed", [])
+def test_hlo_plugin_registers_sync_listener():
+    from hlo_skill_intro import intro_sync
+    host = plugin_host.get_host()
+    assert any(fn is intro_sync.on_cell_changed for _pid, fn in host._cell_listeners)
 
 
 def test_compose_converts_intro_numbers_to_placeholders():
@@ -229,7 +235,7 @@ def test_click_exception_is_reported_not_raised():
         raise RuntimeError("測試用錯誤")
     intro_ui.open_compose = boom
     try:
-        slot = next(f for t, _i, _tip, f in plugins.actions_for(ed) if t == "從說明組出")
+        slot = next(f for t, _i, _tip, f in plugin_host.get_host().actions_for(ed) if t == "從說明組出")
         slot()                                  # 不可往外拋
         assert any("擴充出錯" in m for m in msgs)
     finally:

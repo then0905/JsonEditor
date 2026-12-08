@@ -1,6 +1,6 @@
 # 🧩 HLO 擴充：從說明組出
 
-> 這是 JsonEditor 的 **HLO 擴充**（程式在 `plugins/hlo/`），只在 **SkillData** 出現（有「Intro 文字參照欄＋SkillOperationDataList 子表」的表），開別的 JSON 看不到。
+> 這是 JsonEditor 的 **HLO 擴充**（程式在 `plugins/hlo_skill_intro/`），只在 **SkillData** 出現（有「Intro 文字參照欄＋SkillOperationDataList 子表」的表），開別的 JSON 看不到。
 > 相關說明：[從說明組出](HLO_從說明組出.md)・[說明對帳](HLO_說明對帳.md)・[詞庫與組合規則](HLO_詞庫與組合規則.md)・[說明數值佔位符](HLO_說明數值佔位符.md)　｜　回 [JsonEditor 使用說明](../使用說明/JsonEditor使用說明.md#c11)
 
 ## 操作

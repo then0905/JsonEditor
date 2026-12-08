@@ -7,12 +7,13 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins"))  # 擴充資料夾
 sys.path.insert(0, HERE)
 
 from json_data_manager import JsonDataManager  # noqa: E402
 from text_store import TextStore, norm_path  # noqa: E402
 from test_intro_apply import make_env, skill, comp, SUB  # noqa: E402
-from plugins.hlo import intro_sync  # noqa: E402
+from hlo_skill_intro import intro_sync  # noqa: E402
 
 
 def env(skills, texts):
@@ -22,7 +23,7 @@ def env(skills, texts):
     tm.load_json(tp)
     store = TextStore(lambda p: tm if norm_path(p) == norm_path(tp) else None, lambda p: None)
     mgr.hooks["text_store"] = store
-    intro_sync.install(mgr)
+    mgr.hooks["cell_changed"] = [intro_sync.on_cell_changed]   # 編輯器裡由插件主機轉發
     return mgr, tm
 
 
@@ -70,10 +71,8 @@ def test_plain_intro_and_other_columns_untouched():
     assert not tm.dirty                       # 說明沒寫目標數佔位符 → 不用寫回
 
 
-def test_install_is_idempotent_and_hook_errors_are_swallowed():
+def test_hook_errors_are_swallowed():
     mgr, tm = env(SKILLS, TEXTS)
-    intro_sync.install(mgr)
-    assert mgr.hooks["cell_changed"].count(intro_sync.on_cell_changed) == 1
 
     def boom(*_a):
         raise RuntimeError("測試")
