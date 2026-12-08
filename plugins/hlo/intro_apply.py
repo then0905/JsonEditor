@@ -13,6 +13,7 @@ import pandas as pd
 
 from json_data_manager import new_row_defaults
 
+from .intro_placeholders import insert, make_ref
 from .intro_rules import Composed, compose
 
 SUB_NAME = "SkillOperationDataList"
@@ -82,13 +83,25 @@ class CompPlan:
 
 
 @dataclass
+class IntroNum:
+    """說明裡要換成佔位符的一個數字（座標是去掉佔位符後的純文字）。"""
+    start: int
+    end: int
+    display: str
+    comp: int | None                    # 對應 plan.comps 的序號；None＝技能欄位
+    field: str
+    checked: bool = True
+
+
+@dataclass
 class ApplyPlan:
     skill: list[Change] = field(default_factory=list)
     comps: list[CompPlan] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    intro: list[IntroNum] = field(default_factory=list)
 
     def count(self) -> int:
-        n = sum(1 for c in self.skill if c.checked)
+        n = sum(1 for c in self.skill if c.checked) + sum(1 for x in self.intro if x.checked)
         for cp in self.comps:
             if cp.row_idx is None:
                 n += 1 if cp.checked else 0
@@ -171,7 +184,57 @@ def plan_apply(master: dict, comp_rows: list[tuple[int, dict]], composed: Compos
                     ch.checked = True
                 cp.changes.append(ch)
         p.comps.append(cp)              # 配到但不用改的也列出（預覽顯示「已有」）
+    p.intro = [IntroNum(n.start, n.end, n.display, n.comp, n.field) for n in composed.numbers]
     return p
+
+
+def intro_refs(plan: ApplyPlan, comp_rows: list[tuple[int, dict]]) -> list[str | None]:
+    """每個 plan.intro 數字的參照（照「套用後」的組件順序算第幾個，新組件接在最後）；
+    沒勾的數字、或它的新組件沒勾 → None。"""
+    final = [norm_cell(r.get(CID)) for _i, r in comp_rows]
+    row_pos = {idx: i for i, (idx, _r) in enumerate(comp_rows)}
+    pos_of = {}
+    for i, cp in enumerate(plan.comps):
+        if cp.row_idx is not None:
+            pos_of[i] = row_pos.get(cp.row_idx)
+        elif cp.checked:
+            pos_of[i] = len(final)
+            final.append(cp.comp_id)
+    out = []
+    for n in plan.intro:
+        if not n.checked:
+            out.append(None)
+        elif n.comp is None:
+            out.append(make_ref(None, 0, n.field, n.display))
+        else:
+            at = pos_of.get(n.comp)
+            if at is None:
+                out.append(None)        # 新組件沒勾：不轉，免得指到不存在的組件
+            else:
+                cid = final[at]
+                out.append(make_ref(cid, final[:at + 1].count(cid), n.field, n.display))
+    return out
+
+
+def convert_intro(raw: str, plan: ApplyPlan, comp_rows: list[tuple[int, dict]]) -> str:
+    """把勾選的數字換成 {顯示:參照}。"""
+    refs = intro_refs(plan, comp_rows)
+    return insert(raw, [(n.start, n.end, r) for n, r in zip(plan.intro, refs) if r])
+
+
+def skill_data(manager, table: str, pk_value: str) -> tuple[dict | None, list[dict]]:
+    """→ (母列 dict, 這筆技能的組件 dict 清單（資料順序）)；找不到技能回 (None, [])。"""
+    shape = skill_shape(manager, table)
+    if shape is None:
+        return None, []
+    pk, sub_name, fk = shape
+    df = manager.tables[table]
+    hits = df.index[df[pk].astype(str) == str(pk_value)]
+    if hits.empty:
+        return None, []
+    sdf = manager.sub_tables[f"{table}.{sub_name}"]
+    mine = sdf[sdf[fk].astype(str) == str(pk_value)]
+    return dict(df.loc[hits[0]]), [dict(r) for _i, r in mine.iterrows()]
 
 
 def apply_plan(manager, table: str, pk_value: str, plan: ApplyPlan) -> tuple[int, int]:

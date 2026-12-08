@@ -733,6 +733,12 @@ class JsonDataManager:
             self.dirty = True
             self.dirty_cells.add((table_name, row_idx, col_name))
             self.validator.on_cell_edited(table_name, row_idx, col_name)
+            # 掛載點：擴充可在 hooks["cell_changed"] 放 fn(manager, 表, 列, 欄, 新值)；出錯一律吞掉
+            for fn in list(self.hooks.get("cell_changed") or []):
+                try:
+                    fn(self, table_name, row_idx, col_name, value)
+                except Exception:
+                    pass
 
     # ──────────────────────────────────────────────
     # Column management

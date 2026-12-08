@@ -111,7 +111,8 @@ def W(word, kind, value="", extra=""):
 
 UI_WORDS = [W("造成", "動作"), W("附帶", "動作"), W("回復", "動作"), W("傷害", "名詞"),
             W("生命值", "名詞"), W("一名友軍", "目標", "1"), W("最多{N}名", "目標"),
-            W("{N}秒", "秒"), W("暈眩", "效果", "CrowdControl:Stun")]
+            W("{N}秒", "秒"), W("暈眩", "效果", "CrowdControl:Stun"), W("{x}%", "百分比"),
+            W("持續{N}秒", "秒"), W("緩速", "效果", "Debuff:SpeedSlow")]
 UI_COMBOS = [{"ComboID": "傷害", "Needs": "造成;傷害", "Component": "Damage", "OncePerClause": True},
              {"ComboID": "治療", "Needs": "回復;生命值", "Component": "Health", "OncePerClause": True}]
 
@@ -174,6 +175,50 @@ def test_compose_dialog_highlights():
     html = dlg.intro_html
     assert f"background:{intro_ui.HIT_BG}" in html and ">造成</span>" in html and ">傷害</span>" in html
     assert f"background:{intro_ui.MISS_BG}" in html and "召喚一隻狼" in html
+
+
+def _with_text_store(ed):
+    from text_store import TextStore, norm_path
+    mgr = ed.manager
+    tp = os.path.join(os.path.dirname(mgr.json_path), "SkillText.json")
+    tm = JsonDataManager(config_path=mgr.config_path)
+    tm.load_json(tp)
+    mgr.hooks["text_store"] = TextStore(lambda p: tm if norm_path(p) == norm_path(tp) else None,
+                                        lambda p: None)
+    return tm
+
+
+def _text(tm, key):
+    df = tm.tables["SkillText"]
+    return str(df.loc[df["TextID"] == key, "TextContent"].iloc[0])
+
+
+def test_opening_skill_table_installs_intro_sync():
+    from plugins.hlo import intro_sync
+    ed, _ = _editor([skill("A", [comp("A", "Damage")])], {"TM_A_Intro": "造成傷害"})
+    assert intro_sync.on_cell_changed in ed.manager.hooks.get("cell_changed", [])
+
+
+def test_compose_converts_intro_numbers_to_placeholders():
+    ed, msgs = _editor([skill("A", [comp("A", "Damage")])],
+                       {"TM_A_Intro": "造成傷害，並緩速15%，持續2.5秒"})
+    tm = _with_text_store(ed)
+    dlg = intro_ui.ComposeDialog(ed, UI_RULES(), [])
+    assert [(n.display, n.checked) for n in dlg.plan.intro] == [("15%", True), ("2.5秒", True)]
+    assert "{15%:Debuff}" in dlg.intro_preview(dlg.plan.intro[0])
+    dlg.apply()
+    assert _text(tm, "TM_A_Intro") == "造成傷害，並緩速{15%:Debuff}，持續{2.5秒:Debuff}"
+    assert any("說明" in m and "佔位符" in m for m in msgs)
+
+
+def test_compose_unchecked_numbers_stay_plain():
+    ed, _ = _editor([skill("A", [comp("A", "Damage")])], {"TM_A_Intro": "造成傷害，並緩速15%，持續2.5秒"})
+    tm = _with_text_store(ed)
+    dlg = intro_ui.ComposeDialog(ed, UI_RULES(), [])
+    for n in dlg.plan.intro:
+        dlg.set_checked(n, False)
+    dlg.apply()
+    assert _text(tm, "TM_A_Intro") == "造成傷害，並緩速15%，持續2.5秒" and not tm.dirty
 
 
 def test_click_exception_is_reported_not_raised():
@@ -268,6 +313,36 @@ def test_reconcile_dialog_double_click_navigates():
     dlg.t_comp.cellDoubleClicked.emit(0, 1)
     rep = next(r for r in dlg.reports if r.skill_id == sid)
     assert nav == [("SkillData", False, rep.row_idx, None)]
+
+
+def test_compose_preview_follows_new_component_checks():
+    ed, _ = _editor([skill("A", [comp("A", "Debuff", InfluenceStatus="Bleeding")])],
+                    {"TM_A_Intro": "緩速15%"})
+    dlg = intro_ui.ComposeDialog(ed, UI_RULES(), [])
+    n = dlg.plan.intro[0]
+    assert dlg.intro_preview(n) == "{15%:Debuff#2}"
+    new_cp = next(cp for cp in dlg.plan.comps if cp.row_idx is None)
+    dlg.set_checked(new_cp, False)
+    assert dlg.intro_preview(n) == "（不轉換）"
+
+
+def test_reconcile_stale_tab_and_sync_all():
+    ed, _ = _editor([skill("A", [comp("A", "Damage", EffectValue=1.5)]),
+                     skill("B", [comp("B", "Damage", EffectValue=1.0)])],
+                    {"TM_A_Intro": "造成{135%:Damage}傷害", "TM_B_Intro": "造成{100%:Damage}傷害，回復{30%:Health}"},
+                    select=None)
+    tm = _with_text_store(ed)
+    rp = os.path.join(tempfile.mkdtemp(), "r.json")
+    with open(rp, "w", encoding="utf-8") as f:
+        json.dump(REC_RULES, f, ensure_ascii=False)
+    dlg = intro_ui.ReconcileDialog(ed, rp, lambda *a: None)
+    rows = [[dlg.t_stale.item(r, c).text() for c in (0, 2, 3)] for r in range(dlg.t_stale.rowCount())]
+    assert ["A", "135%", "150%"] in rows
+    assert any(r[0] == "B" and "Health" in dlg.t_stale.item(i, 4).text() for i, r in enumerate(rows))
+    assert dlg.sync_all(confirm=False) == 1
+    assert _text(tm, "TM_A_Intro") == "造成{150%:Damage}傷害"
+    left = [dlg.t_stale.item(r, 0).text() for r in range(dlg.t_stale.rowCount())]
+    assert left == ["B"]                  # 對不到資料的仍列出，不會被改
 
 
 def test_reconcile_job_filter_and_rerun():

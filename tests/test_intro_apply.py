@@ -184,7 +184,8 @@ def W(word, kind, value="", extra=""):
 
 RULES = {
     WORDS_TABLE: [W("造成", "動作"), W("傷害", "名詞"), W("緩速", "效果", "Debuff:SpeedSlow"),
-                  W("最多{N}名", "目標")],
+                  W("最多{N}名", "目標"), W("{x}%", "百分比"), W("{N}秒", "秒"), W("持續{N}秒", "秒"),
+                  W("吟唱{N}秒", "技能欄位", "ChantTime")],
     COMBOS_TABLE: [{"ComboID": "傷害", "Needs": "造成;傷害", "Component": "Damage",
                     "OncePerClause": True}],
 }
@@ -230,6 +231,66 @@ def test_unmatched_ranking():
     rep = _reports([skill("A", [comp("A", "Damage")]), skill("B", [comp("B", "Damage")])],
                    {"TM_A_Intro": "造成傷害，召喚一隻狼", "TM_B_Intro": "召喚一隻狼，吸血"})
     assert unmatched_ranking(list(rep.values())) == [("召喚一隻狼", 2), ("吸血", 1)]
+
+
+from plugins.hlo.intro_rules import compose  # noqa: E402
+from plugins.hlo.intro_apply import convert_intro, skill_data  # noqa: E402
+
+
+def _plan_for(mgr, sid, text):
+    rules, _ = rules_from_tables(RULES[WORDS_TABLE], RULES[COMBOS_TABLE])
+    _, m = master_of(mgr, sid)
+    rows = rows_of(mgr, sid)
+    return plan_apply(m, rows, compose(text, rules), *cols(mgr)), rows
+
+
+def test_plan_lists_numbers_to_convert():
+    mgr = make_env([skill("A", [comp("A", "Damage")])], {})
+    p, _rows = _plan_for(mgr, "A", "造成傷害，並緩速15%，持續2.5秒")
+    assert [(n.display, n.comp, n.field, n.checked) for n in p.intro] == [
+        ("15%", 1, "EffectValue", True), ("2.5秒", 1, "EffectDurationTime", True)]
+    before = p.count()
+    p.intro[0].checked = False
+    assert p.count() == before - 1
+
+
+def test_convert_intro_uses_final_component_order():
+    mgr = make_env([skill("A", [comp("A", "Damage")])], {})
+    text = "最多五名造成傷害，並緩速15%，持續2.5秒，吟唱2秒"
+    p, rows = _plan_for(mgr, "A", text)
+    assert convert_intro(text, p, rows) == (
+        "最多{五名:Damage}造成傷害，並緩速{15%:Debuff}，持續{2.5秒:Debuff}，吟唱{2秒:技能.ChantTime}")
+
+
+def test_convert_intro_skips_unchecked_new_component_and_unchecked_numbers():
+    mgr = make_env([skill("A", [comp("A", "Damage")])], {})
+    text = "最多五名造成傷害，並緩速15%，持續2.5秒"
+    p, rows = _plan_for(mgr, "A", text)
+    next(cp for cp in p.comps if cp.comp_id == "Debuff").checked = False
+    p.intro[0].checked = False                 # 五名
+    assert convert_intro(text, p, rows) == text
+
+
+def test_convert_intro_numbers_second_same_component():
+    mgr = make_env([skill("A", [comp("A", "Debuff", InfluenceStatus="Bleeding"),
+                                comp("A", "Debuff", InfluenceStatus="SpeedSlow")])], {})
+    p, rows = _plan_for(mgr, "A", "緩速15%")
+    assert convert_intro("緩速15%", p, rows) == "緩速{15%:Debuff#2}"
+
+
+def test_convert_intro_keeps_existing_placeholders():
+    mgr = make_env([skill("A", [comp("A", "Debuff", InfluenceStatus="SpeedSlow")])], {})
+    raw = "緩速{15%:Debuff}，持續2.5秒"
+    p, rows = _plan_for(mgr, "A", raw)
+    assert convert_intro(raw, p, rows) == "緩速{15%:Debuff}，持續{2.5秒:Debuff}"
+
+
+def test_skill_data_returns_master_and_components_in_order():
+    mgr = make_env([skill("A", [comp("A", "Damage"), comp("A", "Debuff")], ChantTime=2),
+                    skill("B", [comp("B", "Health")])], {})
+    master, comps = skill_data(mgr, "SkillData", "A")
+    assert master["SkillID"] == "A" and [c["SkillComponentID"] for c in comps] == ["Damage", "Debuff"]
+    assert skill_data(mgr, "SkillData", "Z") == (None, [])
 
 
 if __name__ == "__main__":

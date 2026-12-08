@@ -1,0 +1,207 @@
+"""HLO 擴充：說明數值佔位符（無 Qt、無 pandas）。
+
+說明裡寫 ``{顯示文字:參照}``，例如「造成{135%:Damage}傷害」：
+- 人看得到數字（135%），擴充能從說明拆出數值；
+- 遊戲顯示時把整個 {…} 換成 Data 的值，數值只要改 Data。
+
+參照寫法：
+  ``Damage``            第 1 個 Damage 組件；欄位依顯示文字的單位決定（見 UNIT_FIELD）
+  ``Debuff#2``          第 2 個 Debuff
+  ``Damage.Bonus``      指定欄位
+  ``技能.ChantTime``    技能本身的欄位
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+PH_RX = re.compile(r"\{([^{}:]+):([^{}]+)\}")
+SKILL_PREFIX = "技能."
+UNIT_FIELD = {"%": "EffectValue", "秒": "EffectDurationTime",
+              "名": "TargetCount", "人": "TargetCount", "位": "TargetCount", "個": "TargetCount"}
+_NUM_RX = re.compile(r"\d+(?:\.\d+)?|[零一二兩三四五六七八九十]+")
+_REF_RX = re.compile(r"([A-Za-z_]\w*)(?:#(\d+))?(?:\.([A-Za-z_]\w*))?")
+
+
+@dataclass
+class Ref:
+    target: str                 # 組件 ID；技能欄位時為 ""
+    index: int                  # 第幾個同名組件（1 起算）
+    field: str
+    is_skill: bool = False
+
+
+@dataclass
+class Placeholder:
+    raw_start: int
+    raw_end: int
+    plain_start: int
+    plain_end: int
+    display: str
+    ref: str
+
+
+@dataclass
+class SyncResult:
+    text: str
+    changes: list[tuple[str, str]] = field(default_factory=list)    # (原顯示, 新顯示)
+    errors: list[str] = field(default_factory=list)
+
+
+def _parse_number(s):
+    from .intro_rules import parse_number
+    return parse_number(s)
+
+
+def split_number(display: str):
+    """→ (數字前的字, 數字, 數字後的字)；沒數字回 None。"""
+    m = _NUM_RX.search(display or "")
+    if not m:
+        return None
+    return display[:m.start()], m.group(0), display[m.end():]
+
+
+def default_field(display: str) -> str:
+    parts = split_number(display)
+    unit = parts[2][:1] if parts else ""
+    return UNIT_FIELD.get(unit, "")
+
+
+def parse_ref(ref: str, display: str) -> Ref | None:
+    ref = (ref or "").strip()
+    if ref.startswith(SKILL_PREFIX):
+        f = ref[len(SKILL_PREFIX):].strip()
+        return Ref("", 0, f, True) if re.fullmatch(r"[A-Za-z_]\w*", f) else None
+    m = _REF_RX.fullmatch(ref)
+    if not m:
+        return None
+    f = m.group(3) or default_field(display)
+    if not f:
+        return None
+    return Ref(m.group(1), int(m.group(2) or 1), f)
+
+
+def strip(raw: str) -> tuple[str, list[Placeholder]]:
+    """→ (把 {顯示:參照} 換回顯示文字的純文字, 佔位符清單)。"""
+    raw = raw or ""
+    out, phs, pos = [], [], 0
+    plain_len = 0
+    for m in PH_RX.finditer(raw):
+        out.append(raw[pos:m.start()])
+        plain_len += m.start() - pos
+        disp = m.group(1)
+        phs.append(Placeholder(m.start(), m.end(), plain_len, plain_len + len(disp), disp, m.group(2).strip()))
+        out.append(disp)
+        plain_len += len(disp)
+        pos = m.end()
+    out.append(raw[pos:])
+    return "".join(out), phs
+
+
+def _fmt(v: float) -> str:
+    v = round(float(v), 6)
+    return str(int(v)) if v.is_integer() else f"{v:.6f}".rstrip("0").rstrip(".")
+
+
+def _scale(display: str) -> float:
+    parts = split_number(display)
+    return 100.0 if parts and parts[2].startswith("%") else 1.0
+
+
+def display_value(display: str):
+    """顯示文字代表的資料值（135% → 1.35、五名 → 5）；讀不出來回 None。"""
+    parts = split_number(display)
+    if not parts:
+        return None
+    n = _parse_number(parts[1])
+    return None if n is None else n / _scale(display)
+
+
+def format_display(display: str, value) -> str:
+    parts = split_number(display)
+    if not parts:
+        return display
+    return f"{parts[0]}{_fmt(float(value) * _scale(display))}{parts[2]}"
+
+
+def _to_float(v):
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        f = float(str(v).strip())
+    except ValueError:
+        return None
+    return None if f != f else f
+
+
+def resolve(ref: Ref | None, master: dict, comps: list[dict]):
+    """參照到的資料值（數字）；找不到組件、欄位空白或不是數字回 None。"""
+    if ref is None:
+        return None
+    if ref.is_skill:
+        v = _to_float((master or {}).get(ref.field))
+    else:
+        same = [c for c in comps or [] if str(c.get("SkillComponentID", "")).strip() == ref.target]
+        if ref.index < 1 or ref.index > len(same):
+            return None
+        v = _to_float(same[ref.index - 1].get(ref.field))
+    if v is None:
+        return None
+    return int(v) if v.is_integer() else v
+
+
+def sync_text(raw: str, master: dict, comps: list[dict]) -> SyncResult:
+    """把每個 {顯示:參照} 的數字改成 Data 的值；數值相同就不動（「五名」不會被改成「5名」）。"""
+    res = SyncResult(raw or "")
+    _plain, phs = strip(raw)
+    out, pos = [], 0
+    for p in phs:
+        out.append(raw[pos:p.raw_start])
+        pos = p.raw_end
+        ref = parse_ref(p.ref, p.display)
+        val = resolve(ref, master, comps)
+        if val is None:
+            res.errors.append(f"「{{{p.display}:{p.ref}}}」對不到資料（找不到 {p.ref}，或那格不是數字）")
+            out.append(raw[p.raw_start:p.raw_end])
+            continue
+        cur = display_value(p.display)
+        if cur is not None and abs(cur - val) < 1e-9:
+            out.append(raw[p.raw_start:p.raw_end])
+            continue
+        new_disp = format_display(p.display, val)
+        res.changes.append((p.display, new_disp))
+        out.append(f"{{{new_disp}:{p.ref}}}")
+    out.append(raw[pos:])
+    res.text = "".join(out)
+    return res
+
+
+def make_ref(comp_id: str | None, index: int, field_name: str, display: str) -> str:
+    if comp_id is None:
+        return SKILL_PREFIX + field_name
+    ref = comp_id + (f"#{index}" if index > 1 else "")
+    if field_name != default_field(display):
+        ref += f".{field_name}"
+    return ref
+
+
+def insert(raw: str, items: list[tuple[int, int, str]]) -> str:
+    """把純文字座標 (起, 迄, 參照) 的數字包成 {顯示:參照}；已在佔位符裡的跳過。"""
+    raw = raw or ""
+    _plain, phs = strip(raw)
+    # 純文字座標 → 原文座標：佔位符以外的字一對一，位移量累加
+    def to_raw(pos):
+        shift = 0
+        for p in phs:
+            if p.plain_end <= pos:
+                shift += (p.raw_end - p.raw_start) - (p.plain_end - p.plain_start)
+        return pos + shift
+    ok = []
+    for s, e, ref in items:
+        if any(s < p.plain_end and p.plain_start < e for p in phs):
+            continue
+        ok.append((to_raw(s), to_raw(e), ref))
+    out = raw
+    for s, e, ref in sorted(ok, reverse=True):
+        out = f"{out[:s]}{{{out[s:e]}:{ref}}}{out[e:]}"
+    return out

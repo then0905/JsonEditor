@@ -178,6 +178,39 @@ def test_clause_breakdown_for_display():
     assert c.clauses[0].made == ["Damage"] and c.clauses[1].made == []
 
 
+def nums(c):
+    return [(n.display, n.comp, n.field) for n in c.numbers]
+
+
+def test_numbers_record_where_each_value_went():
+    c = compose("對最多五名造成傷害，並緩速15%，持續2.5秒", RS())
+    assert nums(c) == [("五名", 0, "TargetCount"), ("15%", 1, "EffectValue"),
+                       ("2.5秒", 1, "EffectDurationTime")]
+    text = "對最多五名造成傷害，並緩速15%，持續2.5秒"
+    assert [text[n.start:n.end] for n in c.numbers] == ["五名", "15%", "2.5秒"]
+
+
+def test_numbers_skill_field_and_within_seconds():
+    c = compose("吟唱2秒，造成傷害", RS())
+    assert nums(c) == [("2秒", None, "ChantTime")]
+    c = compose("180秒內，提升移動速度", RS())
+    assert nums(c) == [("180秒", 0, "EffectDurationTime")]
+
+
+def test_numbers_skip_condition_and_overwritten():
+    c = compose("15%機率造成傷害", RS())
+    assert nums(c) == []
+    c = compose("造成傷害，持續2秒，持續3秒", RS())
+    assert nums(c) == [("3秒", 0, "EffectDurationTime")]
+
+
+def test_compose_reads_through_placeholders():
+    c = compose("造成傷害，並緩速{15%:Debuff}，持續{2.5秒:Debuff}", RS())
+    assert c.text == "造成傷害，並緩速15%，持續2.5秒"
+    assert c.components[1]["EffectValue"] == 0.15 and c.components[1]["EffectDurationTime"] == 2.5
+    assert [c.text[s:e] for s, e, _t in c.hits][-2:] == ["15%", "持續2.5秒"]
+
+
 def test_bad_rows_reported_others_work():
     rules, errs = rules_from_tables(
         WORDS + [W("", "名詞"), W("亂", "亂類"), W("秒數", "秒"), W("怪", "效果"),

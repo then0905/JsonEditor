@@ -20,6 +20,8 @@ import json
 import re
 from dataclasses import dataclass, field
 
+from .intro_placeholders import UNIT_FIELD, strip as strip_placeholders
+
 WORDS_TABLE = "詞庫"
 COMBOS_TABLE = "組合"
 NEEDS_REWRITE = "要改寫"
@@ -132,6 +134,8 @@ class Token:
     start: int
     end: int
     number: object = None
+    nstart: int = -1                        # 數字本身在說明裡的位置（有數字的詞才有）
+    nend: int = -1
 
     @property
     def kind(self) -> str:
@@ -148,7 +152,19 @@ class Clause:
 
 
 @dataclass
+class NumRef:
+    """說明裡的一個數字被填到哪：comp＝組件序號（None＝技能欄位），field＝欄位。"""
+    start: int
+    end: int
+    display: str                            # 數字＋單位，例「135%」「2.5秒」「五名」
+    comp: int | None
+    field: str
+
+
+@dataclass
 class Composed:
+    text: str = ""                          # 拆詞用的純文字（佔位符已換回顯示文字）
+    numbers: list[NumRef] = field(default_factory=list)
     skill_fields: dict[str, object] = field(default_factory=dict)
     components: list[dict[str, object]] = field(default_factory=list)
     origins: list[str] = field(default_factory=list)
@@ -268,8 +284,9 @@ def tokenize(text: str, rules: RuleSet, offset: int = 0) -> list[Token]:
             s, e = m.span()
             if e <= s or any(taken[s:e]):
                 continue
-            n = None
+            n, ns, ne = None, -1, -1
             if w.has_number:
+                ns, ne = m.start(1) + offset, m.end(1) + offset
                 n = parse_number(m.group(1))
                 if n is None:
                     continue
@@ -277,7 +294,7 @@ def tokenize(text: str, rules: RuleSet, offset: int = 0) -> list[Token]:
                     n = _num_out(n / 100)
             for k in range(s, e):
                 taken[k] = True
-            out.append(Token(w, s + offset, e + offset, n))
+            out.append(Token(w, s + offset, e + offset, n, ns, ne))
     out.sort(key=lambda t: t.start)
     return out
 
@@ -385,8 +402,9 @@ def _nearest(made, tok: Token):
 
 
 def compose(text: str, rules: RuleSet) -> Composed:
-    text = text or ""
-    c = Composed()
+    text, _phs = strip_placeholders(text or "")
+    c = Composed(text=text)
+    pending: list[tuple[Token, dict | None, str]] = []      # (數字詞, 組件或 None＝技能, 欄位)
     skill_mods: list[Token] = []
     last_actions: list[Token] = []
     for off, body in _clauses(text):
@@ -417,13 +435,16 @@ def compose(text: str, rules: RuleSet) -> Composed:
                 near = _nearest(made, t) or (c.components[-1] if c.components else None)
                 if t.kind == "秒" and near is not None:
                     near["EffectDurationTime"] = t.number
+                    pending.append((t, near, "EffectDurationTime"))
                 elif t.kind == "百分比" and near is not None:
                     near["EffectValue"] = t.number
+                    pending.append((t, near, "EffectValue"))
                 elif t.kind == "多段":
                     made += [[(t.start, t.end), {"SkillComponentID": "MultipleDamage"}, t.word.word]
                              for _ in range(max(0, int(t.number) - 1))]
                 elif t.kind == "技能欄位":
                     c.skill_fields[t.word.value] = t.number
+                    pending.append((t, None, t.word.value))
                 elif t.kind in ("目標", "條件", "秒內"):
                     skill_mods.append(t)
         if not made and not any(t.kind in _MODIFIER for t in real):
@@ -433,17 +454,43 @@ def compose(text: str, rules: RuleSet) -> Composed:
                                 [_label(m[1]) for m in made]))
         c.components += [m[1] for m in made]
         c.origins += [m[2] for m in made]
-    _apply_skill_mods(c, skill_mods)
+    _apply_skill_mods(c, skill_mods, pending)
+    c.numbers = _number_refs(c, pending)
     c.unmatched.sort()
     return c
 
 
-def _apply_skill_mods(c: Composed, mods: list[Token]):
+def _number_refs(c: Composed, pending) -> list[NumRef]:
+    """每個數字最後填到哪；被後面的數字蓋掉的不算。"""
+    pos = {id(comp): i for i, comp in enumerate(c.components)}
+    last = {}
+    for t, comp, fname in pending:
+        if t.nstart < 0:
+            continue
+        if comp is None:
+            ok, key = c.skill_fields.get(fname) == t.number, (None, fname)
+        else:
+            if id(comp) not in pos:
+                continue
+            ok, key = comp.get(fname) == t.number, (pos[id(comp)], fname)
+        if not ok:
+            continue
+        end = t.nend + (1 if c.text[t.nend:t.nend + 1] in UNIT_FIELD else 0)
+        last[key] = NumRef(t.nstart, end, c.text[t.nstart:end], key[0], fname)
+    return sorted(last.values(), key=lambda n: n.start)
+
+
+def _apply_skill_mods(c: Composed, mods: list[Token], pending: list):
     for t in mods:
         if t.kind == "目標":
             n = t.number if t.number is not None else _value(t.word.value)
+            first = None
             for comp in c.components:
-                comp.setdefault("TargetCount", n)         # 組件自己設過的（如仇恨 -4）不蓋
+                if "TargetCount" not in comp:            # 組件自己設過的（如仇恨 -4）不蓋
+                    comp["TargetCount"] = n
+                    first = first or comp
+            if t.number is not None and first is not None:
+                pending.append((t, first, "TargetCount"))
         elif t.kind == "條件" and c.components:
             lst = c.components[0].setdefault("ConditionOR", [])
             num = "" if t.number is None else str(t.number)
@@ -453,7 +500,11 @@ def _apply_skill_mods(c: Composed, mods: list[Token]):
                     lst.append(v)
         elif t.kind in ("更換", "秒內"):
             old, _, new = t.word.value.partition(">")
+            first = None
             for comp in c.components:
                 _replace(comp, old.strip(), new.strip())
-                if t.kind == "秒內":
-                    comp.setdefault("EffectDurationTime", t.number)
+                if t.kind == "秒內" and "EffectDurationTime" not in comp:
+                    comp["EffectDurationTime"] = t.number
+                    first = first or comp
+            if first is not None:
+                pending.append((t, first, "EffectDurationTime"))

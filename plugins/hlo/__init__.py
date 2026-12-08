@@ -7,6 +7,8 @@ from .intro_apply import skill_shape
 def actions_for(editor) -> list:
     if skill_shape(editor.manager, editor.table_name) is None:
         return []
+    from .intro_sync import install
+    install(editor.manager)             # 改 Data 自動同步說明裡的 {顯示:參照}
 
     def _compose():
         from .intro_ui import open_compose

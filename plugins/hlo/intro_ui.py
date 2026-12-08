@@ -14,7 +14,10 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayou
                                QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
-from .intro_apply import ApplyPlan, Change, CompPlan, apply_plan, norm_cell, plan_apply, skill_shape
+from .intro_apply import (ApplyPlan, Change, CompPlan, IntroNum, apply_plan, convert_intro, intro_refs, norm_cell,
+                          plan_apply, skill_data, skill_shape)
+from .intro_placeholders import sync_text
+from .intro_sync import write_intro
 from .intro_rules import compose, load_rules
 from .settings import ensure_rules_path
 
@@ -92,16 +95,18 @@ class ComposeDialog(QDialog):
         self.setStyleSheet(H.APP_QSS)
         self.setMinimumSize(760, 520)
 
-        _key, text = intro_for(editor, self.idx)
+        self.intro_key, text = intro_for(editor, self.idx)
+        self.raw_intro = text
         composed = compose(text, rules)
         m = editor.manager
         sdf = m.sub_tables[f"{editor.table_name}.{_sub}"]
         mine = sdf[sdf[fk].astype(str) == self.pk_value]
         comp_rows = [(int(i), dict(r)) for i, r in mine.iterrows()]
+        self.comp_rows = comp_rows
         master = dict(editor.df.loc[self.idx])
         self.plan: ApplyPlan = plan_apply(master, comp_rows, composed,
                                           set(editor.df.columns), set(sdf.columns))
-        self.intro_html = highlight_html(text, composed)
+        self.intro_html = highlight_html(composed.text, composed)
         self.breakdown_html = breakdown_html(composed, C)
         row_no = {idx: n + 1 for n, (idx, _r) in enumerate(comp_rows)}
 
@@ -164,6 +169,12 @@ class ComposeDialog(QDialog):
             for ch in cp.changes:
                 _check_item(top, ch, [ch.field, ch.old, ch.new, ""])
             top.setExpanded(True)
+        if self.plan.intro:
+            top = QTreeWidgetItem(self.tree, ["說明換成佔位符（遊戲顯示時會換成 Data 的值）"])
+            top.setForeground(0, QColor(C["txt2"]))
+            for n in self.plan.intro:
+                _check_item(top, n, [n.display, "", self.intro_preview(n), "數字"])
+            top.setExpanded(True)
         if not (self.plan.skill or self.plan.comps):
             QTreeWidgetItem(self.tree, ["這段說明沒有組出任何東西"])
         self.tree.setColumnWidth(0, 260)
@@ -188,12 +199,26 @@ class ComposeDialog(QDialog):
         lo.addLayout(row)
         self._update_count()
 
+    def intro_preview(self, num) -> str:
+        """這個數字會換成的佔位符（以目前勾選計算）。"""
+        for n, ref in zip(self.plan.intro, intro_refs(self.plan, self.comp_rows)):
+            if n is num:
+                return f"{{{n.display}:{ref}}}" if ref else "（不轉換）"
+        return ""
+
     def _sync(self):
         for it, obj in self._items:
             obj.checked = it.checkState(0) == Qt.Checked
 
     def _update_count(self):
         self._sync()
+        tree = getattr(self, "tree", None)
+        if tree is not None:
+            tree.blockSignals(True)
+            for it, obj in self._items:          # 勾選變了，佔位符的「第幾個」可能跟著變
+                if isinstance(obj, IntroNum):
+                    it.setText(2, self.intro_preview(obj))
+            tree.blockSignals(False)
         n = self.plan.count()
         self.b_ok.setText(f"套用（{n} 處）")
         self.b_ok.setEnabled(n > 0)
@@ -209,11 +234,22 @@ class ComposeDialog(QDialog):
         ed = self.ed
         ed.flush_pending_edits()
         n_cells, n_new = apply_plan(ed.manager, ed.table_name, self.pk_value, self.plan)
+        msg = f"已填 {n_cells} 格、新增 {n_new} 個組件"
+        n_ph = sum(1 for r in intro_refs(self.plan, self.comp_rows) if r)
+        if n_ph:
+            master, comps = skill_data(ed.manager, ed.table_name, self.pk_value)
+            new_raw = convert_intro(self.raw_intro, self.plan, self.comp_rows)
+            new_raw = sync_text(new_raw, master or {}, comps).text      # 沒勾的數值以 Data 為準
+            if write_intro(ed.manager, ed.table_name, self.intro_key, new_raw):
+                msg += f"、說明 {n_ph} 個數字換成佔位符"
+            else:
+                msg += "；說明沒寫回（找不到文字檔）"
+        self.intro_written = n_ph
         ed.df = ed.manager.tables[ed.table_name]
         ed._load_editor(self.idx)
         ed._refresh_sub_tables(revalidate=True)
         ed._refresh_validation_visuals()
-        ed.status_message.emit(f"已填 {n_cells} 格、新增 {n_new} 個組件", self.H._C["green"])
+        ed.status_message.emit(msg, self.H._C["green"])
         return n_cells, n_new
 
     def _ok(self):
@@ -286,24 +322,30 @@ class ReconcileDialog(QDialog):
         self.t_rank = self._mk_table(["句段", "出現次數"])
         self.t_comp = self._mk_table(["技能ID", "名稱", "說明有、資料沒有", "資料有、說明沒講"])
         self.t_diff = self._mk_table(["技能ID", "組件", "欄位", "規則值", "實際值"])
+        self.t_stale = self._mk_table(["技能ID", "名稱", "說明寫", "資料值", "問題"])
         for t, name in ((self.t_unmatched, "沒認出的句段"), (self.t_rank, "出現次數排行"),
-                        (self.t_comp, "組件對不上"), (self.t_diff, "數值不同")):
+                        (self.t_comp, "組件對不上"), (self.t_diff, "數值不同"),
+                        (self.t_stale, "說明數字過期")):
             self.tabs.addTab(t, name)
         lo.addWidget(self.tabs, 1)
 
-        hint = QLabel("雙擊一列跳到該技能；在規則檔的「詞庫」「組合」補詞、存檔後按「重新對帳」。")
+        hint = QLabel("雙擊一列跳到該技能；在規則檔的「詞庫」「組合」補詞、存檔後按「重新對帳」；"
+                      "改過 Data 的數字可按「全部同步說明數字」。")
         hint.setStyleSheet(f"color:{C['txt3']}; font-size:11px; background:transparent;")
         lo.addWidget(hint)
         row = QHBoxLayout()
         b_open = H._mk_btn("開規則檔", "ghost")
         b_rerun = H._mk_btn("重新對帳", "primary")
+        b_sync = H._mk_btn("全部同步說明數字", "ghost")
+        b_sync.setToolTip("把說明裡 {數字:組件} 的數字全部改成 Data 的值（對不到資料的不動）")
         b_close = H._mk_btn("關閉", "ghost")
-        for b in (b_open, b_rerun):
+        for b in (b_open, b_rerun, b_sync):
             b.setFixedHeight(32); b.setAutoDefault(False); row.addWidget(b)
         row.addStretch(1)
         b_close.setFixedHeight(32); b_close.setAutoDefault(False); row.addWidget(b_close)
         b_open.clicked.connect(self._open_rules)
         b_rerun.clicked.connect(self.rerun)
+        b_sync.clicked.connect(lambda: self.sync_all())
         b_close.clicked.connect(self.close)
         lo.addLayout(row)
         self.rerun()
@@ -325,6 +367,7 @@ class ReconcileDialog(QDialog):
 
     def rerun(self) -> None:
         from .intro_apply import collect_skills, reconcile
+        from .intro_sync import stale_skills
         rules, errs = load_rules(self.rules_path)
         self.err.setText("⚠ " + "\n⚠ ".join(errs) if errs else "")
         self.err.setVisible(bool(errs))
@@ -332,6 +375,7 @@ class ReconcileDialog(QDialog):
         items = collect_skills(ed.manager, ed.table_name,
                                lambda k: ed._resolve_textref("Intro", k))
         self.reports = reconcile(items, rules)
+        self.stale = stale_skills(ed.manager, ed.table_name)
         self._names = {r: self._name(m.get("Name")) for r, m, _c, _t in items}
         cur = self.job.currentText()
         jobs = sorted({r.job for r in self.reports if r.job})
@@ -361,7 +405,16 @@ class ReconcileDialog(QDialog):
         self._put(self.t_comp, rows_c)
         self._put(self.t_diff, rows_d)
         self._put(self.t_rank, [(None, [s, str(k)]) for s, k in unmatched_ranking(reps)])
-        for t in (self.t_unmatched, self.t_comp, self.t_diff, self.t_rank):
+        jobs = {r.skill_id: r.job for r in self.reports}
+        rows_s = []
+        for st in self.stale:
+            if job not in ("", self.ALL_JOBS) and jobs.get(st.skill_id) != job:
+                continue
+            nm = self._names.get(st.row_idx, "")
+            rows_s += [(st, [st.skill_id, nm, a, b, "說明數字和 Data 不同"]) for a, b in st.result.changes]
+            rows_s += [(st, [st.skill_id, nm, "", "", e]) for e in st.result.errors]
+        self._put(self.t_stale, rows_s)
+        for t in (self.t_unmatched, self.t_comp, self.t_diff, self.t_rank, self.t_stale):
             t.resizeColumnsToContents()
 
     @staticmethod
@@ -374,6 +427,25 @@ class ReconcileDialog(QDialog):
                 if j == 0 and rep is not None:
                     it.setData(Qt.UserRole, rep.row_idx)
                 t.setItem(i, j, it)
+
+    def sync_all(self, confirm: bool = True) -> int:
+        """把說明裡過期的數字全部改成 Data 的值。"""
+        from .intro_sync import sync_all
+        n = sum(1 for st in self.stale if st.result.changes)
+        if not n:
+            self.ed.status_message.emit("沒有過期的說明數字", self.H._C["green"])
+            return 0
+        if confirm:
+            from PySide6.QtWidgets import QMessageBox
+            ans = QMessageBox.question(self, "全部同步說明數字",
+                                       f"要把 {n} 筆技能說明裡的數字改成 Data 的值嗎？\n"
+                                       "（只改 {數字:組件} 裡的數字；改完要存 SkillText）")
+            if ans != QMessageBox.Yes:
+                return 0
+        done = sync_all(self.ed.manager, self.ed.table_name)
+        self.ed.status_message.emit(f"已同步 {done} 筆說明的數字", self.H._C["green"])
+        self.rerun()
+        return done
 
     def _goto(self, t, r):
         it = t.item(r, 0)
