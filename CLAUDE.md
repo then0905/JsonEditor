@@ -86,6 +86,18 @@
   點到另一邊正在顯示的檔案 → 左右對調。分割時檔名前加「左｜」「右｜」。
 - `self._active` 仍是「作用中檔案索引」的一般整數；操作非作用中檔案用 `_ensure_editor_for(doc)`。
 - 同一個檔案不會同時出現在兩邊（每個檔案只有一組分頁元件／編輯器）。
+
+### 多視窗（分頁拖出）
+- 每個視窗都是完整的 `App`；`App._windows` 是所有開著的視窗。拖出來的用 `App(shared_from=原視窗)` 建，
+  共用 `_shared`（config／最近檔案／文字快取／hooks）與同一個 `TextStore`。
+- TextStore 回呼是跨視窗的靜態方法（`_find_open_any` / `_open_bg_any` / `_text_changed_any`），
+  文字檔開在別的視窗也找得到，不會重複開；`_save_linked_texts` 用 `_doc_anywhere` 跨視窗存。
+- `move_doc_to_window(i, target=None, pos=None)`：`_remove_doc(i)`（關檔共用的結構移除，不問存檔）
+  → 目標視窗 `_add_document(manager)`；編輯器在新視窗重建，資料與 dirty 留在 manager。副視窗變空就關。
+- 拖曳在 App 的全域 eventFilter（`_tab_drag_event`）：檔案列或任一檔案的表/筆記分頁列，拖離分頁列
+  `DRAG_OUT_PX` 外放開 → `_drop_tab`；`_window_at(螢幕座標)` 判斷放在哪個視窗（自己＝不動）。
+- 筆記浮動視窗是**無父物件**的 `QDialog(None, Qt.Window|MinMax|Close)`（才有工作列、能 Windows 左右半邊排版），
+  所以 closeEvent／移檔前一定要 `_close_all_note_floats()`。新視窗位置用 `_place_on_screen`（先 show 才量得到外框）。
 - 項目工具列寬度不夠（例如分割）時，`_fit_action_bar` 從右邊按鈕開始改成只留圖示；
   連只留圖示都放不下 → 整組按鈕（`_btn_box`）移到第二列 `_action_row2`。改按鈕文字後要
   `box.updateGeometry()`，否則外層版面用快取的舊尺寸判斷。
@@ -145,8 +157,12 @@
   第一次用時 `settings.seed_rules_config` 幫規則檔建編輯器設定（依 Kind 分類、Kind enum、各欄 note），已有設定不動。
 - intro_ui 不 `import main`（主程式以 `__main__` 執行會載第二份），改用 `sys.modules[type(editor).__module__]`
   取 `APP_QSS/_C/_mk_btn`。
-- 測試：`tests/test_intro_rules.py`、`test_intro_apply.py`、`test_intro_ui.py`（offscreen）、
-  `test_intro_real_data.py`（真實 3D 資料對帳，只讀；印出涵蓋率與沒認出排行）。
+- 說明數值佔位符 `{顯示:參照}`（`intro_placeholders.py`）：從說明組出可把數字換成佔位符（`intro_apply.intro_refs/convert_intro`）；
+  改 Data 自動同步說明（`intro_sync.py`）掛在資料層通用掛載點 `manager.hooks["cell_changed"]`
+  （`json_data_manager.update_cell` 改完呼叫 `fn(manager, 表, 列, 欄, 值)`，出錯吞掉）；`hlo.actions_for` 時 `install`。
+- 使用說明分開：編輯器本體在 `docs/使用說明/`，擴充每個大功能一個檔在 `docs/擴充說明/`（不要寫回編輯器說明）。
+- 測試：`tests/test_intro_rules.py`、`test_intro_apply.py`、`test_intro_placeholders.py`、`test_intro_sync.py`、
+  `test_intro_ui.py`（offscreen）、`test_intro_real_data.py`（真實 3D 資料對帳，只讀；印出涵蓋率與沒認出排行）。
 
 ---
 
