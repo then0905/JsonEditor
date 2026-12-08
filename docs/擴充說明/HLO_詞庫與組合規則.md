@@ -28,7 +28,7 @@
 
 1. **① 組合表**。
 2. **② 一列＝一種組法**：左邊依組出的組件（Component）分組。
-3. **③ 欄位**：Needs／Component／Status／OncePerClause。
+3. **③ 欄位**：Needs／Component／Status／OncePerClause／OnlyIfNone。
 
 **怎麼從一句話組出資料**
 
@@ -79,14 +79,17 @@
 | Component | 組出的組件 |
 | Status | InfluenceStatus；寫 `@詞類` 就取那個詞的 Value |
 | OncePerClause | 打勾＝同一句只組一次 |
+| OnlyIfNone | 打勾＝**備胎**：整段說明沒有別的組合組出同一種組件時才算 |
 
-| ComboID | Needs | Component | Status | 一句一次 | 例子 |
-|---|---|---|---|---|---|
-| 屬性傷害 | `造成\|給予\|受到\|附帶\|附加;@元素;傷害\|攻擊` | ElementDamage | `@元素` | ✅ | 造成火屬性傷害 → ElementDamage(FireDamage) |
-| 傷害 | `造成\|給予\|受到;傷害` | Damage | | ✅ | 造成大量的傷害 → Damage |
-| 增益 | `提升\|提高\|增加\|獲得\|提昇;@屬性` | PassiveBuff | `@屬性` | | 提升攻擊速度、暴擊率 → 兩個 PassiveBuff |
+| ComboID | Needs | Component | Status | 一句一次 | 備胎 | 例子 |
+|---|---|---|---|---|---|---|
+| 屬性傷害 | `造成\|給予\|受到\|附帶\|附加;@元素;傷害\|攻擊` | ElementDamage | `@元素` | ✅ | | 造成火屬性傷害 → ElementDamage(FireDamage) |
+| 傷害 | `造成\|給予\|受到;傷害` | Damage | | ✅ | | 造成大量的傷害 → Damage |
+| 招式傷害 | `砍擊\|突刺\|刺擊` | Damage | | ✅ | ✅ | 使用突刺 → Damage |
+| 增益 | `提升\|提高\|增加\|獲得\|提昇;@屬性` | PassiveBuff | `@屬性` | | | 提升攻擊速度、暴擊率 → 兩個 PassiveBuff |
 
 - 組合照表上順序試，**排前面的先組**。屬性傷害排在傷害前面，又設了一句一次，所以「造成火屬性傷害」只算一個屬性傷害，不會多一個傷害。
+- **備胎（OnlyIfNone）用在「同一件事被兩條組合重複算」**。例如「對一個敵對目標使用砍擊，造成110%…傷害」：「傷害」組合已經組出 Damage，所以備胎「招式傷害」不算，只有一個 Damage(1.1)；「對一個敵對目標使用突刺」沒有別的傷害，備胎就會補上 Damage。判斷用的是「升級」替換之前的結果。
 - 動作詞可以被好幾個組合共用；其他詞被組走一次就不能再用。
 
 **說不清楚的詞（要改寫）**

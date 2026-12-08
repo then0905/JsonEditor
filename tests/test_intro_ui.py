@@ -97,6 +97,20 @@ def test_rules_config_seeded_once_not_overwritten():
     assert other.config["詞庫"]["classification_key"] == "Value"
 
 
+def test_rules_config_adds_new_columns_without_touching_existing():
+    mgr = make_env([skill("A", [comp("A", "Damage")])], {})
+    p = os.path.join(tempfile.mkdtemp(), "SkillIntroRules.json")
+    settings.write_empty_rules(p)
+    settings.seed_rules_config(mgr, p)
+    cfg = mgr._full_config[os.path.normpath(p)]
+    del cfg["組合"]["columns"]["OnlyIfNone"]                 # 模擬舊版建的設定
+    cfg["組合"]["columns"]["Needs"]["note"] = "我自己改的說明"
+    settings.seed_rules_config(mgr, p)
+    cols = mgr._full_config[os.path.normpath(p)]["組合"]["columns"]
+    assert cols["OnlyIfNone"]["type"] == "bool" and "備胎" in cols["OnlyIfNone"]["note"]
+    assert cols["Needs"]["note"] == "我自己改的說明"
+
+
 def test_new_rules_file_uses_two_tables():
     from hlo_skill_intro.intro_rules import load_rules
     p = os.path.join(tempfile.mkdtemp(), "SkillIntroRules.json")

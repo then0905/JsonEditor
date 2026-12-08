@@ -212,6 +212,37 @@ def test_compose_reads_through_placeholders():
     assert [c.text[s:e] for s, e, _t in c.hits][-2:] == ["15%", "持續2.5秒"]
 
 
+def RS_FALLBACK():
+    combos = [dict(c) for c in COMBOS]
+    for c in combos:
+        if c["ComboID"] == "招式傷害":
+            c["OnlyIfNone"] = "TRUE"            # JsonEditor 存回來可能是字串
+    rules, errs = rules_from_tables(WORDS, combos)
+    assert errs == [], errs
+    return rules
+
+
+def test_only_if_none_combo_skipped_when_skill_already_has_component():
+    c = compose("對一名敵對目標使用砍擊，造成110%傷害", RS_FALLBACK())
+    assert kinds(c) == [("Damage", "")] and c.components[0]["EffectValue"] == 1.1
+    assert [(n.display, n.comp, n.field) for n in c.numbers] == [("110%", 0, "EffectValue")]
+    assert c.origins == ["傷害"]
+
+
+def test_only_if_none_combo_used_when_nothing_else():
+    c = compose("對一名敵對目標使用砍擊", RS_FALLBACK())
+    assert kinds(c) == [("Damage", "")] and c.origins == ["招式傷害"]
+
+
+def test_only_if_none_checks_before_upgrade_replacement():
+    c = compose("升級砍擊，造成傷害", RS_FALLBACK())
+    assert kinds(c) == [("UpgradeSkill", "")]           # 不會因為 Damage 被換掉而又補一個
+
+
+def test_without_flag_both_combos_still_count():
+    assert kinds(compose("使用砍擊，造成傷害", RS())) == [("Damage", ""), ("Damage", "")]
+
+
 def test_bad_rows_reported_others_work():
     rules, errs = rules_from_tables(
         WORDS + [W("", "名詞"), W("亂", "亂類"), W("秒數", "秒"), W("怪", "效果"),

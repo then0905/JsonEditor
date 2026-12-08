@@ -6,10 +6,11 @@
   Word 裡 ``{名稱}`` 抓一個數字（阿拉伯數字或 一～十、兩）；緊接 ``%`` 時自動 ÷100。
   Kind（詞類）決定這個詞做什麼，見 KIND_HELP。
 
-組合（ComboID / Needs / Component / Status / OncePerClause / Note）——同一句裡出現哪些詞就組出一個組件。
+組合（ComboID / Needs / Component / Status / OncePerClause / OnlyIfNone / Note）——同一句裡出現哪些詞就組出一個組件。
   Needs 用 ``;`` 分隔，每一段是「a|b」（其中一個詞）或「@詞類」（該詞類的任一個詞），順序不拘。
   Status 填狀態；寫「@詞類」就取那個詞的 Value（例 @元素 → FireDamage）。
   OncePerClause 打勾：同一句只組一次（例「造成火屬性傷害」只算一個屬性傷害）。
+  OnlyIfNone 打勾：備胎——整段說明沒有別的組合組出同一種組件時才算（例「使用砍擊，造成…傷害」不再多算一個傷害）。
 
 流程：說明用 ，。；,; 斷句 → 每句拆出詞庫裡的詞（長的詞先拆，故事字句不在詞庫就跳過）
 → 依組合表組出組件 → 單詞效果 → 秒數／百分比給最近的效果 → 目標、條件、更換套到整招。
@@ -120,6 +121,7 @@ class Combo:
     component: str
     status: str = ""
     once: bool = False
+    only_if_none: bool = False      # 備胎：整段說明沒組出同一種組件時才用
 
 
 @dataclass
@@ -231,7 +233,8 @@ def _combo_from_row(row: dict) -> Combo:
             needs.append(("word", {x.strip() for x in part.split("|") if x.strip()}))
     if status.startswith("@") and status[1:] not in need_kinds:
         raise ValueError(f"Status「{status}」要是 Needs 裡有的「@詞類」")
-    return Combo(cid, needs, comp, status, _truthy(row.get("OncePerClause")))
+    return Combo(cid, needs, comp, status, _truthy(row.get("OncePerClause")),
+                 _truthy(row.get("OnlyIfNone")))
 
 
 def _literal_len(w: Word) -> int:
@@ -402,6 +405,18 @@ def _nearest(made, tok: Token):
 
 
 def compose(text: str, rules: RuleSet) -> Composed:
+    """拆詞＋組合。有備胎組合（OnlyIfNone）時：先不用備胎組一次，整段都沒組出那種組件才把備胎加回來重組。"""
+    if not any(cb.only_if_none for cb in rules.combos):
+        return _compose(text, rules, rules.combos)[0]
+    first, made_ids = _compose(text, rules, [cb for cb in rules.combos if not cb.only_if_none])
+    use = [cb for cb in rules.combos if not cb.only_if_none or cb.component not in made_ids]
+    if all(not cb.only_if_none for cb in use):
+        return first
+    return _compose(text, rules, use)[0]
+
+
+def _compose(text: str, rules: RuleSet, combos: list[Combo]) -> tuple[Composed, set[str]]:
+    """→ (組出結果, 「升級」替換之前組出的組件 ID)。"""
     text, _phs = strip_placeholders(text or "")
     c = Composed(text=text)
     pending: list[tuple[Token, dict | None, str]] = []      # (數字詞, 組件或 None＝技能, 欄位)
@@ -424,7 +439,7 @@ def compose(text: str, rules: RuleSet) -> Composed:
             # 「升級砍擊」這句是在說升級哪一招，不組組件
             skill_mods += [t for t in toks if t.kind == "更換"]
         else:
-            used = _run_combos(toks, rules.combos, made)
+            used = _run_combos(toks, combos, made)
             for i, t in enumerate(toks):
                 if t.kind == "效果" and i not in used:
                     comp = _new_comp(t.word.value)
@@ -454,10 +469,11 @@ def compose(text: str, rules: RuleSet) -> Composed:
                                 [_label(m[1]) for m in made]))
         c.components += [m[1] for m in made]
         c.origins += [m[2] for m in made]
+    made_ids = {comp["SkillComponentID"] for comp in c.components}
     _apply_skill_mods(c, skill_mods, pending)
     c.numbers = _number_refs(c, pending)
     c.unmatched.sort()
-    return c
+    return c, made_ids
 
 
 def _number_refs(c: Composed, pending) -> list[NumRef]:

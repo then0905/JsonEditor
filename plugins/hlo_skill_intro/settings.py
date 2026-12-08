@@ -96,6 +96,8 @@ def _rules_table_config() -> dict:
             "Component": col(note="組出的組件（SkillComponentID）"),
             "Status": col(note="InfluenceStatus；寫 @詞類 就取那個詞的 Value（例 @屬性）"),
             "OncePerClause": col("bool", "打勾＝同一句只組一次（例「造成火屬性傷害」只算一個屬性傷害）"),
+            "OnlyIfNone": col("bool", "打勾＝備胎：整段說明沒有別的組合組出同一種組件時才算"
+                                      "（例「使用砍擊，造成…傷害」不會多算一個傷害）"),
             "Note": col(note="備註"),
         },
         "sub_tables": {},
@@ -104,10 +106,24 @@ def _rules_table_config() -> dict:
 
 
 def seed_rules_config(manager, path: str) -> None:
-    """規則檔還沒有編輯器設定時，建好預設：依詞類分類、Kind 下拉、各欄說明。已有設定就不動。"""
+    """規則檔還沒有編輯器設定時，建好預設：依詞類分類、Kind 下拉、各欄說明。
+    已有設定時只補「新版才有的欄位」，使用者改過的不動。"""
     key = os.path.normpath(path)
     cur = manager._full_config.get(key)
-    if isinstance(cur, dict) and cur:
+    want = _rules_table_config()
+    if not (isinstance(cur, dict) and cur):
+        manager._full_config[key] = want
+        manager.save_config()
         return
-    manager._full_config[key] = _rules_table_config()
-    manager.save_config()
+    changed = False
+    for tname, tcfg in want.items():
+        have = cur.get(tname)
+        if not isinstance(have, dict):
+            continue                # 使用者整張表的設定被刪或改壞：不替他重建
+        cols = have.setdefault("columns", {})
+        for cname, ccfg in tcfg["columns"].items():
+            if cname not in cols:
+                cols[cname] = ccfg
+                changed = True
+    if changed:
+        manager.save_config()
