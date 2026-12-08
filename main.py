@@ -6786,16 +6786,25 @@ class _Pane:
 
 
 class App(QMainWindow):
-    def __init__(self):
+    _windows: list = []          # 所有開著的主視窗（檔案分頁拖出去會多開一個）
+    DRAG_OUT_PX = 40             # 分頁拖到分頁列外多遠才算「拖出去」
+
+    def __init__(self, shared_from: "App | None" = None):
         super().__init__()
         self.setWindowTitle("JsonEditor")
+        self._secondary = shared_from is not None
         self.resize(1280, 800)
         self.setMinimumSize(900, 600)
         # Multi-document: each open file is a _Doc (own manager + tab widget +
         # editors + note floats). A "boot" manager holds shared config / recent /
         # ref-cache and acts as the fallback when no file is open.
-        self._boot_mgr       = JsonDataManager()
-        self._shared         = self._boot_mgr.shared_state()
+        if shared_from is None:
+            self._boot_mgr   = JsonDataManager()
+            self._shared     = self._boot_mgr.shared_state()
+        else:                    # 拖出來的視窗：共用設定、最近檔案、文字快取、掛載點
+            self._boot_mgr   = JsonDataManager(shared=shared_from._shared)
+            self._boot_mgr.config_path = shared_from._boot_mgr.config_path
+            self._shared     = shared_from._shared
         self._docs:          list["_Doc"] = []
         self._active         = -1
         self._empty_editors  = {}
@@ -6804,10 +6813,15 @@ class App(QMainWindow):
         self._snackbar_timer = QTimer(self)
         self._snackbar_timer.setSingleShot(True)
         self._snackbar_timer.timeout.connect(self._clear_status)
-        # 跨檔文字服務：text_ref 文字直接寫進已開（或背景開啟）的文字檔分頁
-        self._text_store = TextStore(self._find_open_mgr, self._open_doc_background,
-                                     self._on_text_changed)
-        self._boot_mgr.hooks["text_store"] = self._text_store
+        # 跨檔文字服務：text_ref 文字直接寫進已開（或背景開啟）的文字檔分頁；所有視窗共用一個
+        if shared_from is None:
+            self._text_store = TextStore(App._find_open_any, App._open_bg_any, App._text_changed_any)
+            self._boot_mgr.hooks["text_store"] = self._text_store
+        else:
+            self._text_store = shared_from._text_store
+        App._windows.append(self)
+        self._tab_drag = None          # (分頁列, 分頁序號) 按下時記錄
+        self._tab_dragging = False
 
         self._setup_content()
 
@@ -6971,6 +6985,9 @@ class App(QMainWindow):
         self._file_bar.setDrawBase(False)
         self._file_bar.currentChanged.connect(self._switch_doc)
         self._file_bar.tabCloseRequested.connect(self._close_doc)
+        self._file_bar.setContextMenuPolicy(Qt.CustomContextMenu)
+        self._file_bar.customContextMenuRequested.connect(self._file_bar_menu)
+        self._file_bar.setToolTip("拖到視窗外＝移到新視窗（可用 Windows 左右半邊排版）；右鍵有更多選項")
         add_btn = _mk_btn("＋ 開檔", "ghost"); add_btn.setFixedHeight(26)
         add_btn.setToolTip("開啟另一個 JSON（多開）")
         add_btn.clicked.connect(self.load_file)
@@ -7237,6 +7254,34 @@ class App(QMainWindow):
         i = self._doc_index_of(path)
         return self._docs[i].manager if i >= 0 else None
 
+    # 多視窗：文字檔可能開在別的視窗，查找／通知都跨所有視窗
+    @staticmethod
+    def _find_open_any(path):
+        for w in list(App._windows):
+            m = w._find_open_mgr(path)
+            if m is not None:
+                return m
+        return None
+
+    @staticmethod
+    def _open_bg_any(path):
+        act = QApplication.activeWindow()
+        w = act if isinstance(act, App) and act in App._windows else (App._windows[0] if App._windows else None)
+        return w._open_doc_background(path) if w is not None else None
+
+    @staticmethod
+    def _text_changed_any(path):
+        for w in list(App._windows):
+            w._on_text_changed(path)
+
+    def _doc_anywhere(self, path):
+        """→ (視窗, 序號)：path 開在哪個視窗（先找自己）。"""
+        for w in [self] + [x for x in App._windows if x is not self]:
+            i = w._doc_index_of(path)
+            if i >= 0:
+                return w, i
+        return None, -1
+
     def _open_doc_background(self, path):
         if not path or not os.path.exists(path):
             return None
@@ -7255,6 +7300,7 @@ class App(QMainWindow):
         """文字檔被 TextStore 寫入 → 同步它已建立的編輯器、刷新各處文字顯示。"""
         i = self._doc_index_of(path)
         if i < 0:
+            self._refresh_all_ref_displays()       # 文字檔開在別的視窗：這邊只刷新顯示
             return
         doc = self._docs[i]
         for tname, ed in doc.editors.items():
@@ -7273,10 +7319,10 @@ class App(QMainWindow):
         """存完 src_path 後，連同被它帶動修改（且仍未存）的文字檔一起存。"""
         saved, skipped = [], []
         for p in self._text_store.linked_dirty(src_path):
-            i = self._doc_index_of(p)
-            if i < 0:
+            w, i = self._doc_anywhere(p)
+            if w is None:
                 continue
-            doc = self._docs[i]
+            doc = w._docs[i]
             name = os.path.basename(doc.manager.json_path or p)   # p 是 normcase 過的小寫路徑
             for ed in doc.editors.values():
                 if ed is not None:
@@ -7291,7 +7337,7 @@ class App(QMainWindow):
                 skipped.append(f"{name}（{e}）")
                 continue
             doc.manager.invalidate_ref_cache(p)
-            self._update_doc_tab(i)
+            w._update_doc_tab(i)
             saved.append(name)
         if saved or skipped:
             self._refresh_all_ref_displays()
@@ -7406,6 +7452,11 @@ class App(QMainWindow):
             self._active = prev
 
     def eventFilter(self, obj, event):
+        if isinstance(obj, QTabBar) and event.type() in (
+                QEvent.MouseButtonPress, QEvent.MouseMove, QEvent.MouseButtonRelease):
+            if obj is self._file_bar or any(d.tab_widget.tabBar() is obj for d in self._docs):
+                if self._tab_drag_event(obj, event):
+                    return True
         # 分割時：在哪一邊按滑鼠，哪一邊就是作用中窗格
         if (event.type() == QEvent.MouseButtonPress and getattr(self, "_split_on", False)
                 and isinstance(obj, QWidget)):
@@ -7429,7 +7480,13 @@ class App(QMainWindow):
                     self, "關閉檔案", f"「{nm}」有未儲存變更，仍要關閉？",
                     QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
                 return
+        self._remove_doc(i)
+
+    def _remove_doc(self, i):
+        """從這個視窗拿掉第 i 個檔案（不問存檔、不動資料）；回傳那個 _Doc。"""
+        doc = self._docs[i]
         self._active = i                    # so _close_all_note_floats targets it
+        self._flush_notes()                 # 浮動筆記的內容先寫回 config
         self._close_all_note_floats()
         for pane in self._panes:
             if pane.doc is doc:
@@ -7449,7 +7506,8 @@ class App(QMainWindow):
             self._welcome.refresh(self._boot_mgr)
             self._show_welcome()
             self._update_sync()
-            return
+            self.setWindowTitle("JsonEditor")
+            return doc
         left, right = self._panes
         if left.doc is None and right.doc is not None:
             moved = right.doc                      # 左邊空了 → 右邊的搬過去
@@ -7474,6 +7532,115 @@ class App(QMainWindow):
         self._active = -1                   # force _switch_doc to re-apply
         self._switch_doc(new_i)
         self._style_panes()
+        return doc
+
+    # ── 多視窗：把檔案移到別的視窗 ──────────────────────────────────────────
+    def move_doc_to_window(self, i, target=None, pos=None):
+        """第 i 個檔案移到 target 視窗（None＝開新視窗，放在螢幕座標 pos）；
+        資料、未存修改、筆記都跟著走。拖出去後變空的副視窗會自動關掉。回傳目標視窗。"""
+        if not (0 <= i < len(self._docs)) or target is self:
+            return None
+        for ed in self._docs[i].editors.values():
+            if ed is not None:
+                ed.flush_pending_edits()
+        doc = self._remove_doc(i)
+        if target is None:
+            target = App(shared_from=self)
+            target.resize(self.size())
+            target.show()                       # 先顯示才量得到標題列高度
+            if pos is not None:
+                self._place_on_screen(target, pos - QPoint(120, 20))
+        target._add_document(doc.manager)
+        target.raise_()
+        target.activateWindow()
+        if self._secondary and not self._docs:
+            QTimer.singleShot(0, self.close)
+        return target
+
+    @staticmethod
+    def _place_on_screen(w, top_left):
+        """視窗左上角放在 top_left，但整個視窗（含標題列）不超出那個螢幕的可用範圍；比螢幕大就先縮。"""
+        scr = QApplication.screenAt(top_left) or QApplication.primaryScreen()
+        g = scr.availableGeometry()
+        fw = w.frameGeometry().size() - w.geometry().size()        # 標題列與邊框
+        width = min(w.width(), max(w.minimumWidth(), g.width() - fw.width()))
+        height = min(w.height(), max(w.minimumHeight(), g.height() - fw.height()))
+        w.resize(width, height)
+        x = max(g.left(), min(top_left.x(), g.right() + 1 - width - fw.width()))
+        y = max(g.top(), min(top_left.y(), g.bottom() + 1 - height - fw.height()))
+        w.move(x, y)
+
+    @staticmethod
+    def _window_at(gpos):
+        """螢幕座標下面是哪個 JsonEditor 主視窗（沒有則 None＝桌面或別的程式）。"""
+        w = QApplication.widgetAt(gpos)
+        top = w.window() if w is not None else None
+        return top if isinstance(top, App) and top in App._windows else None
+
+    def _file_bar_menu(self, pos):
+        i = self._file_bar.tabAt(pos)
+        if i < 0:
+            return
+        m = QMenu(self)
+        m.addAction("移到新視窗", lambda: self.move_doc_to_window(i, None, QCursor.pos()))
+        others = [w for w in App._windows if w is not self]
+        for w in others:
+            m.addAction(f"移到「{w.windowTitle()}」視窗",
+                        lambda _=False, w=w: self.move_doc_to_window(i, w))
+        m.exec(self._file_bar.mapToGlobal(pos))
+
+    def _tab_drag_event(self, obj, event):
+        """檔案分頁／筆記分頁拖到分頁列外放開 → 移到新視窗／浮出筆記。回傳是否吃掉事件。"""
+        t = event.type()
+        if t == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+            idx = obj.tabAt(event.position().toPoint())
+            self._tab_drag = (obj, idx) if idx >= 0 else None
+            self._tab_dragging = False
+            return False
+        drag = self._tab_drag
+        if drag is None or drag[0] is not obj:
+            return False
+        if t == QEvent.MouseMove and event.buttons() & Qt.LeftButton:
+            gp = event.globalPosition().toPoint()
+            box = QRect(obj.mapToGlobal(QPoint(0, 0)), obj.size()).adjusted(
+                -self.DRAG_OUT_PX, -self.DRAG_OUT_PX, self.DRAG_OUT_PX, self.DRAG_OUT_PX)
+            out = not box.contains(gp)
+            if out != self._tab_dragging:
+                self._tab_dragging = out
+                if out:
+                    QApplication.setOverrideCursor(Qt.DragMoveCursor)
+                else:
+                    QApplication.restoreOverrideCursor()
+            return out
+        if t == QEvent.MouseButtonRelease:
+            self._tab_drag = None
+            if not self._tab_dragging:
+                return False
+            self._tab_dragging = False
+            QApplication.restoreOverrideCursor()
+            gp = event.globalPosition().toPoint()
+            QTimer.singleShot(0, lambda: self._drop_tab(obj, drag[1], gp))
+            return True
+        return False
+
+    def _drop_tab(self, bar, idx, gpos):
+        if bar is self._file_bar:
+            if not (0 <= idx < len(self._docs)):
+                return
+            target = App._window_at(gpos)
+            if target is self:
+                return                          # 放回自己視窗裡：不動
+            if target is None and self._secondary and len(self._docs) == 1:
+                return                          # 只剩它一個的視窗，拖出去等於原地
+            self.move_doc_to_window(idx, target, gpos)
+            return
+        for k, d in enumerate(self._docs):
+            if d.tab_widget.tabBar() is bar:
+                w = d.tab_widget.widget(idx)
+                if isinstance(w, NotePage):
+                    self._active = k
+                    self._float_note(w._note_id, gpos)
+                return
 
     # ── Config path validation (offer to re-pick stale external paths) ──────────
     def _store_path(self, p, base):
@@ -8032,14 +8199,15 @@ class App(QMainWindow):
         self._update_sync()
         self._select_note_tab(nid)
 
-    def _float_note(self, nid):
+    def _float_note(self, nid, pos=None):
         note = self._note_by_id(nid)
         if note is None or nid in self._note_floats:
             return
         self._flush_notes()
         page = NotePage(note)
         page.changed.connect(self._on_note_changed)
-        win = QDialog(self)
+        # 獨立的一般視窗（有最大化／最小化、出現在工作列）→ 可用 Windows 左右半邊排版
+        win = QDialog(None, Qt.Window | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint)
         win.setWindowTitle("筆記 — " + (note.get("name") or ""))
         win.setStyleSheet(APP_QSS)
         win.resize(660, 540)
@@ -8054,6 +8222,8 @@ class App(QMainWindow):
         self._note_floats[nid] = {"win": win, "page": page}
         self._rebuild_note_tabs()   # drop its docked tab
         win.show()
+        if pos is not None:
+            self._place_on_screen(win, pos - QPoint(80, 15))
 
     def _dock_note(self, nid):
         entry = self._note_floats.get(nid)
@@ -8827,6 +8997,13 @@ class App(QMainWindow):
                         d.manager.save_json()   # synchronous save on shutdown
                     except Exception:
                         pass
+        for i in range(len(self._docs)):        # 浮動筆記是獨立視窗，要一起關
+            self._active = i
+            self._flush_notes()
+            self._close_all_note_floats()
+        if self in App._windows:
+            App._windows.remove(self)
+        QApplication.instance().removeEventFilter(self)
         event.accept()
 
 
