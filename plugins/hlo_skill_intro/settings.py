@@ -63,13 +63,14 @@ def ensure_rules_path(parent, manager) -> str | None:
 
 def write_empty_rules(path: str) -> None:
     """新的空規則檔：詞庫、組合兩張空表。"""
-    from .intro_rules import COMBOS_TABLE, FILLS_TABLE, WORDS_TABLE
+    from .intro_rules import COMBOS_TABLE, FILLS_TABLE, SKILL_RULES_TABLE, WORDS_TABLE
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({WORDS_TABLE: [], COMBOS_TABLE: [], FILLS_TABLE: []}, f, ensure_ascii=False, indent=2)
+        json.dump({WORDS_TABLE: [], COMBOS_TABLE: [], FILLS_TABLE: [], SKILL_RULES_TABLE: []}, f,
+                  ensure_ascii=False, indent=2)
 
 
 def _rules_table_config() -> dict:
-    from .intro_rules import COMBOS_TABLE, FILLS_TABLE, KIND_HELP, KINDS, WORDS_TABLE
+    from .intro_rules import COMBOS_TABLE, FILLS_TABLE, KIND_HELP, KINDS, SKILL_RULES_TABLE, WORDS_TABLE
 
     def col(t="string", note="", **kw):
         return {"type": t, "note": note, **kw}
@@ -116,7 +117,17 @@ def _rules_table_config() -> dict:
         },
         "sub_tables": {},
     }
-    return {WORDS_TABLE: words, COMBOS_TABLE: combos, FILLS_TABLE: fills}
+    skill_rules = {
+        "use_icon": False, "image_path": "", "primary_key": "Field", "classification_key": "Field",
+        "columns": {
+            "Field": col(note="技能（母表）的欄位，例 Characteristic（主動＝true）"),
+            "Value": col(note="那個欄位等於這個值時套用；true／false 不分大小寫"),
+            "Replace": col(note="整招換組件：原組件>新組件，例 PassiveBuff>ContinuanceBuff"),
+            "Note": col(note="備註"),
+        },
+        "sub_tables": {},
+    }
+    return {WORDS_TABLE: words, COMBOS_TABLE: combos, FILLS_TABLE: fills, SKILL_RULES_TABLE: skill_rules}
 
 
 def seed_rules_config(manager, path: str) -> None:
@@ -143,5 +154,11 @@ def seed_rules_config(manager, path: str) -> None:
             if cname not in cols:
                 cols[cname] = ccfg
                 changed = True
+            elif ccfg.get("options") and isinstance(cols[cname], dict):
+                opts = cols[cname].setdefault("options", [])     # 下拉選單：補上新版才有的選項，原有的不動
+                for o in ccfg["options"]:
+                    if o not in opts:
+                        opts.append(o)
+                        changed = True
     if changed:
         manager.save_config()

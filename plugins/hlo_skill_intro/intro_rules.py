@@ -26,6 +26,7 @@ from .intro_placeholders import UNIT_FIELD, strip as strip_placeholders
 WORDS_TABLE = "詞庫"
 COMBOS_TABLE = "組合"
 FILLS_TABLE = "數值寫法"
+SKILL_RULES_TABLE = "整招規則"
 FILL_UNITS = {"%": 100.0, "點": 1.0, "秒": 1.0}
 FILL_POSITIONS = ("名稱前", "句尾")
 NEEDS_REWRITE = "要改寫"
@@ -47,13 +48,18 @@ KIND_HELP = {
     "技能欄位": "Value 填技能欄位名，抓到的數字寫進去（如「吟唱{N}秒」→ ChantTime）",
     "忽略": "認得、但不產生資料（避免被列成沒認出）",
     "程度": "較高的、大量、稍微…；從 Data 補數字時，緊貼著數字的程度詞會被數字取代",
+    "對敵": "其、對方、目標…：「降低其防禦力」這種對敵人的降低（給組合表用）",
+    "參照": "處於、每層、的敵人…：緊貼著效果詞時表示在講條件，那個效果不組；Value 填 前（詞在效果前）或 後",
+    "待補": "認得、但規則還沒資料（例裝備條件代碼還沒有）：列為沒認出；Value 寫原因",
     NEEDS_REWRITE: "認得但說得不夠清楚（如只寫「攻擊力」）→ 列為沒認出，提醒改說明",
 }
+REFERENCE, PENDING, ENEMY = "參照", "待補", "對敵"
 KINDS = tuple(KIND_HELP)
 _NEED_NUMBER = {"秒", "秒內", "百分比", "多段", "技能欄位"}
 _NEED_VALUE = {"秒內", "屬性", "元素", "效果", "條件", "更換", "技能欄位"}
 _ARROW = {"秒內", "更換"}
-_MODIFIER = {"目標", "條件", "更換", "秒內", "忽略", "秒", "百分比", "技能欄位", NEEDS_REWRITE}
+_MODIFIER = {"目標", "條件", "更換", "秒內", "忽略", "秒", "百分比", "技能欄位", NEEDS_REWRITE, "待補"}
+_PURE_MOD = {"秒", "百分比", "忽略", "程度"}     # 整句只有這些詞：數字才能給上一句
 
 _PH = re.compile(r"\{([^{}]+)\}")
 _NUM_RX = r"\d+(?:\.\d+)?|[零一二兩三四五六七八九十]+"
@@ -126,6 +132,17 @@ class Combo:
     status: str = ""
     once: bool = False
     only_if_none: bool = False      # 備胎：整段說明沒組出同一種組件時才用
+    status_kind: str = ""           # Status 寫「@詞類.Key」時：取那個詞 Extra 的 Key
+    status_key: str = ""
+
+
+@dataclass
+class SkillRule:
+    """整招規則：技能某欄位＝某值時，整招換組件（例 主動技能 PassiveBuff→ContinuanceBuff）。"""
+    field: str
+    value: str
+    old: str
+    new: str
 
 
 @dataclass
@@ -143,6 +160,7 @@ class RuleSet:
     words: list[Word] = field(default_factory=list)
     combos: list[Combo] = field(default_factory=list)
     fills: list[FillRule] = field(default_factory=list)
+    skill_rules: list[SkillRule] = field(default_factory=list)
 
 
 @dataclass
@@ -187,6 +205,7 @@ class Composed:
     origins: list[str] = field(default_factory=list)
     hits: list[tuple[int, int, str]] = field(default_factory=list)        # 認得的詞 (起, 迄, 說明)
     unmatched: list[tuple[int, int, str]] = field(default_factory=list)   # 沒認出的句子／要改寫的詞
+    narrative: list[tuple[int, int, str]] = field(default_factory=list)   # 敘述句：整句沒有任何認得的詞（不算落差）
     clauses: list[Clause] = field(default_factory=list)
     anchors: list[tuple] = field(default_factory=list)   # 每個組件的 (名稱前位置, 句尾位置, 要被數字取代的程度詞 [(起,迄)])
 
@@ -219,6 +238,8 @@ def _word_from_row(i: int, row: dict) -> Word:
         raise ValueError("詞類「目標」要有 {N} 或填 Value")
     if kind in _ARROW and value.count(">") != 1:
         raise ValueError(f"詞類「{kind}」的 Value 要寫成「原組件>新組件」")
+    if kind == REFERENCE and value not in ("前", "後"):
+        raise ValueError("詞類「參照」的 Value 要填 前 或 後")
     word = Word(w, kind, value, _parse_extra(row.get("Extra")), order=i, has_number=bool(phs))
     m = _PH.search(w)
     if m:
@@ -247,10 +268,21 @@ def _combo_from_row(row: dict) -> Combo:
             need_kinds.add(part[1:])
         else:
             needs.append(("word", {x.strip() for x in part.split("|") if x.strip()}))
-    if status.startswith("@") and status[1:] not in need_kinds:
-        raise ValueError(f"Status「{status}」要是 Needs 裡有的「@詞類」")
+    skind, _, skey = status[1:].partition(".") if status.startswith("@") else ("", "", "")
+    if status.startswith("@") and skind not in need_kinds:
+        raise ValueError(f"Status「{status}」要是 Needs 裡有的「@詞類」（或「@詞類.Key」）")
     return Combo(cid, needs, comp, status, _truthy(row.get("OncePerClause")),
-                 _truthy(row.get("OnlyIfNone")))
+                 _truthy(row.get("OnlyIfNone")), skind, skey)
+
+
+def _skill_rule_from_row(row: dict) -> SkillRule:
+    f, v, rp = (_s(row.get(k)) for k in ("Field", "Value", "Replace"))
+    if not f:
+        raise ValueError("Field 空白")
+    if rp.count(">") != 1:
+        raise ValueError("Replace 要寫成「原組件>新組件」")
+    old, _, new = rp.partition(">")
+    return SkillRule(f, v, old.strip(), new.strip())
 
 
 def _fill_from_row(row: dict) -> FillRule:
@@ -271,7 +303,8 @@ def _literal_len(w: Word) -> int:
 
 
 def rules_from_tables(word_rows: list[dict], combo_rows: list[dict],
-                      fill_rows: list[dict] | None = None) -> tuple[RuleSet, list[str]]:
+                      fill_rows: list[dict] | None = None,
+                      skill_rule_rows: list[dict] | None = None) -> tuple[RuleSet, list[str]]:
     rs, errors = RuleSet(), []
     for i, row in enumerate(word_rows or []):
         try:
@@ -290,6 +323,11 @@ def rules_from_tables(word_rows: list[dict], combo_rows: list[dict],
             rs.fills.append(_fill_from_row(row if isinstance(row, dict) else {}))
         except ValueError as e:
             errors.append(f"{FILLS_TABLE} 第 {i + 1} 列：{e}")
+    for i, row in enumerate(skill_rule_rows or []):
+        try:
+            rs.skill_rules.append(_skill_rule_from_row(row if isinstance(row, dict) else {}))
+        except ValueError as e:
+            errors.append(f"{SKILL_RULES_TABLE} 第 {i + 1} 列：{e}")
     rs.words.sort(key=lambda w: (-_literal_len(w), w.order))
     return rs, errors
 
@@ -307,9 +345,9 @@ def load_rules(path: str) -> tuple[RuleSet, list[str]]:
                            f"（「{WORDS_TABLE}」「{COMBOS_TABLE}」兩張表）"]
     if not isinstance(raw, dict) or not isinstance(raw.get(WORDS_TABLE), list):
         return RuleSet(), [f"規則檔要有「{WORDS_TABLE}」表（和「{COMBOS_TABLE}」表）"]
-    combos, fills = raw.get(COMBOS_TABLE), raw.get(FILLS_TABLE)
-    return rules_from_tables(raw[WORDS_TABLE], combos if isinstance(combos, list) else [],
-                             fills if isinstance(fills, list) else [])
+    lst = {k: (raw.get(k) if isinstance(raw.get(k), list) else [])
+           for k in (COMBOS_TABLE, FILLS_TABLE, SKILL_RULES_TABLE)}
+    return rules_from_tables(raw[WORDS_TABLE], lst[COMBOS_TABLE], lst[FILLS_TABLE], lst[SKILL_RULES_TABLE])
 
 
 # ── 拆詞 ─────────────────────────────────────────────────────────────────
@@ -360,8 +398,22 @@ def _new_comp(cid_status: str) -> dict:
     return comp
 
 
+def _meta(word: Word) -> dict:
+    """Extra 裡底線開頭的設定（例 _Scope=Effect、_ChanceTo=EffectValue），不寫進組件。"""
+    return {k: v for k, op, v in word.extra if k.startswith("_")}
+
+
+def _extra_value(word: Word, key: str):
+    for k, op, v in word.extra:
+        if k == key and op == "=":
+            return v
+    return None
+
+
 def _apply_extra(comp: dict, extra):
     for k, op, v in extra:
+        if k.startswith("_"):
+            continue
         if op == "+=":
             lst = comp.get(k) if isinstance(comp.get(k), list) else []
             if str(v) not in lst:
@@ -402,9 +454,11 @@ def _run_combos(toks: list[Token], combos: list[Combo], made: list):
         while True:
             pick = []
             for need in cb.needs:
+                keyed = cb.status_key and need == ("kind", cb.status_kind)
                 hit = next((i for i, t in enumerate(toks)
                             if i not in pick and (t.kind == ACTION or i not in used)
-                            and _hits_need(t, need)), None)
+                            and _hits_need(t, need)
+                            and (not keyed or _extra_value(t.word, cb.status_key) is not None)), None)
                 if hit is None:
                     pick = None
                     break
@@ -414,7 +468,8 @@ def _run_combos(toks: list[Token], combos: list[Combo], made: list):
             comp = {"SkillComponentID": cb.component}
             st = cb.status
             if st.startswith("@"):
-                st = next(toks[i].word.value for i in pick if toks[i].kind == st[1:])
+                src = next(toks[i] for i in pick if toks[i].kind == cb.status_kind)
+                st = str(_extra_value(src.word, cb.status_key)) if cb.status_key else src.word.value
             if st:
                 comp["InfluenceStatus"] = st
             real = [toks[i] for i in pick if toks[i].start >= 0]
@@ -466,25 +521,44 @@ def _nearest(made, tok: Token):
     return min(made, key=gap)[1] if made else None
 
 
-def compose(text: str, rules: RuleSet) -> Composed:
-    """拆詞＋組合。有備胎組合（OnlyIfNone）時：先不用備胎組一次，整段都沒組出那種組件才把備胎加回來重組。"""
+def compose(text: str, rules: RuleSet, master: dict | None = None) -> Composed:
+    """拆詞＋組合。master＝這筆技能的母列（給整招規則用，例 主動技能的增益）。
+    有備胎組合（OnlyIfNone）時：先不用備胎組一次，整段都沒組出那種組件才把備胎加回來重組。"""
     if not any(cb.only_if_none for cb in rules.combos):
-        return _compose(text, rules, rules.combos)[0]
-    first, made_ids = _compose(text, rules, [cb for cb in rules.combos if not cb.only_if_none])
+        return _compose(text, rules, rules.combos, master)[0]
+    first, made_ids = _compose(text, rules, [cb for cb in rules.combos if not cb.only_if_none], master)
     use = [cb for cb in rules.combos if not cb.only_if_none or cb.component not in made_ids]
     if all(not cb.only_if_none for cb in use):
         return first
-    return _compose(text, rules, use)[0]
+    return _compose(text, rules, use, master)[0]
 
 
-def _compose(text: str, rules: RuleSet, combos: list[Combo]) -> tuple[Composed, set[str]]:
+def _reference_idxs(toks: list[Token]) -> set[int]:
+    """緊貼著「參照」詞的效果詞（處於出血、對出血的敵人）：在講條件，不組。"""
+    out = set()
+    refs = [t for t in toks if t.kind == REFERENCE and t.start >= 0]
+    for i, t in enumerate(toks):
+        if t.kind != "效果" or t.start < 0:
+            continue
+        for r in refs:
+            if (r.word.value == "前" and r.end == t.start) or (r.word.value == "後" and r.start == t.end):
+                out.add(i)
+    return out
+
+
+def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tuple[Composed, set[str]]:
     """→ (組出結果, 「升級」替換之前組出的組件 ID)。"""
     text, _phs = strip_placeholders(text or "")
     c = Composed(text=text)
     pending: list[tuple[Token, dict | None, str]] = []      # (數字詞, 組件或 None＝技能, 欄位)
     skill_mods: list[Token] = []
+    targets: list[tuple[int, Token]] = []                     # (第幾句, 目標詞)
+    clause_of: dict[int, int] = {}                            # id(組件) → 第幾句
+    meta_of: dict[int, dict] = {}                             # id(組件) → 效果詞的 _設定
+    seen_effects: set[tuple[str, str]] = set()
     last_actions: list[Token] = []
-    for off, body in _clauses(text):
+    prev_made: list[dict] = []                                # 緊接的上一句組出的組件
+    for ci, (off, body) in enumerate(_clauses(text)):
         toks = tokenize(body, rules, off)
         acts = [t for t in toks if t.kind == ACTION]
         if acts:
@@ -493,23 +567,30 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo]) -> tuple[Composed, 
             # 「提升移動速度，攻擊速度」：沒寫動作的句子沿用上一句的動作
             toks = [Token(t.word, -1, -1) for t in last_actions] + toks
         real = [t for t in toks if t.start >= 0]
-        c.hits += [(t.start, t.end, f"{t.kind}　{t.word.value}".strip())
-                   for t in real if t.kind != NEEDS_REWRITE]
-        c.unmatched += [(t.start, t.end, text[t.start:t.end]) for t in real if t.kind == NEEDS_REWRITE]
-        made = []
+        made, used = [], set()
         if any(t.kind == "更換" for t in toks):
             # 「升級砍擊」這句是在說升級哪一招，不組組件
             skill_mods += [t for t in toks if t.kind == "更換"]
         else:
             used = _run_combos(toks, combos, made)
+            refs = _reference_idxs(toks)
             for i, t in enumerate(toks):
-                if t.kind == "效果" and i not in used:
-                    comp = _new_comp(t.word.value)
-                    _apply_extra(comp, t.word.extra)
-                    made.append([(t.start, t.end), comp, t.word.word, _anchor_before(toks, t, [])])
+                if t.kind != "效果" or i in used or i in refs:
+                    continue
+                comp = _new_comp(t.word.value)
+                key = (comp["SkillComponentID"], comp.get("InfluenceStatus", ""))
+                if key in seen_effects:
+                    continue                    # 同一招同一種狀態只組一次（第二次多半是在講條件）
+                seen_effects.add(key)
+                _apply_extra(comp, t.word.extra)
+                meta_of[id(comp)] = _meta(t.word)
+                made.append([(t.start, t.end), comp, t.word.word, _anchor_before(toks, t, [])])
             made.sort(key=lambda m: m[0])
+            pure = bool(real) and all(t.kind in _PURE_MOD for t in real)
             for t in real:
-                near = _nearest(made, t) or (c.components[-1] if c.components else None)
+                near = _nearest(made, t)
+                if near is None and pure and prev_made:
+                    near = prev_made[-1]        # 「…，持續2.5秒」整句只剩秒數：給緊接上一句最後的效果
                 if t.kind == "秒" and near is not None:
                     near["EffectDurationTime"] = t.number
                     pending.append((t, near, "EffectDurationTime"))
@@ -522,21 +603,107 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo]) -> tuple[Composed, 
                 elif t.kind == "技能欄位":
                     c.skill_fields[t.word.value] = t.number
                     pending.append((t, None, t.word.value))
-                elif t.kind in ("目標", "條件", "秒內"):
+                elif t.kind == "目標":
+                    targets.append((ci, t))
+                elif t.kind == "條件" and _meta(t.word).get("_Scope") == "Effect":
+                    _attach_chance(t, made, meta_of)
+                elif t.kind == "條件":
                     skill_mods.append(t)
-        if not made and not any(t.kind in _MODIFIER for t in real):
+                elif t.kind == "秒內":
+                    if body.strip() == t.word.word.replace("{N}", str(t.number)) or body.strip() == text[t.start:t.end]:
+                        skill_mods.append(t)    # 「180秒內，」句首獨立：整招
+                    else:
+                        _within_clause(t, [m[1] for m in made], pending)   # 句子中間：只管這一句
+        vague = [(t.start, t.end, text[t.start:t.end]) for i, t in enumerate(toks)
+                 if t.start >= 0 and t.kind in (NEEDS_REWRITE, PENDING) and i not in used]
+        c.unmatched += vague
+        c.hits += [(t.start, t.end, f"{t.kind}　{t.word.value}".strip()) for i, t in enumerate(toks)
+                   if t.start >= 0 and (t.kind not in (NEEDS_REWRITE, PENDING) or i in used)]
+        if not made and not real:
+            c.narrative.append((off, off + len(body), body))
+        elif not made and not any(t.kind in _MODIFIER for t in real):
             c.unmatched.append((off, off + len(body), body))
         c.clauses.append(Clause(off, off + len(body), body,
                                 [(text[t.start:t.end], t.kind) for t in real],
                                 [_label(m[1]) for m in made]))
+        for m in made:
+            clause_of[id(m[1])] = ci
         c.components += [m[1] for m in made]
         c.origins += [m[2] for m in made]
         c.anchors += [(m[3][0], off + len(body), m[3][1]) for m in made]
+        if made or not (real and all(t.kind in _PURE_MOD for t in real)):
+            prev_made = [m[1] for m in made]        # 整句只剩數字的句子不算「上一句」
     made_ids = {comp["SkillComponentID"] for comp in c.components}
+    _apply_targets(c, targets, clause_of, pending)
     _apply_skill_mods(c, skill_mods, pending)
+    _apply_skill_rules(c, rules.skill_rules, master)
     c.numbers = _number_refs(c, pending)
     c.unmatched.sort()
     return c, made_ids
+
+
+def _attach_chance(t: Token, made, meta_of):
+    """「N%機率」給同一句後面那個效果（沒有就給最近的）；效果自己標 _ChanceTo 時，機率就是那個欄位的值。"""
+    if not made:
+        return
+    after = [m for m in made if m[0][0] >= t.end]
+    comp = (after[0] if after else min(made, key=lambda m: abs(m[0][0] - t.start)))[1]
+    to = (meta_of.get(id(comp)) or {}).get("_ChanceTo")
+    if to and t.number is not None:
+        comp[to] = t.number
+        return
+    lst = comp.setdefault("ConditionOR", [])
+    num = "" if t.number is None else str(t.number)
+    for v in _PH.sub(num, t.word.value).split(","):
+        v = v.strip()
+        if v and v not in lst:
+            lst.append(v)
+
+
+def _within_clause(t: Token, comps: list[dict], pending: list):
+    """句子中間的「在3秒內…」：只換這一句的組件、設這一句的秒數。"""
+    old, _, new = t.word.value.partition(">")
+    first = None
+    for comp in comps:
+        _replace(comp, old.strip(), new.strip())
+        if "EffectDurationTime" not in comp and t.number is not None:
+            comp["EffectDurationTime"] = t.number
+            first = first or comp
+    if first is not None:
+        pending.append((t, first, "EffectDurationTime"))
+
+
+def _apply_targets(c: Composed, targets: list, clause_of: dict, pending: list):
+    """目標數：先看同一句；同一句沒寫就沿用前面最近一句的；前面都沒有就用整段第一個。組件自己設過的不蓋。"""
+    if not targets:
+        return
+    by_clause: dict[int, Token] = {}
+    for ci, t in targets:
+        by_clause.setdefault(ci, t)
+    firsts: dict[int, dict] = {}
+    for comp in c.components:
+        if "TargetCount" in comp:
+            continue
+        ci = clause_of.get(id(comp), 0)
+        prev = [k for k in by_clause if k <= ci]
+        tok = by_clause[max(prev)] if prev else targets[0][1]
+        comp["TargetCount"] = tok.number if tok.number is not None else _value(tok.word.value)
+        firsts.setdefault(id(tok), comp)
+    for _ci, t in targets:
+        if t.number is not None and id(t) in firsts:
+            pending.append((t, firsts[id(t)], "TargetCount"))
+
+
+def _apply_skill_rules(c: Composed, rules: list[SkillRule], master):
+    if not master or not rules:
+        return
+    for r in rules:
+        v = master.get(r.field)
+        same = (_truthy(v) == _truthy(r.value)) if _s(r.value).lower() in ("true", "false") \
+            else _s(v) == _s(r.value)
+        if same:
+            for comp in c.components:
+                _replace(comp, r.old, r.new)
 
 
 def _number_refs(c: Composed, pending) -> list[NumRef]:
@@ -560,17 +727,9 @@ def _number_refs(c: Composed, pending) -> list[NumRef]:
 
 
 def _apply_skill_mods(c: Composed, mods: list[Token], pending: list):
+    """整招的修飾：裝備這類整招條件（放第一個組件）、更換、句首獨立的「N秒內」。目標數另由 _apply_targets 處理。"""
     for t in mods:
-        if t.kind == "目標":
-            n = t.number if t.number is not None else _value(t.word.value)
-            first = None
-            for comp in c.components:
-                if "TargetCount" not in comp:            # 組件自己設過的（如仇恨 -4）不蓋
-                    comp["TargetCount"] = n
-                    first = first or comp
-            if t.number is not None and first is not None:
-                pending.append((t, first, "TargetCount"))
-        elif t.kind == "條件" and c.components:
+        if t.kind == "條件" and c.components:
             lst = c.components[0].setdefault("ConditionOR", [])
             num = "" if t.number is None else str(t.number)
             for v in _PH.sub(num, t.word.value).split(","):

@@ -47,7 +47,7 @@ def _rules_for(row: dict, fills: list[FillRule]) -> list[FillRule]:
 
 def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet) -> FillResult:
     """raw＝現在的說明（可含佔位符）；comps＝這筆技能的組件（資料順序）。"""
-    c = compose(raw, rules)
+    c = compose(raw, rules, master)
     pairs = pair_components(c.components, list(enumerate(comps)))
     have = {(n.comp, n.field) for n in c.numbers}
     items, shown, deletes = [], [], []

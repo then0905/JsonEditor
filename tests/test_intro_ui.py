@@ -98,6 +98,20 @@ def test_rules_config_seeded_once_not_overwritten():
     assert other.config["詞庫"]["classification_key"] == "Value"
 
 
+def test_rules_config_adds_new_kind_options_and_skill_rule_table():
+    mgr = make_env([skill("A", [comp("A", "Damage")])], {})
+    p = os.path.join(tempfile.mkdtemp(), "SkillIntroRules.json")
+    settings.write_empty_rules(p)
+    settings.seed_rules_config(mgr, p)
+    cfg = mgr._full_config[os.path.normpath(p)]
+    cfg["詞庫"]["columns"]["Kind"]["options"] = ["目標", "我自己加的"]     # 舊版設定：缺新詞類
+    del cfg["整招規則"]
+    settings.seed_rules_config(mgr, p)
+    opts = mgr._full_config[os.path.normpath(p)]["詞庫"]["columns"]["Kind"]["options"]
+    assert opts[:2] == ["目標", "我自己加的"] and "對敵" in opts and "參照" in opts and "待補" in opts
+    assert "Replace" in mgr._full_config[os.path.normpath(p)]["整招規則"]["columns"]
+
+
 def test_rules_config_adds_new_columns_without_touching_existing():
     mgr = make_env([skill("A", [comp("A", "Damage")])], {})
     p = os.path.join(tempfile.mkdtemp(), "SkillIntroRules.json")
@@ -133,7 +147,7 @@ def W(word, kind, value="", extra=""):
 UI_WORDS = [W("造成", "動作"), W("附帶", "動作"), W("回復", "動作"), W("傷害", "名詞"),
             W("生命值", "名詞"), W("一名友軍", "目標", "1"), W("最多{N}名", "目標"),
             W("{N}秒", "秒"), W("暈眩", "效果", "CrowdControl:Stun"), W("{x}%", "百分比"),
-            W("持續{N}秒", "秒"), W("緩速", "效果", "Debuff:SpeedSlow")]
+            W("持續{N}秒", "秒"), W("緩速", "效果", "Debuff:SpeedSlow"), W("攻擊力", "要改寫")]
 UI_COMBOS = [{"ComboID": "傷害", "Needs": "造成;傷害", "Component": "Damage", "OncePerClause": True},
              {"ComboID": "治療", "Needs": "回復;生命值", "Component": "Health", "OncePerClause": True}]
 
@@ -191,11 +205,12 @@ def test_compose_dialog_apply_respects_checks():
 
 
 def test_compose_dialog_highlights():
-    ed, _ = _editor([skill("A", [comp("A", "Damage")])], {"TM_A_Intro": "造成傷害，召喚一隻狼"})
+    ed, _ = _editor([skill("A", [comp("A", "Damage")])], {"TM_A_Intro": "造成傷害，提升攻擊力，揮出武器"})
     dlg = intro_ui.ComposeDialog(ed, UI_RULES(), [])
     html = dlg.intro_html
     assert f"background:{intro_ui.HIT_BG}" in html and ">造成</span>" in html and ">傷害</span>" in html
-    assert f"background:{intro_ui.MISS_BG}" in html and "召喚一隻狼" in html
+    assert f"background:{intro_ui.MISS_BG};\" title=" in html and ">攻擊力</span>" in html
+    assert ">揮出武器</span>" not in html                # 敘述句不標黃
 
 
 def _with_text_store(ed):
@@ -262,7 +277,7 @@ def test_compose_dialog_shows_clause_breakdown():
                     {"TM_A_Intro": "使用長杖敲擊，造成傷害，附帶1秒暈眩"})
     bd = intro_ui.ComposeDialog(ed, UI_RULES(), []).breakdown_html
     assert "造成〔動作〕" in bd and "傷害〔名詞〕" in bd and "→ Damage" in bd
-    assert "CrowdControl(Stun)" in bd and "使用長杖敲擊" in bd and "沒認出" in bd
+    assert "CrowdControl(Stun)" in bd and "使用長杖敲擊" in bd and "敘述句" in bd
 
 
 def test_compose_highlights_each_keyword_separately():
@@ -280,8 +295,8 @@ def _rec_dialog():
          skill("B", [comp("B", "Damage"), comp("B", "Utility", InfluenceStatus="RemoveAllCC")]),
          skill("C", [comp("C", "Damage")], Job="Mage"),
          skill("D", [comp("D", "Damage")])],
-        {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害，緩速", "TM_C_Intro": "召喚狼",
-         "TM_D_Intro": "造成傷害，召喚狼"}, select=None)
+        {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害，緩速", "TM_C_Intro": "造成一隻狼",
+         "TM_D_Intro": "造成傷害，造成一隻狼，揮出武器"}, select=None)
     rp = os.path.join(tempfile.mkdtemp(), "SkillIntroRules.json")
     with open(rp, "w", encoding="utf-8") as f:
         json.dump(REC_RULES, f, ensure_ascii=False)
@@ -302,7 +317,8 @@ def test_reconcile_dialog_summary_and_tabs():
     assert dlg.t_unmatched.rowCount() == sum(len(r.unmatched) for r in reps) == 2
     assert dlg.t_comp.rowCount() == sum(1 for r in reps if r.missing or r.extra) == 2
     assert dlg.t_diff.rowCount() == sum(len(r.value_diffs) for r in reps) == 0
-    assert dlg.t_rank.item(0, 0).text() == "召喚狼" and dlg.t_rank.item(0, 1).text() == "2"
+    assert dlg.t_rank.item(0, 0).text() == "造成一隻狼" and dlg.t_rank.item(0, 1).text() == "2"
+    assert dlg.t_narr.rowCount() == 1 and dlg.t_narr.item(0, 2).text() == "揮出武器"
 
 
 def test_reconcile_rank_column_fits_text():
@@ -396,11 +412,11 @@ def test_reconcile_job_filter_and_rerun():
         assert t.rowCount() >= 1 and set(_col0(t)) == {"C"}
     dlg.job.setCurrentIndex(0)
     with open(rp, "w", encoding="utf-8") as f:
-        json.dump({WORDS_TABLE: REC_RULES[WORDS_TABLE] + [W("召喚狼", "效果", "Summon")],
+        json.dump({WORDS_TABLE: REC_RULES[WORDS_TABLE] + [W("一隻狼", "效果", "Summon")],
                    COMBOS_TABLE: REC_RULES[COMBOS_TABLE]}, f, ensure_ascii=False)
     dlg.rerun()
     texts = [dlg.t_unmatched.item(r, 2).text() for r in range(dlg.t_unmatched.rowCount())]
-    assert "召喚狼" not in texts and dlg.t_rank.rowCount() == 0
+    assert "造成一隻狼" not in texts and dlg.t_rank.rowCount() == 0
 
 
 if __name__ == "__main__":

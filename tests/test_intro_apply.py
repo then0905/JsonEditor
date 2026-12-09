@@ -205,13 +205,13 @@ def test_reconcile_statuses():
         [skill("A", [comp("A", "Damage")]),
          skill("B", [comp("B", "Damage"), comp("B", "Utility", InfluenceStatus="RemoveAllCC")]),
          skill("C", [comp("C", "Damage")], Job="Mage")],
-        {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害，緩速", "TM_C_Intro": "召喚狼"})
+        {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害，緩速", "TM_C_Intro": "造成一隻狼"})
     assert rep["A"].status == "ok"
     assert rep["B"].status == "partial"
     assert rep["B"].missing == [("Debuff", "SpeedSlow")]
     assert rep["B"].extra == [("Utility", "RemoveAllCC")]
-    assert rep["C"].status == "none" and rep["C"].unmatched == ["召喚狼"] and rep["C"].job == "Mage"
-    assert rep["C"].intro == "召喚狼" and isinstance(rep["C"].row_idx, int)
+    assert rep["C"].status == "none" and rep["C"].unmatched == ["造成一隻狼"] and rep["C"].job == "Mage"
+    assert rep["C"].intro == "造成一隻狼" and isinstance(rep["C"].row_idx, int)
 
 
 def test_value_diff_only_for_rule_fields():
@@ -223,15 +223,20 @@ def test_value_diff_only_for_rule_fields():
 
 def test_reconcile_empty_skill_is_its_own_status():
     rep = _reports([skill("A", [comp("A", "Damage")]), skill("E", [])],
-                   {"TM_A_Intro": "造成傷害", "TM_E_Intro": "造成傷害，召喚狼"})
+                   {"TM_A_Intro": "造成傷害", "TM_E_Intro": "造成傷害，造成一隻狼"})
     assert rep["E"].status == "empty"
-    assert rep["E"].missing == [("Damage", "")] and rep["E"].unmatched == ["召喚狼"]
+    assert rep["E"].missing == [("Damage", "")] and rep["E"].unmatched == ["造成一隻狼"]
+
+
+def test_reconcile_narrative_listed_but_not_a_mismatch():
+    rep = _reports([skill("A", [comp("A", "Damage")])], {"TM_A_Intro": "揮出武器，造成傷害"})
+    assert rep["A"].status == "ok" and rep["A"].unmatched == [] and rep["A"].narrative == ["揮出武器"]
 
 
 def test_unmatched_ranking():
     rep = _reports([skill("A", [comp("A", "Damage")]), skill("B", [comp("B", "Damage")])],
-                   {"TM_A_Intro": "造成傷害，召喚一隻狼", "TM_B_Intro": "召喚一隻狼，吸血"})
-    assert unmatched_ranking(list(rep.values())) == [("召喚一隻狼", 2), ("吸血", 1)]
+                   {"TM_A_Intro": "造成傷害，造成一隻狼", "TM_B_Intro": "造成一隻狼，造成吸血"})
+    assert unmatched_ranking(list(rep.values())) == [("造成一隻狼", 2), ("造成吸血", 1)]
 
 
 from hlo_skill_intro.intro_rules import compose  # noqa: E402

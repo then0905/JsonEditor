@@ -303,6 +303,7 @@ class SkillReport:
     extra: list[tuple[str, str]]
     value_diffs: list[tuple[str, str, str, str]]
     status: str                          # "ok" / "partial" / "none" / "empty"（還沒填組件）
+    narrative: list[str] = field(default_factory=list)   # 敘述句：整句沒有認得的詞，不算落差
 
 
 def collect_skills(manager, table: str, resolve_intro: Callable[[str], str]):
@@ -340,7 +341,7 @@ def _clabel(c: dict) -> str:
 def reconcile(items, rules) -> list[SkillReport]:
     reports = []
     for row_idx, master, comp_rows, intro in items:
-        c = compose(intro, rules)
+        c = compose(intro, rules, master)
         pairs = pair_components(c.components, comp_rows)
         rows = dict(comp_rows)
         missing = [_ckey(comp) for comp, idx in zip(c.components, pairs) if idx is None]
@@ -369,7 +370,8 @@ def reconcile(items, rules) -> list[SkillReport]:
             status = "partial"
         pk_val = master.get("__pk__") or norm_cell(master.get("SkillID")) or str(row_idx)
         reports.append(SkillReport(pk_val, norm_cell(master.get("Job")), row_idx, intro,
-                                   unmatched, missing, extra, diffs, status))
+                                   unmatched, missing, extra, diffs, status,
+                                   [n[2] for n in c.narrative]))
     return reports
 
 

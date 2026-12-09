@@ -155,7 +155,7 @@ def test_skill_field_word():
 def test_unmatched_story_clause_and_absolute_spans():
     text = "使用長杖往目標用力敲擊，造成傷害"
     c = compose(text, RS())
-    assert [u[2] for u in c.unmatched] == ["使用長杖往目標用力敲擊"]
+    assert c.unmatched == [] and [n[2] for n in c.narrative] == ["使用長杖往目標用力敲擊"]   # 敘述句另列
     assert kinds(c) == [("Damage", "")]
     words = [text[s:e] for s, e, _tip in c.hits]
     assert words == ["造成", "傷害"]
@@ -241,6 +241,120 @@ def test_only_if_none_checks_before_upgrade_replacement():
 
 def test_without_flag_both_combos_still_count():
     assert kinds(compose("使用砍擊，造成傷害", RS())) == [("Damage", ""), ("Damage", "")]
+
+
+# ── 巡檢（2026-12-09）找出的「不夠聰明」 ─────────────────────────────────
+SMART_WORDS = [w for w in WORDS if w["Word"] != "{x}%機率"] + [
+    W("一名敵方目標", "目標", "1"), W("最多{N}名敵方目標", "目標"), W("自己的", "目標", "0"),
+    W("降低", "動作"), W("減少", "動作"), W("增加", "動作"), W("所受", "動作"), W("受到", "動作"),
+    W("其", "對敵"), W("對方", "對敵"),
+    W("防禦力", "屬性", "DEF", "Debuff=ArmorBreak"), W("迴避值", "屬性", "Avoid"),
+    W("出血", "效果", "Debuff:Bleeding"), W("中毒", "效果", "Debuff:Poisoned"), W("灼傷", "效果", "Debuff:Scorched"),
+    W("任何物理攻擊", "效果", "EventTrigger"), W("位移到", "效果", "Teleportation", "TargetCount=0"),
+    W("直接迴避", "效果", "PassiveBuff:AbsoluteAvoid", "_ChanceTo=EffectValue"),
+    W("處於", "參照", "前"), W("的敵人", "參照", "後"),
+    W("疊加{N}次", "忽略"), W("每次傷害增加{x}%", "忽略"),
+    W("{x}%機率", "條件", "Random_{x}", "_Scope=Effect"),
+    W("裝備皮甲時", "待補", "裝備條件代碼還沒有"),
+]
+SMART_COMBOS = [K("對敵降低", "降低|減少;@對敵;@屬性", "Debuff", "@屬性.Debuff"),
+                K("減傷", "降低|減少;受到|所受;傷害", "PassiveBuff", "ReduceDmg", True)] + COMBOS + [
+                K("減益", "降低|減少;@屬性", "PassiveBuff", "@屬性")]
+SKILL_RULES = [{"Field": "Characteristic", "Value": "true", "Replace": "PassiveBuff>ContinuanceBuff"}]
+
+
+def RS_SMART():
+    rules, errs = rules_from_tables(SMART_WORDS, SMART_COMBOS, [], SKILL_RULES)
+    assert errs == [], errs
+    return rules
+
+
+def test_narrative_clause_not_counted_as_unmatched():
+    c = compose("揮出武器，對一名敵方目標造成傷害", RS_SMART())
+    assert c.unmatched == [] and [n[2] for n in c.narrative] == ["揮出武器"]
+
+
+def test_pending_word_reported_as_unmatched():
+    c = compose("裝備皮甲時，提升迴避值", RS_SMART())
+    assert [u[2] for u in c.unmatched] == ["裝備皮甲時"] and c.narrative == []
+
+
+def test_active_skill_buff_becomes_continuance():
+    assert kinds(compose("提升迴避值", RS_SMART(), {"Characteristic": True})) == [("ContinuanceBuff", "Avoid")]
+    assert kinds(compose("提升迴避值", RS_SMART(), {"Characteristic": False})) == [("PassiveBuff", "Avoid")]
+    assert kinds(compose("提升迴避值", RS_SMART())) == [("PassiveBuff", "Avoid")]
+
+
+def test_lowering_enemy_stat_is_debuff_with_mapped_status():
+    c = compose("造成傷害，並降低其防禦力15%", RS_SMART())
+    assert kinds(c) == [("Damage", ""), ("Debuff", "ArmorBreak")] and c.components[1]["EffectValue"] == 0.15
+    assert kinds(compose("降低防禦力", RS_SMART())) == [("PassiveBuff", "DEF")]      # 沒說對誰：照舊
+
+
+def test_vague_word_used_by_combo_not_reported():
+    words = SMART_WORDS + [W("攻擊力", "要改寫")]
+    combos = [K("對敵降低攻擊力", "降低;@對敵;攻擊力", "Debuff", "Weakened")] + SMART_COMBOS
+    rules, errs = rules_from_tables(words, combos)
+    assert errs == []
+    c = compose("降低其攻擊力30%", rules)
+    assert kinds(c) == [("Debuff", "Weakened")] and c.unmatched == []
+    assert [u[2] for u in compose("提升攻擊力", rules).unmatched] == ["攻擊力"]
+
+
+def test_reduce_damage_taken_is_not_damage():
+    assert kinds(compose("降低自己所受的傷害", RS_SMART())) == [("PassiveBuff", "ReduceDmg")]
+    assert kinds(compose("降低受到的30%傷害", RS_SMART())) == [("PassiveBuff", "ReduceDmg")]
+
+
+def test_status_mentioned_as_condition_is_skipped_and_deduped():
+    c = compose("任何物理攻擊有30%機率造成出血，對出血的敵人提升暴擊率", RS_SMART())
+    assert [k for k in kinds(c) if k[0] == "Debuff"] == [("Debuff", "Bleeding")]
+    c = compose("造成傷害，若目標處於出血狀態，造成中毒", RS_SMART())
+    assert kinds(c) == [("Damage", ""), ("Debuff", "Poisoned")]
+    c = compose("造成中毒，中毒狀態可疊加5次", RS_SMART())
+    assert kinds(c) == [("Debuff", "Poisoned")]                    # 疊加5次不是多段、第二個中毒不重複
+
+
+def test_percent_increment_is_not_multiplier():
+    c = compose("造成3次傷害，每次傷害增加15%", RS_SMART())
+    assert all("EffectValue" not in x for x in c.components)
+
+
+def test_numbers_do_not_jump_to_previous_clause_when_clause_has_content():
+    c = compose("造成傷害，並降低攻擊力30%，持續2秒", RS_SMART())
+    assert kinds(c) == [("Damage", "")]
+    assert "EffectValue" not in c.components[0] and "EffectDurationTime" not in c.components[0]
+    c = compose("並緩速15%，持續2.5秒", RS_SMART())                 # 整句只剩秒數：照舊給上一句
+    assert c.components[0]["EffectDurationTime"] == 2.5
+
+
+def test_within_seconds_inside_clause_only_affects_that_clause():
+    c = compose("造成3次傷害，並在3秒內提升自己的迴避值", RS_SMART())
+    assert kinds(c) == [("Damage", ""), ("MultipleDamage", ""), ("MultipleDamage", ""), ("ContinuanceBuff", "Avoid")]
+    assert [x.get("EffectDurationTime") for x in c.components] == [None, None, None, 3]
+    c = compose("180秒內，提升迴避值", RS_SMART())                   # 句首獨立：整招
+    assert kinds(c) == [("ContinuanceBuff", "Avoid")] and c.components[0]["EffectDurationTime"] == 180
+
+
+def test_chance_goes_to_the_effect_after_it():
+    c = compose("造成火屬性傷害，並有15%機率附帶灼傷", RS_SMART())
+    assert "ConditionOR" not in c.components[0] and c.components[1]["ConditionOR"] == ["Random_0.15"]
+    c = compose("任何物理攻擊有30%機率造成出血", RS_SMART())
+    assert "ConditionOR" not in c.components[0] and c.components[1]["ConditionOR"] == ["Random_0.3"]
+    c = compose("有15%機率直接迴避", RS_SMART())                     # 這類效果的機率就是數值
+    assert c.components[0]["EffectValue"] == 0.15 and "ConditionOR" not in c.components[0]
+    assert "_ChanceTo" not in c.components[0]
+
+
+def test_targets_follow_clause_then_previous():
+    c = compose("位移到一名敵方目標身旁，造成傷害，並沉默", RS_SMART())
+    assert c.components[0]["TargetCount"] == 0 and c.components[1]["TargetCount"] == 1
+    c = compose("造成3次傷害，並在3秒內提升自己的迴避值", RS_SMART())
+    assert [x["TargetCount"] for x in c.components if "TargetCount" in x][-1] == 0
+    c = compose("對一名敵方目標造成傷害，擴散至最多兩名敵方目標，並對他們造成中毒", RS_SMART())
+    assert [x["TargetCount"] for x in c.components] == [1, 2]
+    c = compose("跳躍至指定地點，最多五名敵方目標造成傷害", RS_SMART())
+    assert all(x.get("TargetCount") == 5 for x in c.components)
 
 
 def test_bad_rows_reported_others_work():

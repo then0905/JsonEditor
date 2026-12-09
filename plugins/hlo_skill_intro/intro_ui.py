@@ -66,11 +66,14 @@ def highlight_html(text: str, composed) -> str:
 def breakdown_html(composed, C) -> str:
     """每一句：句子 → 拆出的詞〔詞類〕 → 組出的組件。"""
     miss = {(s, e) for s, e, _t in composed.unmatched}
+    narr = {(s, e) for s, e, _t in composed.narrative}
     lines = []
     for cl in composed.clauses:
         words = "、".join(f"{html.escape(w)}〔{html.escape(k)}〕" for w, k in cl.words)
         if cl.made:
             tail = f"<span style='color:{C['green']}'>→ {html.escape('、'.join(cl.made))}</span>"
+        elif (cl.start, cl.end) in narr:
+            tail = f"<span style='color:{C['txt3']}'>（敘述句，不算落差）</span>"
         elif (cl.start, cl.end) in miss:
             tail = f"<span style='color:{C['yellow']}'>沒認出</span>"
         else:
@@ -97,7 +100,7 @@ class ComposeDialog(QDialog):
 
         self.intro_key, text = intro_for(editor, self.idx)
         self.raw_intro = text
-        composed = compose(text, rules)
+        composed = compose(text, rules, dict(editor.df.loc[self.idx]))
         m = editor.manager
         sdf = m.sub_tables[f"{editor.table_name}.{_sub}"]
         mine = sdf[sdf[fk].astype(str) == self.pk_value]
@@ -323,9 +326,10 @@ class ReconcileDialog(QDialog):
         self.t_comp = self._mk_table(["技能ID", "名稱", "說明有、資料沒有", "資料有、說明沒講"])
         self.t_diff = self._mk_table(["技能ID", "組件", "欄位", "規則值", "實際值"])
         self.t_stale = self._mk_table(["技能ID", "名稱", "說明寫", "資料值", "問題"])
+        self.t_narr = self._mk_table(["技能ID", "名稱", "敘述句（沒有任何認得的詞）"])
         for t, name in ((self.t_unmatched, "沒認出的句段"), (self.t_rank, "出現次數排行"),
                         (self.t_comp, "組件對不上"), (self.t_diff, "數值不同"),
-                        (self.t_stale, "說明數字過期")):
+                        (self.t_stale, "說明數字過期"), (self.t_narr, "敘述句（不算落差）")):
             self.tabs.addTab(t, name)
         lo.addWidget(self.tabs, 1)
 
@@ -397,16 +401,18 @@ class ReconcileDialog(QDialog):
         n = {k: sum(1 for r in reps if r.status == k) for k in ("ok", "partial", "none", "empty")}
         self.summary.setText(f"完全對上 {n['ok']}　部分對上 {n['partial']}　對不上 {n['none']}"
                              f"　尚未填組件 {n['empty']}　（共 {len(reps)} 筆）")
-        rows_u, rows_c, rows_d = [], [], []
+        rows_u, rows_c, rows_d, rows_n = [], [], [], []
         for r in reps:
             nm = self._names.get(r.row_idx, "")
             rows_u += [(r, [r.skill_id, nm, s]) for s in r.unmatched]
+            rows_n += [(r, [r.skill_id, nm, s]) for s in r.narrative]
             if r.status != "empty" and (r.missing or r.extra):
                 rows_c.append((r, [r.skill_id, nm, _fmt_keys(r.missing), _fmt_keys(r.extra)]))
             rows_d += [(r, [r.skill_id, c, f, a, b]) for c, f, a, b in r.value_diffs]
         self._put(self.t_unmatched, rows_u)
         self._put(self.t_comp, rows_c)
         self._put(self.t_diff, rows_d)
+        self._put(self.t_narr, rows_n)
         self._put(self.t_rank, [(None, [s, str(k)]) for s, k in unmatched_ranking(reps)])
         jobs = {r.skill_id: r.job for r in self.reports}
         rows_s = []
@@ -417,7 +423,7 @@ class ReconcileDialog(QDialog):
             rows_s += [(st, [st.skill_id, nm, a, b, "說明數字和 Data 不同"]) for a, b in st.result.changes]
             rows_s += [(st, [st.skill_id, nm, "", "", e]) for e in st.result.errors]
         self._put(self.t_stale, rows_s)
-        for t in (self.t_unmatched, self.t_comp, self.t_diff, self.t_rank, self.t_stale):
+        for t in (self.t_unmatched, self.t_comp, self.t_diff, self.t_rank, self.t_stale, self.t_narr):
             t.resizeColumnsToContents()
 
     @staticmethod

@@ -160,6 +160,7 @@
   驗證打包版：`JsonEditor.exe --check-plugins out.json`（載入並 import 每個子模組，寫結果後結束）。
 - HLO 擴充 `plugins/hlo_skill_intro/`：`__init__.register` 掛「從說明組出」「說明對帳」（when＝`skill_shape`）與 `intro_sync.on_cell_changed`；
   `intro_rules.py`（詞庫＋組合、`tokenize`、`compose`）、`intro_apply.py`（只補不蓋、對帳）、`intro_placeholders.py`、
+  拆詞引擎的判斷：敘述句（整句沒有認得的詞）另列 `narrative`、不算落差；目標數先看同一句再沿用前一句；句中「在N秒內」只管那一句；整句只剩數字才給緊接上一句；條件 Extra `_Scope=Effect` 給後面的效果；組合 Status `@詞類.Key` 取詞的 Extra；規則檔「整招規則」表用技能母列（`compose(text, rules, master)`）。
   `intro_sync.py`、`intro_fill.py`（從 Data 補數字到說明：規則檔「數值寫法」表、名稱前／句尾、數字取代「程度」詞）、`intro_ui.py`、`settings.py`。測試 import 時把 `plugins/` 加進 sys.path、用 `hlo_skill_intro.xxx`。
 - 適用判斷 `skill_shape`：Intro 欄是 text_ref ＋ 有 `SkillOperationDataList` 子表（不寫死檔名）。
 - 規則檔 `plugins/hlo_skill_intro/SkillIntroRules.json`＝`{"詞庫": [...], "組合": [...]}` 兩張表（用編輯器本身維護；舊的單表片語格式會報錯）；路徑存全域

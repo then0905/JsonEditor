@@ -396,8 +396,8 @@
       "Word": "魔法攻擊力",
       "Kind": "屬性",
       "Value": "MageATK",
-      "Extra": "",
-      "Note": ""
+      "Extra": "Debuff=Weakened",
+      "Note": "對敵人降低時是 Debuff(Weakened)"
     },
     {
       "Word": "魔法攻擊",
@@ -480,36 +480,36 @@
       "Word": "魔法防禦",
       "Kind": "屬性",
       "Value": "MDEF",
-      "Extra": "",
-      "Note": ""
+      "Extra": "Debuff=MagicShred",
+      "Note": "對敵人降低時是 Debuff(MagicShred)"
     },
     {
       "Word": "物理防禦力",
       "Kind": "屬性",
       "Value": "DEF",
-      "Extra": "",
-      "Note": "補數字時數值要放在「物理」前面"
+      "Extra": "Debuff=ArmorBreak",
+      "Note": "對敵人降低時是 Debuff(ArmorBreak)"
     },
     {
       "Word": "物理防禦",
       "Kind": "屬性",
       "Value": "DEF",
-      "Extra": "",
-      "Note": "補數字時數值要放在「物理」前面"
+      "Extra": "Debuff=ArmorBreak",
+      "Note": "對敵人降低時是 Debuff(ArmorBreak)"
     },
     {
       "Word": "防禦力",
       "Kind": "屬性",
       "Value": "DEF",
-      "Extra": "",
-      "Note": ""
+      "Extra": "Debuff=ArmorBreak",
+      "Note": "對敵人降低時是 Debuff(ArmorBreak)"
     },
     {
       "Word": "防禦",
       "Kind": "屬性",
       "Value": "DEF",
-      "Extra": "",
-      "Note": ""
+      "Extra": "Debuff=ArmorBreak",
+      "Note": "對敵人降低時是 Debuff(ArmorBreak)"
     },
     {
       "Word": "最大生命值",
@@ -536,8 +536,8 @@
       "Word": "生命回復量",
       "Kind": "屬性",
       "Value": "HP_Recovery",
-      "Extra": "",
-      "Note": ""
+      "Extra": "Debuff=Wounded",
+      "Note": "對敵人降低時是 Debuff(Wounded)"
     },
     {
       "Word": "魔力回復量",
@@ -592,22 +592,22 @@
       "Word": "攻擊速度",
       "Kind": "屬性",
       "Value": "AS",
-      "Extra": "",
-      "Note": ""
+      "Extra": "Debuff=AtkSlow",
+      "Note": "對敵人降低時是 Debuff(AtkSlow)"
     },
     {
       "Word": "攻速",
       "Kind": "屬性",
       "Value": "AS",
-      "Extra": "",
-      "Note": ""
+      "Extra": "Debuff=AtkSlow",
+      "Note": "對敵人降低時是 Debuff(AtkSlow)"
     },
     {
       "Word": "移動速度",
       "Kind": "屬性",
       "Value": "Speed",
-      "Extra": "",
-      "Note": ""
+      "Extra": "Debuff=SpeedSlow",
+      "Note": "對敵人降低時是 Debuff(SpeedSlow)"
     },
     {
       "Word": "格擋",
@@ -767,15 +767,15 @@
       "Word": "衝向",
       "Kind": "效果",
       "Value": "Charge",
-      "Extra": "",
-      "Note": ""
+      "Extra": "TargetCount=0",
+      "Note": "位移本身目標數 0"
     },
     {
       "Word": "位移到",
       "Kind": "效果",
       "Value": "Teleportation",
-      "Extra": "",
-      "Note": ""
+      "Extra": "TargetCount=0",
+      "Note": "位移本身目標數 0"
     },
     {
       "Word": "安裝一個陷阱",
@@ -816,15 +816,15 @@
       "Word": "必命中",
       "Kind": "效果",
       "Value": "PassiveBuff:AbsoluteHit",
-      "Extra": "",
-      "Note": ""
+      "Extra": "_ChanceTo=EffectValue",
+      "Note": "「15%機率直接迴避」的 15% 是數值，不是 Random"
     },
     {
       "Word": "直接迴避",
       "Kind": "效果",
       "Value": "PassiveBuff:AbsoluteAvoid",
-      "Extra": "",
-      "Note": ""
+      "Extra": "_ChanceTo=EffectValue",
+      "Note": "「15%機率直接迴避」的 15% 是數值，不是 Random"
     },
     {
       "Word": "最大生命值的生命量",
@@ -1271,8 +1271,8 @@
       "Word": "{x}%機率",
       "Kind": "條件",
       "Value": "Random_{x}",
-      "Extra": "",
-      "Note": ""
+      "Extra": "_Scope=Effect",
+      "Note": "機率記在有機率的那個效果上"
     },
     {
       "Word": "生命值低於{x}%",
@@ -1292,8 +1292,8 @@
       "Word": "衝鋒",
       "Kind": "效果",
       "Value": "Charge",
-      "Extra": "",
-      "Note": ""
+      "Extra": "TargetCount=0",
+      "Note": "位移本身目標數 0"
     },
     {
       "Word": "近距離物理命中",
@@ -1329,12 +1329,567 @@
       "Value": "",
       "Extra": "",
       "Note": ""
+    },
+    {
+      "Word": "其",
+      "Kind": "對敵",
+      "Value": "",
+      "Extra": "",
+      "Note": "「降低其防禦力」這種對敵人的降低"
+    },
+    {
+      "Word": "對方",
+      "Kind": "對敵",
+      "Value": "",
+      "Extra": "",
+      "Note": "「降低其防禦力」這種對敵人的降低"
+    },
+    {
+      "Word": "目標",
+      "Kind": "對敵",
+      "Value": "",
+      "Extra": "",
+      "Note": "「降低其防禦力」這種對敵人的降低"
+    },
+    {
+      "Word": "他們",
+      "Kind": "對敵",
+      "Value": "",
+      "Extra": "",
+      "Note": "「降低其防禦力」這種對敵人的降低"
+    },
+    {
+      "Word": "魔法防禦力",
+      "Kind": "屬性",
+      "Value": "MDEF",
+      "Extra": "Debuff=MagicShred",
+      "Note": ""
+    },
+    {
+      "Word": "物理暴擊抵抗",
+      "Kind": "屬性",
+      "Value": "CrtResistance",
+      "Extra": "Debuff=CrtResistance",
+      "Note": ""
+    },
+    {
+      "Word": "暴擊抵抗",
+      "Kind": "屬性",
+      "Value": "CrtResistance",
+      "Extra": "Debuff=CrtResistance",
+      "Note": ""
+    },
+    {
+      "Word": "暴擊傷害減緩",
+      "Kind": "屬性",
+      "Value": "CrtDamageReduce",
+      "Extra": "Debuff=CrtDamageReduce",
+      "Note": ""
+    },
+    {
+      "Word": "全部攻擊力",
+      "Kind": "屬性",
+      "Value": "ATK",
+      "Extra": "",
+      "Note": "全部攻擊力＝ATK（巡檢 2026-12-09）"
+    },
+    {
+      "Word": "攻擊範圍",
+      "Kind": "屬性",
+      "Value": "IncreaseRemoteDistance",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "所受",
+      "Kind": "動作",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "來自目標",
+      "Kind": "名詞",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "持續性",
+      "Kind": "名詞",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "所有傷害",
+      "Kind": "名詞",
+      "Value": "",
+      "Extra": "",
+      "Note": "「所有傷害附帶神聖屬性」＝增益"
+    },
+    {
+      "Word": "處於",
+      "Kind": "參照",
+      "Value": "前",
+      "Extra": "",
+      "Note": "若目標處於出血狀態"
+    },
+    {
+      "Word": "每層",
+      "Kind": "參照",
+      "Value": "前",
+      "Extra": "",
+      "Note": "目標身上每層中毒"
+    },
+    {
+      "Word": "的敵人",
+      "Kind": "參照",
+      "Value": "後",
+      "Extra": "",
+      "Note": "對出血的敵人"
+    },
+    {
+      "Word": "的目標",
+      "Kind": "參照",
+      "Value": "後",
+      "Extra": "",
+      "Note": "對中毒的目標"
+    },
+    {
+      "Word": "疊加{N}次",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "每一段傷害增加{x}%",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "每次傷害增加{x}%",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "無視目標{x}%的防禦力",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "無視{x}%防禦",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "若隊友受到的傷害",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "自己的",
+      "Kind": "目標",
+      "Value": "0",
+      "Extra": "",
+      "Note": "提升自己的迴避值：這句目標數 0"
+    },
+    {
+      "Word": "裝備皮甲時",
+      "Kind": "待補",
+      "Value": "裝備條件代碼還沒有",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備單手劍時",
+      "Kind": "待補",
+      "Value": "裝備條件代碼還沒有",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備兩把單手劍時",
+      "Kind": "待補",
+      "Value": "裝備條件代碼還沒有",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備單手武器(槌、劍)時",
+      "Kind": "待補",
+      "Value": "裝備條件代碼還沒有",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備單手武器時(單手劍)",
+      "Kind": "待補",
+      "Value": "裝備條件代碼還沒有",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "使用單手近距離武器時",
+      "Kind": "待補",
+      "Value": "裝備條件代碼還沒有",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備匕首時",
+      "Kind": "待補",
+      "Value": "裝備條件代碼還沒有",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備單手法杖時",
+      "Kind": "待補",
+      "Value": "裝備條件代碼還沒有",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備雙手法杖時",
+      "Kind": "待補",
+      "Value": "裝備條件代碼還沒有",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備短法杖時",
+      "Kind": "待補",
+      "Value": "裝備條件代碼還沒有",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "裝備長法杖時",
+      "Kind": "待補",
+      "Value": "裝備條件代碼還沒有",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "區域持續",
+      "Kind": "效果",
+      "Value": "PersistentZone",
+      "Extra": "TargetCount=0",
+      "Note": "作用在自己／區域本身：目標數 0"
+    },
+    {
+      "Word": "留下痕跡",
+      "Kind": "效果",
+      "Value": "PersistentZone",
+      "Extra": "TargetCount=0",
+      "Note": "作用在自己／區域本身：目標數 0"
+    },
+    {
+      "Word": "施放煙霧",
+      "Kind": "效果",
+      "Value": "PersistentZone",
+      "Extra": "TargetCount=0",
+      "Note": "作用在自己／區域本身：目標數 0"
+    },
+    {
+      "Word": "對指定區域射出",
+      "Kind": "效果",
+      "Value": "PersistentZone",
+      "Extra": "TargetCount=0",
+      "Note": "作用在自己／區域本身：目標數 0"
+    },
+    {
+      "Word": "刷新所有技能冷卻時間",
+      "Kind": "效果",
+      "Value": "Utility:ResetCD",
+      "Extra": "TargetCount=0",
+      "Note": "作用在自己／區域本身：目標數 0"
+    },
+    {
+      "Word": "刷新該控制狀態時間",
+      "Kind": "效果",
+      "Value": "Utility:RefreshCC",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "拆除",
+      "Kind": "效果",
+      "Value": "Utility:Dismantle",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "烙上印記",
+      "Kind": "效果",
+      "Value": "Debuff:Marked",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "安裝陷阱的時間縮短",
+      "Kind": "效果",
+      "Value": "PassiveBuff:ReducePlaceTrapTime",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "無須吟唱",
+      "Kind": "效果",
+      "Value": "PassiveBuff:ChantReduce",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "攻擊動畫更迅速",
+      "Kind": "效果",
+      "Value": "Accelerate",
+      "Extra": "TargetCount=0",
+      "Note": "作用在自己／區域本身：目標數 0"
+    },
+    {
+      "Word": "可以同時移動",
+      "Kind": "效果",
+      "Value": "Utility:CanMove",
+      "Extra": "TargetCount=0",
+      "Note": "作用在自己／區域本身：目標數 0"
+    },
+    {
+      "Word": "無法進行普通攻擊",
+      "Kind": "效果",
+      "Value": "Debuff:Disarm",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "以及使用攻擊技能",
+      "Kind": "效果",
+      "Value": "Debuff:Sealed",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "受到的負面狀態效果",
+      "Kind": "效果",
+      "Value": "PassiveBuff:DisorderResistance",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "的免疫",
+      "Kind": "效果",
+      "Value": "PassiveBuff:MagicImmune",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "加快攻擊技能的動畫",
+      "Kind": "效果",
+      "Value": "PassiveBuff:AccelerateSkillAnim",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "直接擊殺",
+      "Kind": "效果",
+      "Value": "Utility:Execute",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "向後位移",
+      "Kind": "效果",
+      "Value": "Utility:StepBack",
+      "Extra": "TargetCount=0",
+      "Note": "作用在自己／區域本身：目標數 0"
+    },
+    {
+      "Word": "提升刺擊的傷害",
+      "Kind": "效果",
+      "Value": "EnhanceSkill",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "提升刺擊的距離",
+      "Kind": "效果",
+      "Value": "EnhanceSkill",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "使用刺擊的傷害及效果",
+      "Kind": "效果",
+      "Value": "InheritDamage",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "直接造成一次刺擊",
+      "Kind": "效果",
+      "Value": "InheritDamage",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "祭司授權的治癒術",
+      "Kind": "效果",
+      "Value": "EnhanceSkill",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "對嘲諷的目標",
+      "Kind": "效果",
+      "Value": "EnhanceSkill",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "使用突刺時",
+      "Kind": "效果",
+      "Value": "EnhanceSkill",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "向指定方向移動",
+      "Kind": "效果",
+      "Value": "Charge",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "移動到擊中目標旁",
+      "Kind": "效果",
+      "Value": "Charge",
+      "Extra": "",
+      "Note": ""
+    },
+    {
+      "Word": "不受到任何傷害",
+      "Kind": "效果",
+      "Value": "PassiveBuff:ReduceDmg",
+      "Extra": "EffectValue=1",
+      "Note": ""
+    },
+    {
+      "Word": "自己的分身",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "召喚自己的分身：不是「自己」這個目標"
+    },
+    {
+      "Word": "自己",
+      "Kind": "目標",
+      "Value": "0",
+      "Extra": "",
+      "Note": "降低自己所受的傷害：這句目標數 0"
+    },
+    {
+      "Word": "此負面狀態",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "「此負面狀態持續10秒」整句只剩秒數，給上一句的效果"
+    },
+    {
+      "Word": "自己安裝",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "拆除自己安裝的陷阱：不是「自己」這個目標"
     }
   ],
   "組合": [
     {
+      "ComboID": "對敵降低",
+      "Needs": "降低|減少|下降;@對敵;@屬性",
+      "Component": "Debuff",
+      "Status": "@屬性.Debuff",
+      "OncePerClause": false,
+      "OnlyIfNone": false,
+      "Note": "降低其防禦力 → Debuff(ArmorBreak)；狀態看屬性詞 Extra 的 Debuff"
+    },
+    {
+      "ComboID": "對敵降低攻擊力",
+      "Needs": "降低|減少|下降;@對敵;攻擊力|物理攻擊力",
+      "Component": "Debuff",
+      "Status": "Weakened",
+      "OncePerClause": true,
+      "OnlyIfNone": false,
+      "Note": "降低其攻擊力 → Debuff(Weakened)（對敵人時不用分近遠）"
+    },
+    {
+      "ComboID": "減傷",
+      "Needs": "降低|減少;受到|所受;傷害",
+      "Component": "PassiveBuff",
+      "Status": "ReduceDmg",
+      "OncePerClause": true,
+      "OnlyIfNone": false,
+      "Note": "降低受到的傷害"
+    },
+    {
+      "ComboID": "易傷",
+      "Needs": "增加|提高|提升;受到;傷害",
+      "Component": "Debuff",
+      "Status": "Branded",
+      "OncePerClause": true,
+      "OnlyIfNone": false,
+      "Note": "增加受到的魔法傷害"
+    },
+    {
+      "ComboID": "減輕來自目標的傷害",
+      "Needs": "降低|減少;來自目標;傷害",
+      "Component": "Debuff",
+      "Status": "ReduceTargetDmg",
+      "OncePerClause": true,
+      "OnlyIfNone": false,
+      "Note": ""
+    },
+    {
+      "ComboID": "持續屬性傷害",
+      "Needs": "持續性;@元素;傷害|攻擊|魔法攻擊",
+      "Component": "DotDamage",
+      "Status": "@元素",
+      "OncePerClause": true,
+      "OnlyIfNone": false,
+      "Note": ""
+    },
+    {
+      "ComboID": "持續傷害",
+      "Needs": "持續性;傷害",
+      "Component": "DotDamage",
+      "Status": "",
+      "OncePerClause": true,
+      "OnlyIfNone": false,
+      "Note": ""
+    },
+    {
+      "ComboID": "屬性增益",
+      "Needs": "所有傷害;附帶|附加;@元素",
+      "Component": "PassiveBuff",
+      "Status": "@元素",
+      "OncePerClause": true,
+      "OnlyIfNone": false,
+      "Note": "自身所有傷害附帶神聖屬性"
+    },
+    {
       "ComboID": "屬性傷害",
-      "Needs": "造成|給予|受到|附帶|附加;@元素;傷害|攻擊",
+      "Needs": "造成|給予|受到|附帶|附加;@元素;傷害|攻擊|魔法攻擊",
       "Component": "ElementDamage",
       "Status": "@元素",
       "OncePerClause": true,
@@ -1501,6 +2056,14 @@
       "Unit": "秒",
       "Position": "句尾",
       "Note": "…，持續180秒"
+    }
+  ],
+  "整招規則": [
+    {
+      "Field": "Characteristic",
+      "Value": "true",
+      "Replace": "PassiveBuff>ContinuanceBuff",
+      "Note": "主動技能的增益是 ContinuanceBuff（Data 驗證：58 筆全部）"
     }
   ]
 }
