@@ -175,6 +175,8 @@ def plan_apply(master: dict, comp_rows: list[tuple[int, dict]], composed: Compos
         for fname, val in c.items():
             if fname == CID:
                 continue
+            if (i, fname) in composed.assumed and idx is not None and not _is_unset(old_row.get(fname)):
+                continue                # 規則預設值（說明沒寫）：Data 已經有值就不提示改
             if fname not in sub_cols:
                 p.errors.append(f"組件欄位「{fname}」不存在（{cp.comp_id}）")
                 continue
@@ -338,6 +340,16 @@ def _clabel(c: dict) -> str:
     return f"{cid}({ist})" if ist else cid
 
 
+def _cond_present(v: str, all_conds: list[str]) -> bool:
+    """條件有沒有出現在這招 Data 的任一列；帶數字的（Random_0.35）只要同一個數字出現就算（Block_0.35）。"""
+    if v in all_conds:
+        return True
+    _head, sep, num = v.rpartition("_")
+    return bool(sep) and _num(num) is not None and any(
+        x.rpartition("_")[1] and _num(x.rpartition("_")[2]) is not None
+        and abs(_num(x.rpartition("_")[2]) - _num(num)) < 1e-9 for x in all_conds)
+
+
 def reconcile(items, rules) -> list[SkillReport]:
     reports = []
     for row_idx, master, comp_rows, intro in items:
@@ -351,11 +363,17 @@ def reconcile(items, rules) -> list[SkillReport]:
         for fname, val in c.skill_fields.items():
             if fname in master and _field_change(fname, val, master.get(fname)) is not None:
                 diffs.append(("技能", fname, norm_cell(val), norm_cell(master.get(fname))))
-        for comp, idx in zip(c.components, pairs):
+        all_conds = [x for _i, r in comp_rows for x in _items(r.get("ConditionOR"))]
+        for k, (comp, idx) in enumerate(zip(c.components, pairs)):
             if idx is None:
                 continue
             for fname, val in comp.items():
-                if fname == CID or fname not in rows[idx]:
+                if fname == CID or fname not in rows[idx] or (k, fname) in c.assumed:
+                    continue            # 規則預設值不是說明寫的，不拿來要人改 Data
+                if fname == "ConditionOR":
+                    for v in (val if isinstance(val, list) else _items(val)):
+                        if not _cond_present(v, all_conds):
+                            diffs.append((_clabel(comp), fname, v, norm_cell(rows[idx].get(fname))))
                     continue
                 if _field_change(fname, val, rows[idx].get(fname)) is not None:
                     diffs.append((_clabel(comp), fname, norm_cell(val), norm_cell(rows[idx].get(fname))))

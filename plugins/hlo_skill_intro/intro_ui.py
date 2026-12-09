@@ -324,7 +324,7 @@ class ReconcileDialog(QDialog):
         self.t_unmatched = self._mk_table(["技能ID", "名稱", "沒認出的句段"])
         self.t_rank = self._mk_table(["句段", "出現次數"])
         self.t_comp = self._mk_table(["技能ID", "名稱", "說明有、資料沒有", "資料有、說明沒講"])
-        self.t_diff = self._mk_table(["技能ID", "組件", "欄位", "規則值", "實際值"])
+        self.t_diff = self._mk_table(["技能ID", "組件", "欄位", "說明算出", "Data 現在"])
         self.t_stale = self._mk_table(["技能ID", "名稱", "說明寫", "資料值", "問題"])
         self.t_narr = self._mk_table(["技能ID", "名稱", "敘述句（沒有任何認得的詞）"])
         for t, name in ((self.t_unmatched, "沒認出的句段"), (self.t_rank, "出現次數排行"),
@@ -334,7 +334,8 @@ class ReconcileDialog(QDialog):
         lo.addWidget(self.tabs, 1)
 
         hint = QLabel("雙擊一列跳到該技能；在規則檔的「詞庫」「組合」補詞、存檔後按「重新對帳」；"
-                      "改過 Data 的數字可按「全部同步說明數字」。")
+                      "改過 Data 的數字可按「全部同步說明數字」。\n"
+                      "「數值不同」只列說明裡寫了、和 Data 不一樣的數字，請判斷是說明還是 Data 要改；規則自己的預設值不會列進來。")
         hint.setStyleSheet(f"color:{C['txt3']}; font-size:11px; background:transparent;")
         lo.addWidget(hint)
         row = QHBoxLayout()

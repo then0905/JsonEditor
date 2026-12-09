@@ -228,6 +228,44 @@ def test_reconcile_empty_skill_is_its_own_status():
     assert rep["E"].missing == [("Damage", "")] and rep["E"].unmatched == ["造成一隻狼"]
 
 
+def _rep_with(words, combos, skills, texts):
+    mgr = make_env(skills, texts)
+    rules, errs = rules_from_tables(RULES[WORDS_TABLE] + words, combos + RULES[COMBOS_TABLE])
+    assert errs == [], errs
+    return {r.skill_id: r for r in reconcile(collect_skills(mgr, "SkillData", lambda k: texts.get(k, "")), rules)}
+
+
+def test_reconcile_skips_rule_default_values():
+    rep = _rep_with([W("仇恨值", "效果", "Utility:Threat", "TargetCount=-4"), W("一個敵對目標", "目標", "1")], [],
+                    [skill("A", [comp("A", "Damage", TargetCount=1),
+                                 comp("A", "Utility", InfluenceStatus="Threat", TargetCount=1)])],
+                    {"TM_A_Intro": "對一個敵對目標造成傷害，提高仇恨值"})
+    assert rep["A"].value_diffs == [] and rep["A"].status == "ok"
+
+
+def test_reconcile_condition_ok_when_number_present_anywhere():
+    words = [W("{x}%機率", "條件", "Random_{x}", "_Scope=Effect"), W("刺擊", "效果", "InheritDamage")]
+    skills = [skill("A", [comp("A", "EventTrigger", ConditionOR=["Block_0.35"]), comp("A", "InheritDamage")]),
+              skill("B", [comp("B", "EventTrigger"), comp("B", "InheritDamage")])]
+    rep = _rep_with(words, [], skills, {"TM_A_Intro": "有35%機率造成刺擊", "TM_B_Intro": "有35%機率造成刺擊"})
+    assert rep["A"].value_diffs == []
+    assert [d[1:3] for d in rep["B"].value_diffs] == [("ConditionOR", "Random_0.35")]
+
+
+def test_plan_does_not_suggest_overwriting_rule_defaults():
+    from hlo_skill_intro.intro_rules import compose
+    mgr = make_env([skill("A", [comp("A", "Utility", InfluenceStatus="Threat", TargetCount=1)])], {})
+    rules, _ = rules_from_tables(RULES[WORDS_TABLE] + [W("仇恨值", "效果", "Utility:Threat", "TargetCount=-4")],
+                                 RULES[COMBOS_TABLE])
+    _, m = master_of(mgr, "A")
+    p = plan_apply(m, rows_of(mgr, "A"), compose("提高仇恨值", rules), *cols(mgr))
+    assert all(ch.field != "TargetCount" for cp in p.comps for ch in cp.changes)
+    mgr2 = make_env([skill("B", [comp("B", "Utility", InfluenceStatus="Threat", TargetCount=0)])], {})
+    _, m2 = master_of(mgr2, "B")
+    p2 = plan_apply(m2, rows_of(mgr2, "B"), compose("提高仇恨值", rules), *cols(mgr2))
+    assert [(ch.field, ch.new) for cp in p2.comps for ch in cp.changes] == [("TargetCount", "-4")]   # 空白才補
+
+
 def test_reconcile_narrative_listed_but_not_a_mismatch():
     rep = _reports([skill("A", [comp("A", "Damage")])], {"TM_A_Intro": "揮出武器，造成傷害"})
     assert rep["A"].status == "ok" and rep["A"].unmatched == [] and rep["A"].narrative == ["揮出武器"]

@@ -357,6 +357,19 @@ def test_targets_follow_clause_then_previous():
     assert all(x.get("TargetCount") == 5 for x in c.components)
 
 
+def test_rule_default_values_marked_as_assumed():
+    c = compose("提升怪物的仇恨值", RS())
+    assert c.components[0]["TargetCount"] == -4 and (0, "TargetCount") in c.assumed
+    c = compose("對最多五名造成傷害", RS())
+    assert (0, "TargetCount") not in c.assumed                     # 說明寫了「最多五名」
+
+
+def test_skill_wide_within_seconds_only_on_converted_buffs():
+    c = compose("180秒內，造成傷害，提升攻擊速度", RS())
+    assert kinds(c) == [("Damage", ""), ("ContinuanceBuff", "AS")]
+    assert "EffectDurationTime" not in c.components[0] and c.components[1]["EffectDurationTime"] == 180
+
+
 def test_bad_rows_reported_others_work():
     rules, errs = rules_from_tables(
         WORDS + [W("", "名詞"), W("亂", "亂類"), W("秒數", "秒"), W("怪", "效果"),

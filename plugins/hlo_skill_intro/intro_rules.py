@@ -206,6 +206,7 @@ class Composed:
     hits: list[tuple[int, int, str]] = field(default_factory=list)        # 認得的詞 (起, 迄, 說明)
     unmatched: list[tuple[int, int, str]] = field(default_factory=list)   # 沒認出的句子／要改寫的詞
     narrative: list[tuple[int, int, str]] = field(default_factory=list)   # 敘述句：整句沒有任何認得的詞（不算落差）
+    assumed: set = field(default_factory=set)   # (組件序號, 欄位)：規則預設值（詞的 Extra），不是說明寫的
     clauses: list[Clause] = field(default_factory=list)
     anchors: list[tuple] = field(default_factory=list)   # 每個組件的 (名稱前位置, 句尾位置, 要被數字取代的程度詞 [(起,迄)])
 
@@ -555,6 +556,7 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
     targets: list[tuple[int, Token]] = []                     # (第幾句, 目標詞)
     clause_of: dict[int, int] = {}                            # id(組件) → 第幾句
     meta_of: dict[int, dict] = {}                             # id(組件) → 效果詞的 _設定
+    assumed_of: dict[int, set] = {}                           # id(組件) → 規則預設值設的欄位
     seen_effects: set[tuple[str, str]] = set()
     last_actions: list[Token] = []
     prev_made: list[dict] = []                                # 緊接的上一句組出的組件
@@ -583,6 +585,7 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                     continue                    # 同一招同一種狀態只組一次（第二次多半是在講條件）
                 seen_effects.add(key)
                 _apply_extra(comp, t.word.extra)
+                assumed_of[id(comp)] = {k for k, _op, _v in t.word.extra if not k.startswith("_")}
                 meta_of[id(comp)] = _meta(t.word)
                 made.append([(t.start, t.end), comp, t.word.word, _anchor_before(toks, t, [])])
             made.sort(key=lambda m: m[0])
@@ -638,6 +641,7 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
     _apply_skill_mods(c, skill_mods, pending)
     _apply_skill_rules(c, rules.skill_rules, master)
     c.numbers = _number_refs(c, pending)
+    c.assumed = {(i, f) for i, comp in enumerate(c.components) for f in assumed_of.get(id(comp), ())}
     c.unmatched.sort()
     return c, made_ids
 
@@ -741,7 +745,8 @@ def _apply_skill_mods(c: Composed, mods: list[Token], pending: list):
             first = None
             for comp in c.components:
                 _replace(comp, old.strip(), new.strip())
-                if t.kind == "秒內" and "EffectDurationTime" not in comp:
+                if t.kind == "秒內" and "EffectDurationTime" not in comp \
+                        and comp.get("SkillComponentID") == new.strip():
                     comp["EffectDurationTime"] = t.number
                     first = first or comp
             if first is not None:
