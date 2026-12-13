@@ -419,6 +419,36 @@ def test_reconcile_job_filter_and_rerun():
     assert "造成一隻狼" not in texts and dlg.t_rank.rowCount() == 0
 
 
+def test_unfilled_tab_preview_apply_and_filter():
+    ed, _ = _editor([skill("A", [comp("A", "Damage")]), skill("B", [], Job="Dragonknight"),
+                     skill("C", [], Job="Mage")],
+                    {"TM_A_Intro": "造成傷害", "TM_B_Intro": "提升攻擊力，造成傷害，暈眩1秒",
+                     "TM_C_Intro": "吟唱3秒"}, select=None)
+    path = os.path.join(os.path.dirname(HERE), "plugins", "hlo_skill_intro", "SkillIntroRules.json")
+    rec = intro_ui.ReconcileDialog(ed, path, lambda _t, _s, idx, _c: ed._load_editor(idx))
+    rec.job.setCurrentText("Dragonknight")
+    assert rec.t_drafts.rowCount() == 1
+    assert "CrowdControl(Stun)" in rec.t_drafts.item(0, 2).text()
+    assert "攻擊力" in rec.t_drafts.item(0, 3).text()
+    assert not ed.manager.dirty
+    original = intro_ui.ComposeDialog.exec
+    def accept_preview(dlg):
+        assert dlg.pk_value == "B" and "待確認" in dlg.breakdown_html
+        assert "攻擊力" in dlg.breakdown_html and "倍率" in dlg.breakdown_html
+        for n in dlg.plan.intro:
+            dlg.set_checked(n, False)
+        dlg.apply()
+        return intro_ui.QDialog.Accepted
+    try:
+        intro_ui.ComposeDialog.exec = accept_preview
+        rec.t_drafts.cellDoubleClicked.emit(0, 0)
+    finally:
+        intro_ui.ComposeDialog.exec = original
+    assert rec.t_drafts.rowCount() == 0
+    assert rec.job.currentText() == "Dragonknight"
+    assert ed.manager.dirty and len(ed.manager.sub_tables[SUB]) == 3
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

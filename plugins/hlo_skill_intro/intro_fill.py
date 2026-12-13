@@ -1,14 +1,15 @@
 """HLO 擴充：從 Data 把數字補進說明（直接寫成 {顯示:參照} 佔位符）。
 
 規則檔第三張表「數值寫法」決定：哪種組件（＋AddType）的哪個欄位要補、寫成 % ／ 點 ／ 秒、放在名稱前或句尾。
-說明裡已經寫了數字的不重複補；Data 有、說明卻沒提到的組件列在 not_mentioned，留給人補。
+說明裡已經寫了數字的不重複補；寫成純文字、又和 Data 一樣的數字直接換成佔位符（converted）。
+和 Data 不一樣的純文字數字不動，留給說明對帳處理。Data 有、說明卻沒提到的組件列在 not_mentioned，留給人補。
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
 from .intro_apply import norm_cell, pair_components
-from .intro_placeholders import _fmt, edit_at, make_ref
+from .intro_placeholders import _fmt, edit_at, insert, make_ref, parse_ref
 from .intro_rules import FILL_UNITS, FillRule, RuleSet, compose
 
 CID = "SkillComponentID"
@@ -19,6 +20,7 @@ class FillResult:
     text: str
     inserted: list[str] = field(default_factory=list)                  # 補上的顯示文字（例「110%」）
     not_mentioned: list[tuple[str, str]] = field(default_factory=list)  # (組件, 狀態)：Data 有、說明沒提到
+    converted: list[str] = field(default_factory=list)                 # 原本是純文字、換成佔位符的數字
 
 
 def _to_float(v):
@@ -51,6 +53,10 @@ def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet) -> Fil
     pairs = pair_components(c.components, list(enumerate(comps)))
     have = {(n.comp, n.field) for n in c.numbers}
     items, shown, deletes = [], [], []
+    referenced = {(ref.target, ref.index, ref.field) for ph in c.placeholders
+                  if (ref := parse_ref(ph.ref, ph.display)) and not ref.is_skill}
+    durations = set()
+    zone_times = {x.get("EffectDurationTime") for x in c.components if x[CID] == "PersistentZone"}
     for k, idx in enumerate(pairs):
         if idx is None or k >= len(c.anchors):
             continue
@@ -59,11 +65,15 @@ def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet) -> Fil
         nth = sum(1 for r in comps[:idx + 1] if norm_cell(r.get(CID)) == cid)
         name_pos, clause_end, degree = c.anchors[k]
         for fr in _rules_for(row, rules.fills):
-            if (k, fr.field) in have or fr.field in c.components[k]:
+            if (cid, nth, fr.field) in referenced or (k, fr.field) in have or fr.field in c.components[k]:
                 continue                    # 說明已經寫了這個數字（含「180秒內」這種整招共用的）
             v = _to_float(row.get(fr.field))
             if not v:
                 continue
+            if fr.field == "EffectDurationTime":
+                if v < 0 or (clause_end, v) in durations or (cid in {"DotDamage", "HealthOverTime", "Debuff"} and v in zone_times):
+                    continue  # -1 不是一秒；同句同時間只補一次
+                durations.add((clause_end, v))
             display = _fmt(abs(v) * FILL_UNITS[fr.unit]) + fr.unit      # 絕對值：增減由「提升／降低」表達
             ph = f"{{{display}:{make_ref(cid, nth, fr.field, display)}}}"
             if fr.position == "名稱前":
@@ -79,7 +89,35 @@ def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet) -> Fil
             continue
         if any(_to_float(row.get(f)) for f in ("EffectValue", "EffectDurationTime")):
             missing.append((norm_cell(row.get(CID)), norm_cell(row.get("InfluenceStatus"))))
-    return FillResult(edit_at(raw, items, deletes) if items else (raw or ""), shown, missing)
+    raw2, converted = _convert_plain(raw or "", c, pairs, master, comps)
+    return FillResult(edit_at(raw2, items, deletes) if items else raw2, shown, missing, converted)
+
+
+def _same(a, b) -> bool:
+    fa, fb = _to_float(a), _to_float(b)
+    return fa is not None and fb is not None and abs(abs(fa) - abs(fb)) < 1e-9
+
+
+def _convert_plain(raw: str, c, pairs, master: dict, comps: list[dict]) -> tuple[str, list[str]]:
+    """說明裡認得、還是純文字的數字：和 Data 一樣就包成佔位符（只加括號，純文字座標不變）。"""
+    placed = [(p.plain_start, p.plain_end) for p in c.placeholders]
+    conv, shown = [], []
+    for n in c.numbers:
+        if any(n.start < e and s < n.end for s, e in placed):
+            continue
+        if n.comp is None:
+            if n.field in master and _same(c.skill_fields.get(n.field), master.get(n.field)):
+                conv.append((n.start, n.end, make_ref(None, 0, n.field, n.display)))
+                shown.append(n.display)
+            continue
+        idx = pairs[n.comp] if n.comp < len(pairs) else None
+        if idx is None or not _same(c.components[n.comp].get(n.field), comps[idx].get(n.field)):
+            continue
+        cid = norm_cell(comps[idx].get(CID))
+        nth = sum(1 for r in comps[:idx + 1] if norm_cell(r.get(CID)) == cid)
+        conv.append((n.start, n.end, make_ref(cid, nth, n.field, n.display)))
+        shown.append(n.display)
+    return (insert(raw, conv) if conv else raw), shown
 
 
 # ── 整張表 ────────────────────────────────────────────────────────────────
@@ -92,6 +130,7 @@ class FillItem:
     after: str
     inserted: list[str]
     checked: bool = True
+    converted: list[str] = field(default_factory=list)   # 純文字換成佔位符的數字
 
 
 @dataclass
@@ -104,7 +143,7 @@ class MissingComp:
 
 def plan_fill_all(manager, table: str, rules: RuleSet) -> tuple[list[FillItem], list[MissingComp]]:
     """整張表每筆技能算一次「補完的說明」：有改到的列進 items；Data 有、說明沒提到的列進 missing。"""
-    from .intro_apply import skill_shape
+    from .intro_apply import skill_shape, table_attack_types, with_attack
     from .intro_sync import read_intro
     shape = skill_shape(manager, table)
     if shape is None:
@@ -116,8 +155,9 @@ def plan_fill_all(manager, table: str, rules: RuleSet) -> tuple[list[FillItem], 
     for _i, r in sdf.iterrows():
         by_skill.setdefault(str(r.get(fk)), []).append(dict(r))
     items, missing = [], []
+    types = table_attack_types(manager, table)
     for i, row in df.iterrows():
-        m = dict(row)
+        m = with_attack(dict(row), types)
         sid = norm_cell(m.get(pk))
         comps = by_skill.get(str(m.get(pk)), [])
         key = norm_cell(m.get("Intro"))
@@ -126,7 +166,7 @@ def plan_fill_all(manager, table: str, rules: RuleSet) -> tuple[list[FillItem], 
             continue
         res = fill_intro(raw, m, comps, rules)
         if res.text != raw:
-            items.append(FillItem(sid, int(i), key, raw, res.text, res.inserted))
+            items.append(FillItem(sid, int(i), key, raw, res.text, res.inserted, converted=res.converted))
         missing += [MissingComp(sid, int(i), cid, st) for cid, st in res.not_mentioned]
     return items, missing
 

@@ -17,9 +17,9 @@ from dataclasses import dataclass, field
 
 PH_RX = re.compile(r"\{([^{}:]+):([^{}]+)\}")
 SKILL_PREFIX = "技能."
-UNIT_FIELD = {"%": "EffectValue", "點": "EffectValue", "秒": "EffectDurationTime",
+UNIT_FIELD = {"％": "EffectValue", "%": "EffectValue", "點": "EffectValue", "秒": "EffectDurationTime",
               "名": "TargetCount", "人": "TargetCount", "位": "TargetCount", "個": "TargetCount"}
-_NUM_RX = re.compile(r"\d+(?:\.\d+)?|[零一二兩三四五六七八九十]+")
+_NUM_RX = re.compile(r"\d+(?:[.．]\d+)?|[零一二兩三四五六七八九十]+")
 _REF_RX = re.compile(r"([A-Za-z_]\w*)(?:#(\d+))?(?:\.([A-Za-z_]\w*))?")
 
 
@@ -63,7 +63,7 @@ def split_number(display: str):
 
 def default_field(display: str) -> str:
     parts = split_number(display)
-    unit = parts[2][:1] if parts else ""
+    unit = parts[2].lstrip()[:1] if parts else ""
     return UNIT_FIELD.get(unit, "")
 
 
@@ -105,7 +105,7 @@ def _fmt(v: float) -> str:
 
 def _scale(display: str) -> float:
     parts = split_number(display)
-    return 100.0 if parts and parts[2].startswith("%") else 1.0
+    return 100.0 if parts and parts[2].lstrip().startswith(("%", "％")) else 1.0
 
 
 def display_value(display: str):

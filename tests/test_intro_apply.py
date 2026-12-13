@@ -299,7 +299,7 @@ def test_plan_lists_numbers_to_convert():
 
 
 def test_convert_intro_uses_final_component_order():
-    mgr = make_env([skill("A", [comp("A", "Damage")])], {})
+    mgr = make_env([skill("A", [comp("A", "Damage")], ChantTime=0.0)], {})
     text = "最多五名造成傷害，並緩速15%，持續2.5秒，吟唱2秒"
     p, rows = _plan_for(mgr, "A", text)
     assert convert_intro(text, p, rows) == (
@@ -335,6 +335,17 @@ def test_skill_data_returns_master_and_components_in_order():
     master, comps = skill_data(mgr, "SkillData", "A")
     assert master["SkillID"] == "A" and [c["SkillComponentID"] for c in comps] == ["Damage", "Debuff"]
     assert skill_data(mgr, "SkillData", "Z") == (None, [])
+
+
+
+def test_job_attack_types_from_addition_mode():
+    from hlo_skill_intro.intro_apply import job_attack_types
+    rows = [{"Job": "Knight", "AdditionMode": "MeleeATK"}, {"Job": "Knight", "AdditionMode": ""},
+            {"Job": "Knight", "AdditionMode": None}, {"Job": "Archer", "AdditionMode": "RemoteATK"},
+            {"Job": "Battlemage", "AdditionMode": "MeleeATK"}, {"Job": "Battlemage", "AdditionMode": "MageATK"},
+            {"Job": "Scythe", "AdditionMode": "MeleeATK、RemoteATK"}, {"Job": "Empty", "AdditionMode": ""}]
+    assert job_attack_types(rows) == {"Knight": "MeleeATK", "Archer": "RemoteATK", "Battlemage": "MageATK、MeleeATK",
+                                      "Scythe": "MeleeATK、RemoteATK", "Empty": ""}
 
 
 if __name__ == "__main__":

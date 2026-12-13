@@ -328,6 +328,143 @@ def test_numbers_do_not_jump_to_previous_clause_when_clause_has_content():
     assert c.components[0]["EffectDurationTime"] == 2.5
 
 
+def F(comp, fld, unit, pos="句尾", add="*"):
+    return {"Component": comp, "AddType": add, "Field": fld, "Unit": unit, "Position": pos, "Note": ""}
+
+
+def test_pure_seconds_skip_component_without_duration_to_zone():
+    """「造成傷害，持續5秒」前面有區域：傷害不用秒數，秒數算區域的（數值寫法表說誰用秒數）。"""
+    words = WORDS + [W("對指定區域射出", "效果", "PersistentZone", "TargetCount=0")]
+    fills = [F("Debuff", "EffectDurationTime", "秒"), F("PersistentZone", "EffectDurationTime", "秒")]
+    rules, errs = rules_from_tables(words, COMBOS, fills)
+    assert errs == [], errs
+    c = compose("對指定區域射出箭矢，造成傷害，持續5秒，附帶緩速20%持續1.5秒", rules)
+    assert kinds(c) == [("PersistentZone", ""), ("Damage", ""), ("Debuff", "SpeedSlow")]
+    zone, dmg, slow = c.components
+    assert zone["EffectDurationTime"] == 5 and "EffectDurationTime" not in dmg
+    assert slow["EffectDurationTime"] == 1.5
+    assert [(n.comp, n.field) for n in c.numbers if n.display == "5秒"] == [(0, "EffectDurationTime")]
+    c = compose("造成傷害，持續5秒", rules)                      # 前面沒有用秒數的組件：照舊給上一句
+    assert c.components[0]["EffectDurationTime"] == 5
+    c = compose("並緩速15%，持續2.5秒", rules)                    # 上一句的效果本來就用秒數
+    assert c.components[0]["EffectDurationTime"] == 2.5
+    c = compose("附帶緩速20%持續2秒，造成傷害，持續5秒", rules)   # 已經有秒數的不蓋掉
+    assert c.components[0]["EffectDurationTime"] == 2 and c.components[1]["EffectDurationTime"] == 5
+    rules0, _ = rules_from_tables(words, COMBOS)                  # 沒有數值寫法表：照舊
+    c = compose("對指定區域射出箭矢，造成傷害，持續5秒", rules0)
+    assert c.components[1]["EffectDurationTime"] == 5 and "EffectDurationTime" not in c.components[0]
+
+
+def test_job_dependent_stat_words():
+    """「攻擊力」「命中」沒寫明近戰／遠程／魔法：隊伍增益用通用的，否則看技能的 AdditionMode，再看職業。"""
+    words = [w for w in WORDS if w["Word"] != "攻擊力"] + [W("攻擊力", "依職業", "MeleeATK=MeleeATK；RemoteATK=RemoteATK；MageATK=MageATK；隊伍=ATK"),
+                     W("物理攻擊力", "依職業", "MeleeATK=MeleeATK；RemoteATK=RemoteATK")]
+    rules, errs = rules_from_tables(words, COMBOS)
+    assert errs == [], errs
+    st = lambda c: [x.get("InfluenceStatus") for x in c.components]
+    assert st(compose("提升攻擊力", rules, {"__attack__": "RemoteATK"})) == ["RemoteATK"]
+    assert st(compose("提升攻擊力", rules, {"AdditionMode": "MageATK", "__attack__": "RemoteATK"})) == ["MageATK"]
+    assert st(compose("提升隊友與自身的攻擊力", rules, {"__attack__": "MeleeATK"})) == ["ATK"]
+    c = compose("提升物理攻擊力", rules, {"__attack__": "MageATK"})          # 魔法職業的「物理攻擊力」對不到
+    assert c.components == [] and [u[2] for u in c.unmatched] == ["物理攻擊力"] and c.review
+    c = compose("提升物理攻擊力", rules, {"__attack__": "MageATK、MeleeATK"})  # 混合職業：物理只可能是近戰
+    assert st(c) == ["MeleeATK"]
+    for master in ({"__attack__": ""}, {}, None, {"__attack__": "MageATK、MeleeATK"}):   # 不知道／對到不只一種
+        c = compose("提升攻擊力", rules, master)
+        assert c.components == [] and [u[2] for u in c.unmatched] == ["攻擊力"], master
+    _r, errs = rules_from_tables(WORDS + [W("命中", "依職業", "MeleeHit")], COMBOS)
+    assert errs and "依職業" in errs[0]
+
+
+def test_review_patterns_table():
+    """待確認句型：範圍內的句型都對到、排除對不到 → 這句不組組件、列待確認。"""
+    rows = [{"Clause": "召喚.+才可以使用$", "Reason": "請確認召喚獸"},
+            {"Clause": "傷害", "Before": "機甲", "Exclude": "並造成", "Reason": "機甲限定"}]
+    rules, errs = rules_from_tables(WORDS, COMBOS, None, None, rows)
+    assert errs == [], errs
+    c = compose("召喚雷亞才可以使用，造成傷害", rules)
+    assert kinds(c) == [("Damage", "")] and c.review == ["「召喚雷亞才可以使用」請確認召喚獸"]
+    c = compose("駕駛機甲時，造成傷害", rules)
+    assert kinds(c) == [] and c.review == ["「造成傷害」機甲限定"]
+    c = compose("駕駛機甲時，並造成傷害", rules)                       # 排除句型對到：照常組
+    assert kinds(c) == [("Damage", "")]
+    _r, errs = rules_from_tables(WORDS, COMBOS, None, None,
+                                 [{"Clause": "(", "Reason": "x"}, {"Reason": "x"}, {"Clause": "a"}])
+    assert len(errs) == 3 and "句型寫錯" in errs[0] and "至少" in errs[1] and "Reason" in errs[2]
+
+
+def test_flavor_clause_beside_effect_is_narrative():
+    """「朝目標攻擊，造成傷害」：只有名詞／對敵、沒動作沒數字的句子是在描述招式，不列沒認出。"""
+    rules, _ = rules_from_tables(WORDS + [W("目標", "對敵"), W("攻擊", "名詞")], COMBOS)
+    c = compose("朝目標攻擊，造成傷害", rules)
+    assert kinds(c) == [("Damage", "")] and c.unmatched == []
+    assert [n[2] for n in c.narrative] == ["朝目標攻擊"]
+    c = compose("造成傷害。朝目標攻擊", rules)              # 不同句（句號隔開）沒有組件：照列
+    assert [u[2] for u in c.unmatched] == ["朝目標攻擊"]
+    for body in ("若目標攻擊", "目標無法攻擊", "朝目標攻擊3下"):  # 條件、否定、帶數字：照列
+        c = compose(f"{body}，造成傷害", rules)
+        assert body in [u[2] for u in c.unmatched], body
+    c = compose("朝目標提升，造成傷害", rules)               # 有動作：照列
+    assert "朝目標提升" in [u[2] for u in c.unmatched]
+    c = compose("將火屬性注入大地，造成傷害", rules)          # 元素沒有動作也只是描述
+    assert c.unmatched == [] and kinds(c) == [("Damage", "")]
+
+
+def test_stat_word_with_several_statuses_makes_one_component_each():
+    rules, _ = rules_from_tables(WORDS + [W("遠近攻擊", "屬性", "MeleeATK,RemoteATK")], COMBOS)
+    c = compose("提升遠近攻擊、攻擊速度", rules)
+    assert kinds(c) == [("PassiveBuff", "MeleeATK"), ("PassiveBuff", "RemoteATK"), ("PassiveBuff", "AS")]
+
+
+def test_clause_with_lost_number_or_stat_is_unmatched():
+    """有百分比／點數或屬性詞、卻沒組出任何組件、數字也沒給別人：要列沒認出，不能整句消失。"""
+    rules, _ = rules_from_tables(WORDS + [W("此傷害", "忽略"), W("暴擊", "屬性", "Crt")], COMBOS)
+    for body in ("提升使用的技能傷害10%", "此傷害必定暴擊"):
+        c = compose(f"造成傷害，{body}", rules)
+        assert body in [u[2] for u in c.unmatched], (body, c.unmatched)
+    c = compose("提升攻擊速度，持續3秒", rules)              # 數字有主人：照舊
+    assert c.unmatched == []
+    c = compose("提升攻擊速度，10%", rules)                  # 整句只剩數字：給上一句
+    assert c.unmatched == [] and c.components[0]["EffectValue"] == 0.1
+
+
+def test_later_trigger_clause_refines_previous_trigger():
+    """「使用攻擊技能時，若與上一招屬性不同，…」：同一句連續兩個觸發，後面那個講得更細，換掉前面的條件。"""
+    rules, _ = rules_from_tables(WORDS + [
+        W("使用攻擊技能時", "效果", "EventTrigger", "ConditionOR+=OnCastSkill_Attack"),
+        W("若屬性不同", "效果", "EventTrigger", "ConditionOR+=ElementSwitchCast_true")], COMBOS)
+    c = compose("使用攻擊技能時，若屬性不同，提升攻擊速度10%", rules)
+    assert kinds(c) == [("EventTrigger", ""), ("PassiveBuff", "AS")], kinds(c)
+    assert c.components[0]["ConditionOR"] == ["ElementSwitchCast_true"] and c.unmatched == []
+    c = compose("使用攻擊技能時，提升攻擊速度10%。若屬性不同，提升暴擊率5%", rules)   # 不同句：不合併
+    assert c.components[0]["ConditionOR"] == ["OnCastSkill_Attack"]
+    c = compose("使用攻擊技能時，提升攻擊速度10%，若屬性不同，提升暴擊率5%", rules)    # 中間有效果：兩個觸發
+    assert [x.get("ConditionOR") for x in c.components if x["SkillComponentID"] == "EventTrigger"] == [
+        ["OnCastSkill_Attack"], ["ElementSwitchCast_true"]], kinds(c)
+
+
+def test_effects_listed_before_trigger_word_are_the_condition():
+    """「遭受暈眩、緩速等控制狀態時，…」：觸發詞前面列的效果是在講條件，不組成暈眩、緩速。"""
+    rules, _ = rules_from_tables(WORDS + [
+        W("等控制狀態時", "效果", "EventTrigger", "ConditionOR+=InCrowdControl_True")], COMBOS)
+    c = compose("遭受暈眩、緩速等控制狀態時，提升攻擊速度10%", rules)
+    assert kinds(c) == [("EventTrigger", ""), ("PassiveBuff", "AS")], kinds(c)
+    assert c.components[0]["ConditionOR"] == ["InCrowdControl_True"] and c.unmatched == []
+
+
+def test_second_weapon_is_its_own_equipment_branch():
+    """「裝備單手劍時…，裝備第二把時…」：第二把是副手條件，各自套到自己的分支；
+    提到同種武器的副手時，另一個就是主手（Data：Ranger_1、Swashbuckler_1 用 EquipRight）。"""
+    rules, _ = rules_from_tables(WORDS + [
+        W("裝備單手劍時", "條件", "EquipWeapon_OneHandedSword", "_Scope=Equipment"),
+        W("裝備第二把", "條件", "EquipLeft_OneHandedSword", "_Scope=Equipment")], COMBOS)
+    c = compose("裝備單手劍時提升攻擊速度，裝備第二把時提升暴擊率", rules)
+    assert [x.get("ConditionOR") for x in c.components] == [
+        ["EquipRight_OneHandedSword"], ["EquipLeft_OneHandedSword"]], c.components
+    c = compose("裝備單手劍時提升攻擊速度", rules)                     # 沒提副手：照舊
+    assert c.components[0]["ConditionOR"] == ["EquipWeapon_OneHandedSword"]
+
+
 def test_within_seconds_inside_clause_only_affects_that_clause():
     c = compose("造成3次傷害，並在3秒內提升自己的迴避值", RS_SMART())
     assert kinds(c) == [("Damage", ""), ("MultipleDamage", ""), ("MultipleDamage", ""), ("ContinuanceBuff", "Avoid")]

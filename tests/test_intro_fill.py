@@ -82,11 +82,30 @@ def test_effect_value_before_effect_word_and_duration_at_clause_end():
 
 
 def test_numbers_already_in_text_are_not_added_again():
+    """已經寫了的數字不重複補；和 Data 一樣的純文字數字直接換成佔位符（Warrior_1「附帶1秒暈眩」）。"""
     raw = "造成110%傷害，並緩速{15%:Debuff}，持續2秒"
     r = fill_intro(raw, {}, [C("Damage", EffectValue=1.1),
                              C("Debuff", InfluenceStatus="SpeedSlow", AddType="Rate", EffectValue=0.15,
                                EffectDurationTime=2)], RS())
-    assert r.text == raw and r.inserted == []
+    assert r.text == "造成{110%:Damage}傷害，並緩速{15%:Debuff}，持續{2秒:Debuff}"
+    assert r.inserted == [] and r.converted == ["110%", "2秒"]
+
+
+def test_plain_number_different_from_data_is_left_for_reconcile():
+    raw = "造成150%傷害，並緩速20%，持續2秒"
+    r = fill_intro(raw, {}, [C("Damage", EffectValue=1.1),
+                             C("Debuff", InfluenceStatus="SpeedSlow", AddType="Rate", EffectValue=0.15,
+                               EffectDurationTime=2)], RS())
+    assert r.text == "造成150%傷害，並緩速20%，持續{2秒:Debuff}" and r.converted == ["2秒"]
+
+
+def test_convert_and_insert_together_keep_positions():
+    raw = "對一個敵對目標造成{150%:Damage}傷害，並緩速2秒"
+    r = fill_intro(raw, {}, [C("Damage", EffectValue=1.5),
+                             C("Debuff", InfluenceStatus="SpeedSlow", AddType="Rate", EffectValue=0.3,
+                               EffectDurationTime=2)], RS())
+    assert r.text == "對一個敵對目標造成{150%:Damage}傷害，並{30%:Debuff}緩速{2秒:Debuff}"
+    assert r.inserted == ["30%"] and r.converted == ["2秒"]
 
 
 def test_inserts_around_existing_placeholders_use_raw_positions():
@@ -169,12 +188,15 @@ def test_plan_and_apply_fill_for_whole_table():
     items, missing = plan_fill_all(mgr, "SkillData", RS_DEG())
     assert [(i.skill_id, i.before, i.after) for i in items] == [
         ("A", "造成近距離物理傷害", "造成{110%:Damage}近距離物理傷害"),
-        ("B", "造成較高的傷害", "造成{120%:Damage}傷害")]
+        ("B", "造成較高的傷害", "造成{120%:Damage}傷害"),
+        ("C", "造成130%傷害", "造成{130%:Damage}傷害")]
+    assert items[2].inserted == [] and items[2].converted == ["130%"]
     assert [(m.skill_id, m.component, m.status) for m in missing] == [("B", "ContinuanceBuff", "DEF")]
     items[1].checked = False
-    assert apply_fill(mgr, "SkillData", items) == 1
+    assert apply_fill(mgr, "SkillData", items) == 2
     assert text_of(tm, "TM_A_Intro") == "造成{110%:Damage}近距離物理傷害"
     assert text_of(tm, "TM_B_Intro") == "造成較高的傷害"
+    assert text_of(tm, "TM_C_Intro") == "造成{130%:Damage}傷害"
 
 
 def test_negative_value_filled_as_absolute():

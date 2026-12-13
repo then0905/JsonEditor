@@ -229,8 +229,10 @@ def test_fill_581_perf():
         shutil.copy(os.path.join(src, f), tmp)
     ip = os.path.join(tmp, "Item.json")
     with open(ip, encoding="utf-8-sig") as f:          # 資料可能已建過技能書：只留底稿，量 500+ 筆的建立
-        items = [r for r in json.load(f) if not str(r.get("CodeID", "")).startswith("SkillBook_")
-                 or r.get("CodeID") == "SkillBook_Sword_01"]
+        rows = json.load(f)
+        base_id = next(r["CodeID"] for r in rows if r.get("CodeID") in ("SkillBook_Sword_1", "SkillBook_Sword_01"))
+        items = [r for r in rows if not str(r.get("CodeID", "")).startswith("SkillBook_")
+                 or r.get("CodeID") == base_id]
     _dump(ip, items)
     mgr = JsonDataManager(config_path=os.path.join(tmp, "config.json"))
     mgr.load_json(ip)
@@ -248,7 +250,7 @@ def test_fill_581_perf():
     store = TextStore(lambda p: opened.get(norm_path(p)), open_bg)
     mgr.hooks["text_store"] = store
     ed = M.TableEditor("Item", mgr)
-    rule = {"name": "技能書", "base_pk": "SkillBook_Sword_01", "source_path": "SkillData.json",
+    rule = {"name": "技能書", "base_pk": base_id, "source_path": "SkillData.json",
             "source_table": "SkillData", "id_pattern": "SkillBook_{SkillID}",
             "text_patterns": {"Name": "{Name}技能書"}, "field_patterns": {"FileName": "SkillBook"}}
     plan, _ = ed.fill_preview(rule)

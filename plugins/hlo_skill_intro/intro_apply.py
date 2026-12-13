@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Callable
+import re
 
 import pandas as pd
 
 from json_data_manager import new_row_defaults
 
-from .intro_placeholders import insert, make_ref
-from .intro_rules import Composed, compose
+from .intro_placeholders import insert, make_ref, parse_ref
+from .intro_rules import ATTACK_KEY, Composed, NumRef, compose
 
 SUB_NAME = "SkillOperationDataList"
 CID = "SkillComponentID"
@@ -150,16 +151,56 @@ def _field_change(fname, new_val, old_val) -> Change | None:
         add = [x for x in new_val if x not in cur]
         if not add:
             return None
-        return Change(fname, norm_cell(old_val), ", ".join(cur + add), True)
+        # 已填而且與說明互斥的條件，不應在套用時自動放寬成二選一。
+        return Change(fname, norm_cell(old_val), ", ".join(cur + add), not cur or set(cur) <= set(new_val))
     if same_value(old_val, new_val):
         return None
     return Change(fname, norm_cell(old_val), norm_cell(new_val), _is_unset(old_val))
 
 
+def ref_conflicts(c, pairs, comp_rows):
+    """既有佔位符與句意指向不同列時，保留兩邊，交給使用者確認。"""
+    conflicts = {}
+    for ph in c.placeholders:
+        n = next((n for n in c.numbers if ph.plain_start <= n.start < ph.plain_end), None)
+        if not n:
+            continue
+        if n.comp is None:
+            expected = "技能." + n.field
+        else:
+            cid = c.components[n.comp][CID]
+            idx = pairs[n.comp]
+            same = [j for j, row in comp_rows if norm_cell(row.get(CID)) == cid]
+            nth = (same.index(idx) + 1 if idx is not None else len(same) +
+                   sum(pairs[j] is None and x[CID] == cid for j, x in enumerate(c.components[:n.comp + 1])))
+            expected = make_ref(cid, nth, n.field, ph.display)
+        if parse_ref(ph.ref, ph.display) != parse_ref(expected, ph.display):
+            conflicts[n.comp, n.field] = f"「{ph.display}」指向 {ph.ref}，依語句會落在 {expected}，請確認"
+    return conflicts
+
+
+def _receiver(c, index, comp):
+    # 僅供新列。既有列的 0 代表自己，不能當成空格改成敵人。
+    cid = comp[CID]
+    if cid in {"Damage", "MultipleDamage", "ElementDamage", "DotDamage", "Debuff", "CrowdControl"}:
+        return 0 if comp.get("TargetCount") == 0 else -1
+    if cid in {"ContinuanceBuff", "Health", "HealthOverTime"}:
+        if comp.get("TargetCount") == -1:
+            return -3
+        if comp.get("TargetCount") == 1 and any(w in c.target_words.get(index, "") for w in ("友軍", "友方", "隊友")):
+            return -2
+    return None
+
+
 def plan_apply(master: dict, comp_rows: list[tuple[int, dict]], composed: Composed,
                master_cols: set, sub_cols: set) -> ApplyPlan:
     p = ApplyPlan()
+    pairs = pair_components(composed.components, comp_rows)
+    conflicts = ref_conflicts(composed, pairs, comp_rows)
+    p.errors.extend(conflicts.values())
     for fname, val in composed.skill_fields.items():
+        if (None, fname) in conflicts:
+            continue
         if fname not in master_cols:
             p.errors.append(f"技能欄位「{fname}」不存在")
             continue
@@ -167,12 +208,18 @@ def plan_apply(master: dict, comp_rows: list[tuple[int, dict]], composed: Compos
         if ch:
             p.skill.append(ch)
     rows = dict(comp_rows)
-    pairs = pair_components(composed.components, comp_rows)
     for i, (c, idx) in enumerate(zip(composed.components, pairs)):
         origin = composed.origins[i] if i < len(composed.origins) else ""
         cp = CompPlan(norm_cell(c.get(CID)), idx, [], origin)
         old_row = rows.get(idx, {}) if idx is not None else {}
+        receiver = _receiver(composed, i, c)
+        if idx is None and "EffectReceive" in sub_cols and receiver is not None and "EffectReceive" not in c:
+            cp.changes.append(Change("EffectReceive", "", str(receiver), True))
         for fname, val in c.items():
+            if (i, fname) in conflicts or (fname == "AddType" and (i, "EffectValue") in conflicts):
+                continue
+            if fname == "AddType" and (fname not in sub_cols or (idx is not None and norm_cell(old_row.get(fname)))):
+                continue
             if fname == CID:
                 continue
             if (i, fname) in composed.assumed and idx is not None and not _is_unset(old_row.get(fname)):
@@ -186,7 +233,9 @@ def plan_apply(master: dict, comp_rows: list[tuple[int, dict]], composed: Compos
                     ch.checked = True
                 cp.changes.append(ch)
         p.comps.append(cp)              # 配到但不用改的也列出（預覽顯示「已有」）
-    p.intro = [IntroNum(n.start, n.end, n.display, n.comp, n.field) for n in composed.numbers]
+    p.intro = [IntroNum(n.start, n.end, n.display, n.comp, n.field) for n in composed.numbers
+               if n.field in (master_cols if n.comp is None else sub_cols)
+               and not any(n.start < ph.plain_end and ph.plain_start < n.end for ph in composed.placeholders)]
     return p
 
 
@@ -207,10 +256,13 @@ def intro_refs(plan: ApplyPlan, comp_rows: list[tuple[int, dict]]) -> list[str |
         if not n.checked:
             out.append(None)
         elif n.comp is None:
-            out.append(make_ref(None, 0, n.field, n.display))
+            skipped = any(ch.field == n.field and not ch.checked and _is_unset(ch.old) for ch in plan.skill)
+            out.append(None if skipped else make_ref(None, 0, n.field, n.display))
         else:
             at = pos_of.get(n.comp)
-            if at is None:
+            cp = plan.comps[n.comp]
+            skipped = any(ch.field == n.field and not ch.checked and _is_unset(ch.old) for ch in cp.changes)
+            if at is None or skipped:
                 out.append(None)        # 新組件沒勾：不轉，免得指到不存在的組件
             else:
                 cid = final[at]
@@ -305,7 +357,37 @@ class SkillReport:
     extra: list[tuple[str, str]]
     value_diffs: list[tuple[str, str, str, str]]
     status: str                          # "ok" / "partial" / "none" / "empty"（還沒填組件）
+    review: list[str] = field(default_factory=list)
     narrative: list[str] = field(default_factory=list)   # 敘述句：整句沒有認得的詞，不算落差
+
+
+def job_attack_types(rows) -> dict[str, str]:
+    """職業 → 這個職業用過的 AdditionMode（多種用「、」連起來、照字母排；沒有攻擊技能 → 空字串）。
+    給「依職業」的詞用：說明只寫「攻擊力」時，照職業判斷是近戰、遠程還是魔法。"""
+    seen: dict[str, set] = {}
+    for r in rows:
+        job = norm_cell(r.get("Job"))
+        if not job:
+            continue
+        modes = seen.setdefault(job, set())
+        for part in re.split(r"[、,，/]", norm_cell(r.get("AdditionMode"))):
+            if part.strip():
+                modes.add(part.strip())
+    return {job: "、".join(sorted(m)) for job, m in seen.items()}
+
+
+def with_attack(master: dict, types: dict[str, str]) -> dict:
+    """母列複本＋職業攻擊類型（ATTACK_KEY）。"""
+    m = dict(master)
+    m[ATTACK_KEY] = types.get(norm_cell(m.get("Job")), "")
+    return m
+
+
+def table_attack_types(manager, table: str) -> dict[str, str]:
+    df = manager.tables.get(table)
+    if df is None or "Job" not in df:
+        return {}
+    return job_attack_types(dict(r) for _i, r in df.iterrows())
 
 
 def collect_skills(manager, table: str, resolve_intro: Callable[[str], str]):
@@ -320,8 +402,9 @@ def collect_skills(manager, table: str, resolve_intro: Callable[[str], str]):
     for i, row in sdf.iterrows():
         by_skill.setdefault(str(row.get(fk)), []).append((int(i), dict(row)))
     out = []
+    types = table_attack_types(manager, table)
     for i, row in df.iterrows():
-        m = dict(row)
+        m = with_attack(dict(row), types)
         m["__pk__"] = norm_cell(m.get(pk))
         key = norm_cell(m.get("Intro"))
         text = resolve_intro(key) if key else ""
@@ -350,17 +433,104 @@ def _cond_present(v: str, all_conds: list[str]) -> bool:
         and abs(_num(x.rpartition("_")[2]) - _num(num)) < 1e-9 for x in all_conds)
 
 
-def reconcile(items, rules) -> list[SkillReport]:
+def review_notes(c, pairs):
+    """只提醒新組件缺少的資訊，不把未寫的數值當成 0 或建議倍率。"""
+    notes = list(c.review)
+    missing = {}
+    for comp, idx in zip(c.components, pairs):
+        if idx is not None:
+            continue
+        cid = comp[CID]
+        if "EffectValue" not in comp:
+            if cid in {"Damage", "ElementDamage", "MultipleDamage", "DotDamage", "Health", "HealthOverTime"}:
+                missing.setdefault("倍率", []).append(_clabel(comp))
+            elif cid in {"PassiveBuff", "ContinuanceBuff", "Debuff"}:
+                missing.setdefault("效果數值", []).append(_clabel(comp))
+        if cid in {"ContinuanceBuff", "PersistentZone", "DotDamage", "HealthOverTime"} and "EffectDurationTime" not in comp:
+            missing.setdefault("持續時間", []).append(_clabel(comp))
+    for key, labels in missing.items():
+        notes.append("、".join(dict.fromkeys(labels)) + " 未寫" + key)
+    return list(dict.fromkeys(notes))
+
+
+def skill_catalog(records):
+    """職業 → 完整技能名 → 技能 ID 集合。同名時不能任選一筆。"""
+    catalog = {}
+    for job, name, skill_id in records:
+        if job and name and skill_id:
+            catalog.setdefault(job, {}).setdefault(name, set()).add(skill_id)
+    return catalog
+
+
+def compose_skill(intro, rules, master, catalog):
+    c = compose(intro, rules, master)
+    job = norm_cell(master.get("Job"))
+    if not catalog or job not in catalog or not re.search("強化|升級|提升.+的傷害", c.text):
+        return c
+
+    # 升級會覆蓋原技能，強化會把後續組件接到原技能。兩者不可互換。
+    matches = []
+    for name, ids in catalog[job].items():
+        if name not in c.text:
+            continue
+        quoted = rf"(?:「{re.escape(name)}」|{re.escape(name)})"
+        match = re.search(rf"(強化|升級){quoted}(?=的效果|[，,。；;\n]|$)|提升{quoted}的傷害", c.text)
+        if not match:
+            continue
+        if len(ids) != 1 or master.get("SkillID") in ids:
+            c.review.append(f"「{name}」同名或指向自身，請確認目標技能")
+            continue
+        target = next(iter(ids))
+        matches.append((match, target))
+        c.review.append(f"「{name}」對應 {target}，請確認強化或覆蓋的內容")
+    if len(matches) != 1:
+        return c
+    match, target = matches[0]
+    if match.group(1) == "升級":
+        # UpgradeSkill.Bonus 另含原組件與序號，只有名稱時保留為預覽提示。
+        return c
+
+    if len(c.components) == 1 and c.components[0][CID] == "EnhanceSkill":
+        c.components[0].setdefault("Bonus", target)
+    elif not c.components and norm_cell(master.get("Characteristic")).lower() in ("false", "0"):
+        # 僅在原文也有明寫增傷時組出完整的強化段，避免孤立的 EnhanceSkill。
+        damage = re.search(r"提升(?:(\d+(?:\.\d+)?)%)?造成的傷害|造成的傷害提升", c.text[match.end():])
+        if damage:
+            buff = {CID: "PassiveBuff", IST: "EffectValue", "AddType": "Value", "TargetCount": 0}
+            if damage.group(1):
+                buff["EffectValue"] = float(damage.group(1)) / 100
+                start = match.end() + damage.start(1)
+                end = match.end() + damage.end(1) + 1
+                c.numbers.append(NumRef(start, end, c.text[start:end], 1, "EffectValue"))
+            c.components.extend([{CID: "EnhanceSkill", "Bonus": target}, buff])
+            c.origins.extend([match.group(), damage.group()])
+            for m, offset, title in [(match, 0, "EnhanceSkill"), (damage, match.end(), "PassiveBuff(EffectValue)")]:
+                start = offset + m.start()
+                clause = next(cl for cl in c.clauses if cl.start <= start < cl.end)
+                clause.made.append(title)
+                c.hits.append((start, offset + m.end(), title))
+                c.narrative = [n for n in c.narrative if n[0] != clause.start]
+                # 規則表把「強化…，造成的傷害提升」列為待確認；這裡認出是哪一招，就不再列
+                c.unmatched = [u for u in c.unmatched if u[0] != clause.start]
+                c.review = [r for r in c.review if not r.startswith(f"「{clause.text}」")]
+                c.anchors.append((start, clause.end, []))
+    return c
+
+
+def reconcile(items, rules, catalog=None) -> list[SkillReport]:
     reports = []
     for row_idx, master, comp_rows, intro in items:
-        c = compose(intro, rules, master)
+        c = compose_skill(intro, rules, master, catalog)
         pairs = pair_components(c.components, comp_rows)
         rows = dict(comp_rows)
         missing = [_ckey(comp) for comp, idx in zip(c.components, pairs) if idx is None]
         used = {idx for idx in pairs if idx is not None}
         extra = [_ckey(r) for idx, r in comp_rows if idx not in used]
+        conflicts = ref_conflicts(c, pairs, comp_rows)
         diffs = []
         for fname, val in c.skill_fields.items():
+            if (None, fname) in conflicts:
+                continue
             if fname in master and _field_change(fname, val, master.get(fname)) is not None:
                 diffs.append(("技能", fname, norm_cell(val), norm_cell(master.get(fname))))
         all_conds = [x for _i, r in comp_rows for x in _items(r.get("ConditionOR"))]
@@ -368,7 +538,7 @@ def reconcile(items, rules) -> list[SkillReport]:
             if idx is None:
                 continue
             for fname, val in comp.items():
-                if fname == CID or fname not in rows[idx] or (k, fname) in c.assumed:
+                if fname == CID or fname not in rows[idx] or (k, fname) in c.assumed or (k, fname) in conflicts:
                     continue            # 規則預設值不是說明寫的，不拿來要人改 Data
                 if fname == "ConditionOR":
                     for v in (val if isinstance(val, list) else _items(val)):
@@ -377,7 +547,7 @@ def reconcile(items, rules) -> list[SkillReport]:
                     continue
                 if _field_change(fname, val, rows[idx].get(fname)) is not None:
                     diffs.append((_clabel(comp), fname, norm_cell(val), norm_cell(rows[idx].get(fname))))
-        unmatched = [u[2] for u in c.unmatched]
+        unmatched = [u[2] for u in c.unmatched] + list(conflicts.values())
         if not comp_rows:
             status = "empty"             # 資料還沒填組件：不算規則對不上
         elif not (unmatched or missing or extra or diffs):
@@ -389,7 +559,7 @@ def reconcile(items, rules) -> list[SkillReport]:
         pk_val = master.get("__pk__") or norm_cell(master.get("SkillID")) or str(row_idx)
         reports.append(SkillReport(pk_val, norm_cell(master.get("Job")), row_idx, intro,
                                    unmatched, missing, extra, diffs, status,
-                                   [n[2] for n in c.narrative]))
+                                   review_notes(c, pairs) + list(conflicts.values()), [n[2] for n in c.narrative]))
     return reports
 
 

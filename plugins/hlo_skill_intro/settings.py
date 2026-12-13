@@ -63,14 +63,15 @@ def ensure_rules_path(parent, manager) -> str | None:
 
 def write_empty_rules(path: str) -> None:
     """新的空規則檔：詞庫、組合兩張空表。"""
-    from .intro_rules import COMBOS_TABLE, FILLS_TABLE, SKILL_RULES_TABLE, WORDS_TABLE
+    from .intro_rules import COMBOS_TABLE, FILLS_TABLE, REVIEW_TABLE, SKILL_RULES_TABLE, WORDS_TABLE
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({WORDS_TABLE: [], COMBOS_TABLE: [], FILLS_TABLE: [], SKILL_RULES_TABLE: []}, f,
+        json.dump({WORDS_TABLE: [], COMBOS_TABLE: [], FILLS_TABLE: [], SKILL_RULES_TABLE: [], REVIEW_TABLE: []}, f,
                   ensure_ascii=False, indent=2)
 
 
 def _rules_table_config() -> dict:
-    from .intro_rules import COMBOS_TABLE, FILLS_TABLE, KIND_HELP, KINDS, SKILL_RULES_TABLE, WORDS_TABLE
+    from .intro_rules import (COMBOS_TABLE, FILLS_TABLE, KIND_HELP, KINDS, REVIEW_SCOPES, REVIEW_TABLE,
+                              SKILL_RULES_TABLE, WORDS_TABLE)
 
     def col(t="string", note="", **kw):
         return {"type": t, "note": note, **kw}
@@ -81,7 +82,8 @@ def _rules_table_config() -> dict:
             "Word": col(note="說明裡要認的詞。{N} 抓一個數字，{x}% 抓百分比（自動 ÷100）"),
             "Kind": col("enum", kind_note, options=list(KINDS)),
             "Value": col(note="依詞類填：屬性／元素填 InfluenceStatus；效果填「組件」或「組件:狀態」；"
-                              "條件填 ConditionOR 值；更換、秒內填「原組件>新組件」；技能欄位填欄位名；目標填數字"),
+                              "條件填 ConditionOR 值；更換、秒內填「原組件>新組件」；技能欄位填欄位名；目標填數字；"
+                              "依職業填「攻擊類型=狀態」用；分隔（例 MeleeATK=MeleeATK；隊伍=ATK）"),
             "Extra": col(note="只給「效果」用：欄位=值（設定）或 欄位+=值（加進清單），多個用逗號。"
                               "例 TargetCount=-4、ConditionOR+=InCombatStatus_True"),
             "Note": col(note="備註"),
@@ -127,7 +129,19 @@ def _rules_table_config() -> dict:
         },
         "sub_tables": {},
     }
-    return {WORDS_TABLE: words, COMBOS_TABLE: combos, FILLS_TABLE: fills, SKILL_RULES_TABLE: skill_rules}
+    rx = "正規表示式（regex），空白＝不看。"
+    reviews = {
+        "use_icon": False, "image_path": "", "primary_key": "Reason", "classification_key": "Reason",
+        "columns": {
+            **{k: col(note=f"{v}要對到的句型。{rx}") for k, v in REVIEW_SCOPES.items()},
+            "Exclude": col(note=f"本句對到這個句型就不算（例 並造成）。{rx}"),
+            "Reason": col(note="待確認的原因，會顯示在預覽和對帳的「待確認」裡"),
+            "Note": col(note="備註"),
+        },
+        "sub_tables": {},
+    }
+    return {WORDS_TABLE: words, COMBOS_TABLE: combos, FILLS_TABLE: fills, SKILL_RULES_TABLE: skill_rules,
+            REVIEW_TABLE: reviews}
 
 
 def seed_rules_config(manager, path: str) -> None:

@@ -15,10 +15,11 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayou
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from .intro_apply import (ApplyPlan, Change, CompPlan, IntroNum, apply_plan, convert_intro, intro_refs, norm_cell,
-                          plan_apply, skill_data, skill_shape)
+                          compose_skill, plan_apply, review_notes, skill_catalog, skill_data, skill_shape,
+                          table_attack_types, with_attack)
 from .intro_placeholders import sync_text
 from .intro_sync import write_intro
-from .intro_rules import compose, load_rules
+from .intro_rules import load_rules
 from .settings import ensure_rules_path
 
 HIT_BG = "#14532D"      # 認得的詞
@@ -63,11 +64,11 @@ def highlight_html(text: str, composed) -> str:
     return "".join(out)
 
 
-def breakdown_html(composed, C) -> str:
+def breakdown_html(composed, C, notes=()) -> str:
     """每一句：句子 → 拆出的詞〔詞類〕 → 組出的組件。"""
     miss = {(s, e) for s, e, _t in composed.unmatched}
     narr = {(s, e) for s, e, _t in composed.narrative}
-    lines = []
+    lines = [f"<div style='color:{C['yellow']}'>待確認　{html.escape(note)}</div>" for note in notes]
     for cl in composed.clauses:
         words = "、".join(f"{html.escape(w)}〔{html.escape(k)}〕" for w, k in cl.words)
         if cl.made:
@@ -100,17 +101,24 @@ class ComposeDialog(QDialog):
 
         self.intro_key, text = intro_for(editor, self.idx)
         self.raw_intro = text
-        composed = compose(text, rules, dict(editor.df.loc[self.idx]))
+        master = with_attack(dict(editor.df.loc[self.idx]), table_attack_types(editor.manager, editor.table_name))
+        catalog = {}
+        if any(word in text for word in ("強化", "升級", "提升")) and "Job" in editor.df:
+            same_job = editor.df[editor.df["Job"] == master.get("Job")]
+            catalog = skill_catalog(
+                (norm_cell(row.get("Job")), editor._resolve_textref("Name", norm_cell(row.get("Name"))),
+                 norm_cell(row.get(pk))) for _, row in same_job.iterrows() if norm_cell(row.get("Name")))
+        composed = compose_skill(text, rules, master, catalog)
         m = editor.manager
         sdf = m.sub_tables[f"{editor.table_name}.{_sub}"]
         mine = sdf[sdf[fk].astype(str) == self.pk_value]
         comp_rows = [(int(i), dict(r)) for i, r in mine.iterrows()]
         self.comp_rows = comp_rows
-        master = dict(editor.df.loc[self.idx])
         self.plan: ApplyPlan = plan_apply(master, comp_rows, composed,
                                           set(editor.df.columns), set(sdf.columns))
         self.intro_html = highlight_html(composed.text, composed)
-        self.breakdown_html = breakdown_html(composed, C)
+        notes = review_notes(composed, [cp.row_idx for cp in self.plan.comps])
+        self.breakdown_html = breakdown_html(composed, C, notes)
         row_no = {idx: n + 1 for n, (idx, _r) in enumerate(comp_rows)}
 
         lo = QVBoxLayout(self)
@@ -125,18 +133,19 @@ class ComposeDialog(QDialog):
         tb.setStyleSheet(f"QTextBrowser{{background:{C['input']}; border:1px solid {C['border']};"
                          f" border-radius:6px; padding:4px;}}")
         lo.addWidget(tb)
-        cap2 = QLabel("逐句拆解")
+        cap2 = QLabel("逐句拆解" + (f"　待確認 {len(notes)} 項" if notes else ""))
         cap2.setStyleSheet(f"color:{C['txt2']}; font-size:12px; background:transparent;")
         lo.addWidget(cap2)
         bd = QTextBrowser()
         bd.setHtml(f"<div style='font-size:12px; color:{C['txt']}'>{self.breakdown_html}</div>")
-        bd.setMaximumHeight(110)
+        bd.setMaximumHeight(154 if notes else 110)
         bd.setStyleSheet(tb.styleSheet())
         lo.addWidget(bd)
 
         errs = list(rule_errors or []) + self.plan.errors
         if errs:
             el = QLabel("⚠ " + "\n⚠ ".join(errs))
+            el.setTextFormat(Qt.PlainText)
             el.setWordWrap(True)
             el.setStyleSheet(f"color:{C['yellow']}; font-size:12px; background:transparent;")
             lo.addWidget(el)
@@ -173,7 +182,7 @@ class ComposeDialog(QDialog):
                 _check_item(top, ch, [ch.field, ch.old, ch.new, ""])
             top.setExpanded(True)
         if self.plan.intro:
-            top = QTreeWidgetItem(self.tree, ["說明換成佔位符（遊戲顯示時會換成 Data 的值）"])
+            top = QTreeWidgetItem(self.tree, ["說明換成佔位符（寫回 SkillText）"])
             top.setForeground(0, QColor(C["txt2"]))
             for n in self.plan.intro:
                 _check_item(top, n, [n.display, "", self.intro_preview(n), "數字"])
@@ -321,6 +330,8 @@ class ReconcileDialog(QDialog):
         lo.addWidget(self.err)
 
         self.tabs = QTabWidget()
+        self.t_drafts = self._mk_table(["技能ID", "名稱", "可組出的組件", "待確認／未識別"])
+        self.t_drafts.setToolTip("雙擊技能可開啟預覽。按套用後才修改資料。")
         self.t_unmatched = self._mk_table(["技能ID", "名稱", "沒認出的句段"])
         self.t_rank = self._mk_table(["句段", "出現次數"])
         self.t_comp = self._mk_table(["技能ID", "名稱", "說明有、資料沒有", "資料有、說明沒講"])
@@ -331,9 +342,10 @@ class ReconcileDialog(QDialog):
                         (self.t_comp, "組件對不上"), (self.t_diff, "數值不同"),
                         (self.t_stale, "說明數字過期"), (self.t_narr, "敘述句（不算落差）")):
             self.tabs.addTab(t, name)
+        self.tabs.addTab(self.t_drafts, "尚未填組件")
         lo.addWidget(self.tabs, 1)
 
-        hint = QLabel("雙擊一列跳到該技能；在規則檔的「詞庫」「組合」補詞、存檔後按「重新對帳」；"
+        hint = QLabel("雙擊一列跳到該技能。「尚未填組件」可雙擊開啟組出預覽。在規則檔的「詞庫」「組合」補詞、存檔後按「重新對帳」；"
                       "改過 Data 的數字可按「全部同步說明數字」。\n"
                       "「數值不同」只列說明裡寫了、和 Data 不一樣的數字，請判斷是說明還是 Data 要改；規則自己的預設值不會列進來。")
         hint.setStyleSheet(f"color:{C['txt3']}; font-size:11px; background:transparent;")
@@ -382,9 +394,11 @@ class ReconcileDialog(QDialog):
         ed = self.ed
         items = collect_skills(ed.manager, ed.table_name,
                                lambda k: ed._resolve_textref("Intro", k))
-        self.reports = reconcile(items, rules)
-        self.stale = stale_skills(ed.manager, ed.table_name)
         self._names = {r: self._name(m.get("Name")) for r, m, _c, _t in items}
+        catalog = skill_catalog((norm_cell(m.get("Job")), self._names[r], m["__pk__"])
+                                for r, m, _c, _t in items)
+        self.reports = reconcile(items, rules, catalog)
+        self.stale = stale_skills(ed.manager, ed.table_name)
         cur = self.job.currentText()
         jobs = sorted({r.job for r in self.reports if r.job})
         self.job.blockSignals(True)
@@ -410,6 +424,23 @@ class ReconcileDialog(QDialog):
             if r.status != "empty" and (r.missing or r.extra):
                 rows_c.append((r, [r.skill_id, nm, _fmt_keys(r.missing), _fmt_keys(r.extra)]))
             rows_d += [(r, [r.skill_id, c, f, a, b]) for c, f, a, b in r.value_diffs]
+        drafts = [r for r in reps if r.status == "empty"]
+        suggested = sum(bool(r.missing) for r in drafts)
+        if drafts:
+            self.summary.setText(self.summary.text() + f"　有草稿 {suggested}　尚無組件建議 {len(drafts) - suggested}")
+        rows = []
+        for r in drafts:
+            notes = list(r.review)
+            notes.extend(s for s in r.unmatched if not any(s in note for note in r.review))
+            if not r.intro:
+                notes.append("讀不到說明文字")
+            rows.append((r, [r.skill_id, self._names.get(r.row_idx, ""),
+                             _fmt_keys(r.missing) or "尚無組件，請檢查說明", "、".join(notes) or "請核對預覽"]))
+        self._put(self.t_drafts, rows)
+        self.tabs.setTabText(self.tabs.indexOf(self.t_drafts), f"尚未填組件（{len(drafts)}）")
+        self.t_drafts.setColumnWidth(0, 152)
+        self.t_drafts.setColumnWidth(1, 120)
+        self.t_drafts.setColumnWidth(2, 300)
         self._put(self.t_unmatched, rows_u)
         self._put(self.t_comp, rows_c)
         self._put(self.t_diff, rows_d)
@@ -434,6 +465,7 @@ class ReconcileDialog(QDialog):
         for i, (rep, vals) in enumerate(rows):
             for j, v in enumerate(vals):
                 it = QTableWidgetItem(v)
+                it.setToolTip(v)
                 if j == 0 and rep is not None:
                     it.setData(Qt.UserRole, rep.row_idx)
                 t.setItem(i, j, it)
@@ -473,7 +505,24 @@ class ReconcileDialog(QDialog):
         idx = it.data(Qt.UserRole) if it is not None else None
         if idx is None:
             return
-        self.navigate(self.ed.table_name, False, idx, None)
+        if t is not self.t_drafts:
+            self.navigate(self.ed.table_name, False, idx, None)
+            return
+        # 非模態對帳視窗開著時，主表可能已換列或改過 ID。重新核實後才開預覽。
+        ed = self.ed
+        ed.flush_pending_edits()
+        shape = skill_shape(ed.manager, ed.table_name)
+        if not shape or idx not in ed.df.index or norm_cell(ed.df.at[idx, shape[0]]) != it.text():
+            self.rerun()
+            return
+        self.navigate(ed.table_name, False, idx, None)
+        if ed.current_master_idx != idx or not intro_for(ed, idx)[1]:
+            return
+        rules, errs = load_rules(self.rules_path)
+        dlg = ComposeDialog(ed, rules, errs)
+        if dlg.exec() == QDialog.Accepted:
+            self.rerun()
+            self.raise_()
 
     def _open_rules(self):
         win = self.ed.window()
@@ -515,6 +564,7 @@ class FillDialog(QDialog):
         lo.addWidget(cap)
         if rule_errors:
             el = QLabel("⚠ " + "\n⚠ ".join(rule_errors))
+            el.setTextFormat(Qt.PlainText)
             el.setWordWrap(True)
             el.setStyleSheet(f"color:{C['yellow']}; font-size:12px; background:transparent;")
             lo.addWidget(el)
@@ -560,7 +610,9 @@ class FillDialog(QDialog):
             t.setItem(r, 3, QTableWidgetItem(it.before))
             after = QTableWidgetItem(it.after)
             after.setForeground(QColor(self.H._C["green"]))
-            after.setToolTip("補上：" + "、".join(it.inserted))
+            tips = [("補上：" + "、".join(it.inserted)) if it.inserted else "",
+                    ("換成佔位符：" + "、".join(it.converted)) if it.converted else ""]
+            after.setToolTip("\n".join(x for x in tips if x))
             t.setItem(r, 4, after)
         t.resizeColumnsToContents()
         t.setColumnWidth(3, 420)
