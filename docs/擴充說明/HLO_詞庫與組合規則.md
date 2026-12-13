@@ -131,6 +131,7 @@
 | `_ChanceTo=EffectValue` | 效果 | 「N%機率」碰到這個效果時，數字寫進這個欄位而不是 Random（例「15%機率直接迴避」→ EffectValue 0.15） |
 | `_ByAttack=MeleeATK=OnHit_MeleeDamage;RemoteATK=OnHit_RemoteDamage` | 觸發效果 | 照技能／職業的攻擊類型選一個條件加進 ConditionOR（例「任何物理攻擊」）；判斷不了才顯示 `_Review` 的提示 |
 | `_OnDamage=Crt_1` | 效果 | 不另外組組件，把設定的值加進同一句（找不到就整句）前一個傷害的 Bonus（例「必定暴擊」→ 前面傷害的 Bonus 加 `Crt_1`）。`{x}` 換成說明的數字、`\|` 分隔多個值（例「此傷害無視{x}%防禦、格檔」→ `IgnoreDEF_{x}\|IgnoreBlock_{x}`）。往前找碰到觸發就停；前面沒有傷害才照詞組組件 |
+| `_Each=1` | 忽略 | 句子裡有這個詞時，百分比／點數給同一句**每個**效果，不只最近的（例「STR、DEX…各自提升20%」） |
 | `_Hosts=MultipleDamage` | 效果（配 `_OnDamage`） | 改成加到前面**所有**這種組件（例「每次傷害增加{x}%」→ 每段 MultipleDamage 的 Bonus 加 `Step_{x}`） |
 | `_Bonus=RatioPrev_{x}` | 效果 | 組出來的組件本身的 Bonus 加這個值，`{x}` 換成數字（例「增加此傷害{x}%」） |
 | `_Whole=1` | 條件（裝備） | 寫在句尾、管整招的裝備條件（例「(僅限使用弩)」）；機率、整招條件都放好之後才加，組件已有機率時武器放 ConditionAND |

@@ -3597,6 +3597,13 @@
       "Value": "EventTrigger",
       "Extra": "_ByAttack=MeleeATK=OnHit_MeleeDamage;RemoteATK=OnHit_RemoteDamage,_Review=請確認近距離或遠距離的命中觸發條件",
       "Note": "照標準職業 Data（2026-12-14）：Swashbuckler_13"
+    },
+    {
+      "Word": "各自",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "_Each=1",
+      "Note": "使用者決定（2026-12-14）：同一句每個效果都拿到數字（LoneExile_07「STR、DEX…各自提升20%」）"
     }
   ],
   "組合": [

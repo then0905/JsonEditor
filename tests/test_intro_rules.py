@@ -635,6 +635,15 @@ def test_active_skill_trigger_gets_time_window():
     assert kinds(c) == [("EventTrigger", ""), ("Debuff", "SpeedSlow")], kinds(c)
 
 
+def test_each_shares_number_with_every_effect_in_clause():
+    """「STR、DEX…各自提升20%」：同一句每個效果都拿到這個數字（2026-12-14 使用者決定：LoneExile_07）；沒寫「各自」照舊只給最近的。"""
+    rules = rules_from_tables(WORDS + [W("各自", "忽略", "", "_Each=1")], COMBOS)[0]
+    c = compose("攻擊速度、暴擊率各自提升20%", rules)
+    assert [x.get("EffectValue") for x in c.components] == [0.2, 0.2], c.components
+    c = compose("提升攻擊速度、暴擊率20%", rules)
+    assert [x.get("EffectValue") for x in c.components] == [None, 0.2], c.components
+
+
 def test_within_seconds_inside_clause_only_affects_that_clause():
     c = compose("造成3次傷害，並在3秒內提升自己的迴避值", RS_SMART())
     assert kinds(c) == [("Damage", ""), ("MultipleDamage", ""), ("MultipleDamage", ""), ("ContinuanceBuff", "Avoid")]

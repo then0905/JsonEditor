@@ -1033,6 +1033,10 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                         for x in group:
                             _set_value(x, t, toks, made)
                         near = group[0]
+                    elif len(group) > 1 and any(_meta(q.word).get("_Each") for q in toks):
+                        # 「STR、DEX…各自提升20%」：同一句每個效果都拿這個數字（使用者 2026-12-14 決定）
+                        for x in group:
+                            _set_value(x, t, toks, made)
                     pending.append((t, near, "EffectValue"))
                 elif t.kind == "多段":
                     if t is not repeats[-1]:
