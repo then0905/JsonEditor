@@ -1199,10 +1199,10 @@
     },
     {
       "Word": "命中的攻擊",
-      "Kind": "忽略",
-      "Value": "",
-      "Extra": "",
-      "Note": ""
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "_ByAttack=MeleeATK=OnHit_MeleeDamage;RemoteATK=OnHit_RemoteDamage,_Review=請確認近距離或遠距離的命中觸發條件",
+      "Note": "照標準職業 Data（2026-12-14 改，原本是忽略）：Marksman_12（Shooter_9、Marksman_9 的 Data 觸發沒寫條件，遊戲裡不會動）"
     },
     {
       "Word": "攻擊命中",
@@ -1220,17 +1220,17 @@
     },
     {
       "Word": "(僅限使用弓)",
-      "Kind": "忽略",
-      "Value": "",
-      "Extra": "",
-      "Note": ""
+      "Kind": "條件",
+      "Value": "EquipWeapon_LongBow",
+      "Extra": "_Scope=Equipment,_Whole=1,_Only=Damage|CrowdControl|PersistentZone",
+      "Note": "照標準職業 Data（2026-12-14 改，原本是忽略）：Shooter_4/5/7、Marksman_4/5/7/13/18/19 都只加在傷害、控制、區域"
     },
     {
       "Word": "(僅限使用弩)",
-      "Kind": "忽略",
-      "Value": "",
-      "Extra": "",
-      "Note": ""
+      "Kind": "條件",
+      "Value": "EquipWeapon_Crossbow",
+      "Extra": "_Scope=Equipment,_Whole=1,_Only=Damage|CrowdControl|PersistentZone",
+      "Note": "照標準職業 Data（2026-12-14 改，原本是忽略）：Shooter_4/5/7、Marksman_4/5/7/13/18/19 都只加在傷害、控制、區域"
     },
     {
       "Word": "{秒}秒後安裝完畢",
@@ -1403,9 +1403,9 @@
     {
       "Word": "吸血",
       "Kind": "屬性",
-      "Value": "RecoveryDmg",
+      "Value": "Lifesteal",
       "Extra": "",
-      "Note": ""
+      "Note": "照標準職業 Data（2026-12-14）：Berserker_5（遊戲也有 RecoveryDmg，但標準用 Lifesteal）"
     },
     {
       "Word": "力量",
@@ -1514,10 +1514,10 @@
     },
     {
       "Word": "每次傷害增加{x}%",
-      "Kind": "忽略",
-      "Value": "",
-      "Extra": "",
-      "Note": ""
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=Step_{x},_Hosts=MultipleDamage",
+      "Note": "照標準職業 Data（2026-12-14 改，原本是忽略）：Swashbuckler_9"
     },
     {
       "Word": "無視目標{x}%的防禦力",
@@ -1584,10 +1584,10 @@
     },
     {
       "Word": "使用單手近距離武器時",
-      "Kind": "待補",
-      "Value": "請明列適用武器種類",
-      "Extra": "",
-      "Note": ""
+      "Kind": "條件",
+      "Value": "EquipWeapon_OneHandedSword,EquipWeapon_Hammer",
+      "Extra": "_Scope=Equipment",
+      "Note": "照標準職業 Data（2026-12-14）：Knight_6"
     },
     {
       "Word": "裝備匕首時",
@@ -3343,15 +3343,15 @@
       "Word": "無法被迴避",
       "Kind": "效果",
       "Value": "PassiveBuff:AbsoluteHit",
-      "Extra": "",
-      "Note": "Data 已有代碼（2026-12-13 補）"
+      "Extra": "_OnDamage=AbsoluteHit_1",
+      "Note": "前面有傷害就寫進那個傷害的 Bonus（Marksman_2）"
     },
     {
       "Word": "必定暴擊",
       "Kind": "效果",
       "Value": "Utility:AbsoluteCrt",
-      "Extra": "Bonus=Crt_1",
-      "Note": "Data 已有代碼（2026-12-13 補）；照 Marksman_15"
+      "Extra": "Bonus=Crt_1,_OnDamage=Crt_1",
+      "Note": "前面有傷害就寫進那個傷害的 Bonus（Thieves_8、Assassin_8）；沒有才是 Utility（Marksman_15）"
     },
     {
       "Word": "增加切換的動畫速度",
@@ -3443,6 +3443,160 @@
       "Value": "EquipWeapon_Crossbow",
       "Extra": "_Scope=Equipment",
       "Note": "照 Marksman_11（2026-12-13 補）"
+    },
+    {
+      "Word": "此傷害無視{x}%防禦、格檔",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=IgnoreDEF_{x}|IgnoreBlock_{x}",
+      "Note": "照標準職業 Data（2026-12-14 補）：Marksman_19"
+    },
+    {
+      "Word": "此傷害無視目標{x}%的防禦力",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=IgnoreDEF_{x}",
+      "Note": "照標準職業 Data（2026-12-14 補）：Marksman_13"
+    },
+    {
+      "Word": "兩倍傷害",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "Bonus=DoubleDamage",
+      "Note": "照標準職業 Data（2026-12-14 補）：Swashbuckler_13、Assassin_8"
+    },
+    {
+      "Word": "每層中毒增加傷害{x}%",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=PerStack_Poisoned_{x}",
+      "Note": "照標準職業 Data（2026-12-14 補）：Assassin_13"
+    },
+    {
+      "Word": "增加此傷害{x}%",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_Bonus=RatioPrev_{x}",
+      "Note": "照標準職業 Data（2026-12-14 補）：Assassin_14"
+    },
+    {
+      "Word": "高機率造成暴擊",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=Crt_0.65",
+      "Note": "照標準職業 Data（2026-12-14 補）：Shooter_5（高機率＝65%）"
+    },
+    {
+      "Word": "位移到最遠距離",
+      "Kind": "效果",
+      "Value": "Lunge",
+      "Extra": "",
+      "Note": "照標準職業 Data（2026-12-14）：Ranger_8、Swashbuckler_8（衝到路徑盡頭是 Lunge；位移到目標身旁才是 Teleportation）"
+    },
+    {
+      "Word": "若目標為怪物提高仇恨值",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "照標準職業 Data（2026-12-14）：Knight_2（嘲諷本身就含仇恨，Data 沒有 Threat）"
+    },
+    {
+      "Word": "但無法免疫控制狀態",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "照標準職業 Data（2026-12-14）：Paladin_17"
+    },
+    {
+      "Word": "壓制期間目標無法接受任何來自其友軍的位移",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "照標準職業 Data（2026-12-14）：Marksman_16（壓制本身的說明）"
+    },
+    {
+      "Word": "自身從擊中目標受到的傷害",
+      "Kind": "效果",
+      "Value": "Debuff:ReduceTargetDmg",
+      "Extra": "",
+      "Note": "照標準職業 Data（2026-12-14）：Priest_5（掛在被打中的敵人身上）"
+    },
+    {
+      "Word": "更多傷害",
+      "Kind": "效果",
+      "Value": "PassiveBuff:IncreaseDmg",
+      "Extra": "",
+      "Note": "照標準職業 Data（2026-12-14）：Berserker_5"
+    },
+    {
+      "Word": "獲得所有信仰的增益效果",
+      "Kind": "效果",
+      "Value": "PassiveBuff:FaithSlot",
+      "Extra": "AddType=Value",
+      "Note": "照標準職業 Data（2026-12-14）：Chaser_18"
+    },
+    {
+      "Word": "爆炸傷害",
+      "Kind": "效果",
+      "Value": "ElementDamage:FireDamage",
+      "Extra": "",
+      "Note": "照標準職業 Data（2026-12-14）：Marksman_4"
+    },
+    {
+      "Word": "路過的友軍在痕跡上增加移動速度",
+      "Kind": "效果",
+      "Value": "Utility:Speed",
+      "Extra": "TargetCount=-5",
+      "Note": "照標準職業 Data（2026-12-14）：Prophet_4"
+    },
+    {
+      "Word": "任何負面狀態的目標造成額外傷害",
+      "Kind": "效果",
+      "Value": "PassiveBuff:IncreaseDmg",
+      "Extra": "ConditionOR+=TargetHas_Debuff",
+      "Note": "照標準職業 Data（2026-12-14）：Assassin_4"
+    },
+    {
+      "Word": "降低在煙霧中友軍受到的攻擊命中率",
+      "Kind": "效果",
+      "Value": "PassiveBuff:AbsoluteAvoid",
+      "Extra": "TargetCount=-5",
+      "Note": "照標準職業 Data（2026-12-14）：Chaser_12"
+    },
+    {
+      "Word": "圍成一個競技場",
+      "Kind": "效果",
+      "Value": "PersistentZone",
+      "Extra": "TargetCount=0",
+      "Note": "照標準職業 Data（2026-12-14）：Swashbuckler_17"
+    },
+    {
+      "Word": "向敵方目標(玩家)移動時",
+      "Kind": "條件",
+      "Value": "Close_Enemy",
+      "Extra": "",
+      "Note": "照標準職業 Data（2026-12-14）：Berserker_13"
+    },
+    {
+      "Word": "以一定百分比",
+      "Kind": "條件",
+      "Value": "Random_0.25",
+      "Extra": "_Scope=Effect",
+      "Note": "照標準職業 Data（2026-12-14）：Paladin_15（一定百分比＝25%機率）"
+    },
+    {
+      "Word": "獲得其一半的攻擊力",
+      "Kind": "效果",
+      "Value": "PassiveBuff:MeleeATK",
+      "Extra": "EffectValue=0.5,AddType=Rate,Bonus=OffHand_MeleeATK",
+      "Note": "照標準職業 Data（2026-12-14）：Ranger_1、Swashbuckler_1（副手武器攻擊力的一半）"
+    },
+    {
+      "Word": "技能攻擊",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "_ByAttack=MeleeATK=OnHit_MeleeDamage;RemoteATK=OnHit_RemoteDamage,_Review=請確認近距離或遠距離的命中觸發條件",
+      "Note": "照標準職業 Data（2026-12-14）：Swashbuckler_13"
     }
   ],
   "組合": [
@@ -3852,7 +4006,7 @@
       "Before": "",
       "After": "",
       "Whole": "",
-      "Exclude": "並(?:造成|附帶|提升)",
+      "Exclude": "並(?:造成|附帶|提升)|無法免疫",
       "Reason": "條件或免疫效果，請確認實際機制",
       "Note": "觸發條件、無法回復、免疫"
     },

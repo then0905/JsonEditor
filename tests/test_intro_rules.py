@@ -128,11 +128,11 @@ def test_extra_list_add():
     assert c.components[0]["ConditionOR"] == ["InCombatStatus_True"]
 
 
-def test_condition_goes_to_first_component_with_number():
+def test_condition_goes_to_every_component_with_number():
+    """沒設 _Scope 的條件是整招條件：每個效果都要（2026-12-14 照標準 Berserker_5／10 改；原本只給第一個）。"""
     c = compose("裝備劍類武器時，15%機率造成傷害，並附帶1秒暈眩", RS())
-    assert c.components[0]["ConditionOR"] == [
-        "EquipWeapon_OneHandedSword", "EquipWeapon_TwoHandedSword", "Random_0.15"]
-    assert "ConditionOR" not in c.components[1]
+    expect = ["EquipWeapon_OneHandedSword", "EquipWeapon_TwoHandedSword", "Random_0.15"]
+    assert c.components[0]["ConditionOR"] == expect and c.components[1]["ConditionOR"] == expect, c.components
     assert "EffectValue" not in c.components[0]          # 15% 被條件吃掉，不當效果值
 
 
@@ -463,6 +463,10 @@ def test_second_weapon_is_its_own_equipment_branch():
         ["EquipRight_OneHandedSword"], ["EquipLeft_OneHandedSword"]], c.components
     c = compose("裝備單手劍時提升攻擊速度", rules)                     # 沒提副手：照舊
     assert c.components[0]["ConditionOR"] == ["EquipWeapon_OneHandedSword"]
+    c = compose("裝備單手劍時提升攻擊速度，裝備第二把時提升暴擊率，並提升移動速度", rules)
+    # 副手那一句只管自己；後面的「並提升」回到主手（Data：Swashbuckler_1 的攻擊速度是 EquipRight）
+    assert [x.get("ConditionOR") for x in c.components] == [
+        ["EquipRight_OneHandedSword"], ["EquipLeft_OneHandedSword"], ["EquipRight_OneHandedSword"]], c.components
 
 
 def test_stack_limit_turns_nearest_buff_into_additive():
@@ -554,6 +558,81 @@ def test_enemy_taking_more_damage_is_not_a_self_buff():
     assert c.review, c.review
     c = compose("提高聖屬性傷害10%", rules)                           # 自己的增益照舊
     assert kinds(c) == [("PassiveBuff", "HolyDamage")]
+
+
+def test_damage_modifiers_go_into_previous_damage_bonus():
+    """「此傷害必定暴擊」「無視30%防禦、格檔」改的是前面那個傷害：寫進它的 Bonus（Data：Thieves_8、Marksman_19）。"""
+    rules = rules_from_tables(WORDS + [
+        W("必定暴擊", "效果", "Utility:AbsoluteCrt", "Bonus=Crt_1,_OnDamage=Crt_1"),
+        W("此傷害無視{x}%防禦、格檔", "效果", "Damage", "_OnDamage=IgnoreDEF_{x}|IgnoreBlock_{x}"),
+        W("切換弩時", "效果", "EventTrigger", "ConditionOR+=WeaponSwitchCast_Crossbow")], COMBOS)[0]
+    c = compose("造成傷害，此傷害必定暴擊", rules)
+    assert kinds(c) == [("Damage", "")] and c.components[0]["Bonus"] == "Crt_1", c.components
+    assert not c.unmatched, c.unmatched
+    c = compose("造成傷害，此傷害必定暴擊，此傷害無視30%防禦、格檔", rules)
+    assert kinds(c) == [("Damage", "")] and c.components[0]["Bonus"] == "Crt_1,IgnoreDEF_0.3,IgnoreBlock_0.3", c.components
+    c = compose("造成傷害，切換弩時必定暴擊", rules)                  # 中間隔著觸發：不是改前面的傷害（Marksman_15）
+    assert kinds(c) == [("Damage", ""), ("EventTrigger", ""), ("Utility", "AbsoluteCrt")], kinds(c)
+    assert "Bonus" not in c.components[0]
+    rules = rules_from_tables(WORDS + [
+        W("每次傷害增加{x}%", "效果", "Damage", "_OnDamage=Step_{x},_Hosts=MultipleDamage")], COMBOS)[0]
+    c = compose("造成傷害，3次，每次傷害增加15%", rules)               # 每一段追加傷害都要（Data：Swashbuckler_9）
+    assert [x.get("Bonus") for x in c.components] == [None, "Step_0.15", "Step_0.15"], c.components
+
+
+def test_bonus_setting_formats_number_into_own_bonus():
+    """「增加此傷害50%」：另一段傷害，Bonus=RatioPrev_0.5（Data：Assassin_14）。"""
+    rules = rules_from_tables(WORDS + [
+        W("目標若處於出血", "條件", "TargetHas_Bleeding", "_Scope=Effect"),
+        W("增加此傷害{x}%", "效果", "Damage", "_Bonus=RatioPrev_{x}")], COMBOS)[0]
+    c = compose("造成傷害，目標若處於出血，增加此傷害50%", rules)
+    assert kinds(c) == [("Damage", ""), ("Damage", "")], kinds(c)
+    assert c.components[1]["Bonus"] == "RatioPrev_0.5" and c.components[1]["ConditionOR"] == ["TargetHas_Bleeding"], c.components
+
+
+def test_equipment_only_setting_limits_components():
+    """「(僅限使用弩)」：照標準只加在傷害、控制、區域上，負面狀態不加（Data：Marksman_19、Shooter_4）。"""
+    rules = rules_from_tables(WORDS + [
+        W("(僅限使用弩)", "條件", "EquipWeapon_Crossbow", "_Scope=Equipment,_Whole=1,_Only=Damage|CrowdControl|PersistentZone")], COMBOS)[0]
+    c = compose("造成傷害並暈眩2秒，造成緩速(僅限使用弩)", rules)
+    assert [x.get("ConditionOR") for x in c.components] == [["EquipWeapon_Crossbow"], ["EquipWeapon_Crossbow"], None], c.components
+    c = compose("15%機率造成暈眩(僅限使用弩)", rules)                  # 已有機率：武器要放 AND，不能變成任一成立
+    assert c.components[0]["ConditionOR"] == ["Random_0.15"] and c.components[0]["ConditionAND"] == ["EquipWeapon_Crossbow"], c.components
+
+
+def test_skill_level_condition_goes_to_every_effect():
+    """「當生命值低於35%時可以使用，提高攻擊力以及攻擊速度」：整招條件每個效果都要（Data：Berserker_5、Berserker_10）。"""
+    rules = rules_from_tables(WORDS + [W("生命值低於{x}%", "條件", "HpLess_{x}")], COMBOS)[0]
+    c = compose("生命值低於35%，提升暴擊率10%、攻擊速度5%", rules, {"Characteristic": True})
+    assert [x.get("ConditionOR") for x in c.components] == [["HpLess_0.35"], ["HpLess_0.35"]], c.components
+
+
+def test_block_trigger_with_chance_becomes_block_x():
+    """「當格檔時，有35%機率造成…」：照標準寫成觸發條件 Block_0.35（Data：Praetorian_12）；
+    沒寫數字的「有機率」照舊 OnBlock（Data：Swashbuckler_7）。"""
+    rules = rules_from_tables(WORDS + [
+        W("當格檔時", "效果", "EventTrigger", "ConditionOR+=OnBlock"),
+        W("有{x}%機率", "條件", "Random_{x}", "_Scope=Effect")], COMBOS)[0]
+    c = compose("當格檔時，有35%機率造成傷害", rules)
+    assert c.components[0]["ConditionOR"] == ["Block_0.35"] and "ConditionOR" not in c.components[1], c.components
+
+
+def test_active_skill_trigger_gets_time_window():
+    """主動技能「180秒內，命中的攻擊有機率使對方…」：觸發前面放一個 180 秒的 ContinuanceBuff 當時效（Data：Marksman_12、Swashbuckler_13）；
+    被動技能、沒寫「N秒內」的不加。"""
+    rules = rules_from_tables(WORDS + [
+        W("命中的攻擊", "效果", "EventTrigger", "_ByAttack=MeleeATK=OnHit_MeleeDamage;RemoteATK=OnHit_RemoteDamage")], COMBOS)[0]
+    c = compose("180秒內，命中的攻擊使對方緩速", rules, {"Characteristic": True, "AdditionMode": "RemoteATK"})
+    assert kinds(c) == [("ContinuanceBuff", ""), ("EventTrigger", ""), ("Debuff", "SpeedSlow")], kinds(c)
+    assert c.components[0]["EffectDurationTime"] == 180 and len(c.anchors) == 3 and len(c.origins) == 3
+    assert "EffectDurationTime" not in c.components[2]
+    rules2 = rules_from_tables(WORDS + [
+        W("命中的攻擊", "效果", "EventTrigger", "_ByAttack=MeleeATK=OnHit_MeleeDamage;RemoteATK=OnHit_RemoteDamage"),
+        W("裝備弩", "條件", "EquipWeapon_Crossbow", "_Scope=Equipment")], COMBOS)[0]
+    c = compose("180秒內，裝備弩命中的攻擊使對方緩速", rules2, {"Characteristic": True, "AdditionMode": "RemoteATK"})
+    assert c.components[0].get("ConditionOR") == ["EquipWeapon_Crossbow"], c.components   # 時效也要武器條件（Marksman_11）
+    c = compose("命中的攻擊使對方緩速", rules, {"Characteristic": True, "AdditionMode": "RemoteATK"})
+    assert kinds(c) == [("EventTrigger", ""), ("Debuff", "SpeedSlow")], kinds(c)
 
 
 def test_within_seconds_inside_clause_only_affects_that_clause():

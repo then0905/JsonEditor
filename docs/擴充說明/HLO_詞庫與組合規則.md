@@ -130,6 +130,19 @@
 | `_Scope=Effect` | 條件 | 條件加到同一句後面那個效果（例「15%機率附帶灼傷」→ 灼傷的 `Random_0.15`） |
 | `_ChanceTo=EffectValue` | 效果 | 「N%機率」碰到這個效果時，數字寫進這個欄位而不是 Random（例「15%機率直接迴避」→ EffectValue 0.15） |
 | `_ByAttack=MeleeATK=OnHit_MeleeDamage;RemoteATK=OnHit_RemoteDamage` | 觸發效果 | 照技能／職業的攻擊類型選一個條件加進 ConditionOR（例「任何物理攻擊」）；判斷不了才顯示 `_Review` 的提示 |
+| `_OnDamage=Crt_1` | 效果 | 不另外組組件，把設定的值加進同一句（找不到就整句）前一個傷害的 Bonus（例「必定暴擊」→ 前面傷害的 Bonus 加 `Crt_1`）。`{x}` 換成說明的數字、`\|` 分隔多個值（例「此傷害無視{x}%防禦、格檔」→ `IgnoreDEF_{x}\|IgnoreBlock_{x}`）。往前找碰到觸發就停；前面沒有傷害才照詞組組件 |
+| `_Hosts=MultipleDamage` | 效果（配 `_OnDamage`） | 改成加到前面**所有**這種組件（例「每次傷害增加{x}%」→ 每段 MultipleDamage 的 Bonus 加 `Step_{x}`） |
+| `_Bonus=RatioPrev_{x}` | 效果 | 組出來的組件本身的 Bonus 加這個值，`{x}` 換成數字（例「增加此傷害{x}%」） |
+| `_Whole=1` | 條件（裝備） | 寫在句尾、管整招的裝備條件（例「(僅限使用弩)」）；機率、整招條件都放好之後才加，組件已有機率時武器放 ConditionAND |
+| `_Only=Damage\|CrowdControl\|PersistentZone` | 條件（配 `_Whole`） | 只加在這些組件上（標準：Shooter_4/5/7、Marksman_4/5/7/13/18/19 的負面狀態、元素傷害都不加武器條件） |
+
+**條件放在哪些組件**
+
+| 情況 | 放哪 | 標準 |
+|---|---|---|
+| 沒設 `_Scope` 的條件（例「生命值低於35%」「15%機率」） | 每個效果都放（觸發那一列除外） | Berserker_5、Berserker_10 |
+| `_Scope=Equipment` 的「裝備X時」 | 到下一個裝備分支之前的效果 | Knight、Ranger_1 |
+| 副手分支「裝備第二把時…」 | 只管自己那一句；後面的句子回到前一個裝備分支 | Swashbuckler_1（攻擊速度是 EquipRight） |
 
 **觸發（EventTrigger）照遊戲的規則組**
 
@@ -142,6 +155,8 @@
 | 裝備條件 | 加在觸發後的效果上，不加在觸發那一列 | 觸發那一列只看事件條件（Data：Marksman_11） |
 | 觸發後的增益有秒數 | PassiveBuff 改成 ContinuanceBuff | 觸發時掛上一段時間（Data：Berserker_8、Berserker_16、Paladin_16） |
 | 觸發後面什麼都沒組出 | 這句列進認不出、待確認寫原因 | 遊戲裡沒有效果的觸發不會做任何事 |
+| 主動技能寫「180秒內，命中的攻擊…」 | 觸發前面加一個沒有狀態的 ContinuanceBuff，EffectDurationTime＝那段秒數；觸發的效果限定武器時，這列也加同樣的武器條件 | Marksman_11、Marksman_12、Swashbuckler_13 |
+| 「當格檔時，有35%機率…」 | 觸發條件寫成 `Block_0.35`，機率不放在效果上 | Praetorian_12 |
 
 <a id="待確認句型"></a>
 **待確認句型表**

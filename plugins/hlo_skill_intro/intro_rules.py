@@ -739,6 +739,27 @@ def _duration(near, group, t):
     return near
 
 
+def _apply_whole_equipment(c, equipment):
+    """「(僅限使用弩)」：寫在句尾、管整招的裝備條件（_Whole）。在機率、整招條件都放好之後才加，
+    已有其他條件的組件放 ConditionAND（不能和機率混成任一成立）。"""
+    whole = [t for _, t in equipment if _meta(t.word).get("_Whole")]
+    # _Only 限定加在哪些組件（標準：傷害、控制、區域，負面狀態不加）
+    for t in whole:
+        only = {x.strip() for x in str(_meta(t.word).get("_Only") or "").split("|") if x.strip()}
+        values = [v.strip() for v in t.word.value.split(",") if v.strip()]
+        for comp in c.components:
+            if comp["SkillComponentID"] == TRIGGER or (only and comp["SkillComponentID"] not in only):
+                continue
+            others = [v for v in comp.get("ConditionOR") or [] if not v.startswith("Equip")]
+            if others and len(values) == 1:
+                comp.setdefault("ConditionAND", []).extend(v for v in values if v not in comp.get("ConditionAND", []))
+            elif others:
+                _review(c, t, "多種武器與其他條件並存，請確認 AND／OR")
+            else:
+                lst = comp.setdefault("ConditionOR", [])
+                lst += [v for v in values if v not in lst]
+
+
 def _apply_equipment(c, equipment, clause_of):
     """裝備限制延續至下一個裝備分支。機率等條件不能和裝備混成任一成立。"""
     if not equipment:
@@ -746,11 +767,17 @@ def _apply_equipment(c, equipment, clause_of):
     # 提到副手（EquipLeft_X）時，同種武器的「裝備X時」是主手（EquipRight_X）
     left = {v.strip()[len("EquipLeft_"):] for _, t in equipment for v in t.word.value.split(",")
             if v.strip().startswith("EquipLeft_")}
+    equipment = [(j, t) for j, t in equipment if not _meta(t.word).get("_Whole")]   # 管整招的另外處理（_apply_whole_equipment）
     for comp in c.components:
         if comp["SkillComponentID"] == TRIGGER:
             continue                        # 觸發那一列只看事件條件；裝備條件放在觸發的效果上
         ci = clause_of[id(comp)]
-        match = [t for j, t in equipment if j <= ci]
+        match = [(j, t) for j, t in equipment if j <= ci]
+        # 副手分支（全是 EquipLeft_）只管自己那一句；後面的句子回到前一個分支（Swashbuckler_1）
+        while len(match) > 1 and match[-1][0] != ci and all(
+                v.strip().startswith("EquipLeft_") for v in match[-1][1].word.value.split(",") if v.strip()):
+            match.pop()
+        match = [t for _, t in match]
         if not match:
             continue
         t = match[-1]
@@ -904,6 +931,25 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                 if required and required not in _BREAK.split(text[:t.start])[-1]:
                     _review(c, t, f"請確認作用對象，前文未明寫「{required}」")
                     continue
+                if meta.get("_OnDamage"):
+                    # 「此傷害必定暴擊」：改的是同一句前面那個傷害（中間隔著觸發就不算），寫進它的 Bonus
+                    # _Hosts 指定組件時，同一句裡那種組件全部都要（「每次傷害增加15%」→ 每段 MultipleDamage）
+                    pool = [m[1] for m in made if m[0][0] < t.start] or c.components[sentence_start:]
+                    hosts_of = {h.strip() for h in str(meta.get("_Hosts") or "").split("|") if h.strip()}
+                    hosts = []
+                    for x in reversed(pool):
+                        if x["SkillComponentID"] == TRIGGER:
+                            break
+                        if x["SkillComponentID"] in (hosts_of or _DAMAGE | {"DotDamage"}):
+                            hosts.append(x)
+                            if not hosts_of:
+                                break
+                    for host in hosts:
+                        _add_bonus(host, _bonus_of(meta["_OnDamage"], t))
+                    if hosts:
+                        used.add(i)
+                        refined = refined or not made
+                        continue
                 comp = _new_comp(t.word.value)
                 key = (comp["SkillComponentID"], comp.get("InfluenceStatus", ""))
                 if key[0] == "EventTrigger":
@@ -928,6 +974,8 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                     if atk:
                         comp.setdefault("ConditionOR", []).append(by[atk])
                         meta = {k: v for k, v in meta.items() if k != "_Review"}
+                if meta.get("_Bonus"):
+                    _add_bonus(comp, _bonus_of(meta["_Bonus"], t))   # 「增加此傷害50%」→ RatioPrev_0.5
                 meta_of[id(comp)] = meta
                 field_name = meta.get("_NumberTo")
                 if field_name and t.number is not None:
@@ -1081,6 +1129,8 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
     _apply_targets(c, targets, clause_of, pending)
     _apply_skill_mods(c, skill_mods, pending, clause_of)
     _apply_skill_rules(c, rules.skill_rules, master)
+    _apply_whole_equipment(c, equipment)
+    _add_trigger_window(c, skill_mods, pending, clause_of, master)
     _check_triggers(c, clause_of)
     for cl in c.clauses:
         cl.made.clear()
@@ -1095,6 +1145,40 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
     return c, made_ids
 
 
+def _bonus_of(template, t: Token) -> list[str]:
+    """「IgnoreDEF_{x}|IgnoreBlock_{x}」→ 把抓到的數字放進 {x}；「|」分開多個（Extra 裡逗號已經拿來分欄位）。"""
+    num = "" if t.number is None else str(t.number)
+    return [b.strip() for b in _PH.sub(num, str(template)).split("|") if b.strip()]
+
+
+def _add_bonus(comp: dict, items: list[str]):
+    cur = [b.strip() for b in str(comp.get("Bonus") or "").split(",") if b.strip()]
+    comp["Bonus"] = ",".join(cur + [b for b in items if b not in cur])
+
+
+def _add_trigger_window(c: Composed, mods: list, pending: list, clause_of: dict, master):
+    """主動技能「180秒內，命中的攻擊…」：學會就掛的觸發前面放一個沒有狀態的 ContinuanceBuff，
+    EffectDurationTime＝那段秒數，當作這招的時效（標準：Marksman_11、Marksman_12、Swashbuckler_13）。"""
+    if not _truthy((master or {}).get("Characteristic")):
+        return
+    first = next((i for i, x in enumerate(c.components)
+                  if x["SkillComponentID"] == TRIGGER and not x.get("EffectReceive")), None)
+    t = next((t for t in mods if t.kind == "秒內" and t.number is not None), None)
+    if first is None or t is None or (c.anchors and t.start > c.anchors[first][0]):
+        return
+    window = {"SkillComponentID": "ContinuanceBuff", "EffectDurationTime": t.number}
+    pay = c.components[first + 1] if first + 1 < len(c.components) else {}
+    equip = [v for v in pay.get("ConditionOR") or [] if v.startswith("Equip")]
+    if equip:
+        window["ConditionOR"] = equip       # 觸發的效果限定武器時，時效本身也要（Marksman_11）
+    c.components.insert(first, window)
+    c.origins.insert(first, c.text[t.start:t.end])
+    c.anchors.insert(first, (t.start, t.end, []))
+    c.target_words = {(k + 1 if k >= first else k): v for k, v in c.target_words.items()}
+    clause_of[id(window)] = next((i for i, cl in enumerate(c.clauses) if cl.start <= t.start < cl.end), 0)
+    pending.append((t, window, "EffectDurationTime"))
+
+
 def _check_triggers(c: Composed, clause_of: dict):
     """照遊戲的規則：觸發之後、到下一個觸發之前的組件，都是觸發時才執行。
     觸發後的增益有秒數＝觸發時掛一段時間（ContinuanceBuff）；觸發後面什麼都沒有＝遊戲裡不會發生任何事，要列出來。"""
@@ -1103,6 +1187,15 @@ def _check_triggers(c: Composed, clause_of: dict):
     for i, comp in enumerate(comps):
         if comp["SkillComponentID"] == TRIGGER:
             after = True
+            # 「當格檔時，有35%機率…」：標準把機率寫進觸發條件 Block_0.35（Praetorian_12）
+            pay = comps[i + 1:i + 2] if i + 1 < len(comps) and (
+                i + 2 == len(comps) or comps[i + 2]["SkillComponentID"] == TRIGGER) else []
+            rnd = [v for v in (pay[0].get("ConditionOR") or []) if v.startswith("Random_")] if pay else []
+            if comp.get("ConditionOR") == ["OnBlock"] and len(rnd) == 1:
+                comp["ConditionOR"] = ["Block_" + rnd[0][len("Random_"):]]
+                pay[0]["ConditionOR"].remove(rnd[0])
+                if not pay[0]["ConditionOR"]:
+                    del pay[0]["ConditionOR"]
             if i + 1 == len(comps) or comps[i + 1]["SkillComponentID"] == TRIGGER:
                 cl = c.clauses[clause_of[id(comp)]]
                 if not any(s <= cl.start < e or cl.start <= s < cl.end for s, e, _ in c.unmatched):
@@ -1244,12 +1337,16 @@ def _apply_skill_mods(c: Composed, mods: list[Token], pending: list, clause_of):
     """整招的修飾：裝備這類整招條件（放第一個組件）、更換、句首獨立的「N秒內」。目標數另由 _apply_targets 處理。"""
     for t in mods:
         if t.kind == "條件" and c.components:
-            lst = c.components[0].setdefault("ConditionOR", [])
+            # 整招條件每個效果都要（標準：Berserker_5、Berserker_10）；觸發那一列只看事件條件
             num = "" if t.number is None else str(t.number)
-            for v in _PH.sub(num, t.word.value).split(","):
-                v = v.strip()
-                if v and v not in lst:
-                    lst.append(v)
+            for comp in c.components:
+                if comp["SkillComponentID"] == TRIGGER:
+                    continue
+                lst = comp.setdefault("ConditionOR", [])
+                for v in _PH.sub(num, t.word.value).split(","):
+                    v = v.strip()
+                    if v and v not in lst:
+                        lst.append(v)
         elif t.kind in ("更換", "秒內"):
             old, _, new = t.word.value.partition(">")
             first = None
