@@ -876,6 +876,7 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
             toks = [Token(t.word, -1, -1) for t in last_actions if t.kind == ACTION or continues_list] + toks
         real = [t for t in toks if t.start >= 0]
         made, used, orphans, refined = [], set(), [], False
+        enemy_state = None                  # 「目標提高受到的…」：主詞是敵人的句子（見下面）
         if any(t.kind == "更換" for t in toks):
             # 「升級砍擊」這句是在說升級哪一招，不組組件
             skill_mods += [t for t in toks if t.kind == "更換"]
@@ -936,6 +937,15 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                     c.review.append(f"「{text[t.start:t.end]}」{meta_of[id(comp)]['_Review']}")
                 made.append([(t.start, t.end), comp, t.word.word, _anchor_before(toks, t, [])])
             made.sort(key=lambda m: m[0])
+            if made and real and real[0].kind == ENEMY and re.search(r"受到|所受", body):
+                # 「目標提高受到的聖屬性傷害」：敵人受到的傷害改變，不是自身增益。
+                # 同一句前面有負面狀態＝在說明那個狀態（Priest_11 的 Lichform）；沒有就列出來確認
+                mine = [m for m in made if m[1]["SkillComponentID"] in _BUFFS]
+                if mine:
+                    made = [m for m in made if m not in mine]
+                    enemy_state = next((x for x in reversed(c.components[sentence_start:])
+                                        if x["SkillComponentID"] in ("Debuff", "CrowdControl")
+                                        and x.get("InfluenceStatus")), False)
             if pending_chance and made:
                 _attach_chance(pending_chance, made, meta_of)
                 pending_chance = None
@@ -947,13 +957,22 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                     near = prev_made[-1]        # 「…，持續2.5秒」整句只剩秒數：給緊接上一句最後的效果
                     if t.kind == "秒":
                         near = _seconds_owner(near, c.components[sentence_start:], secs_of) or near
+                elif near is None and pure and t.kind == "秒" and "持續" in t.word.word:
+                    # 上一句沒認出（或沒組出東西）：「持續N秒」給同一句最後一個還沒有秒數的效果，並提示確認
+                    near = next((x for x in reversed(c.components[sentence_start:])
+                                 if x["SkillComponentID"] not in _DAMAGE | {TRIGGER} and "EffectDurationTime" not in x), None)
+                    if near is not None:
+                        c.review.append(f"「{text[t.start:t.end]}」前一句沒認出，秒數先給「{_label(near)}」，請確認")
                 if near is not None and near.get("SkillComponentID") == TRIGGER:
                     near = None                 # 觸發那一列的數值＝門檻、秒數＝再觸發間隔，說明的數字不填這裡
                 if t.kind == "秒" and near is not None:
                     group = [m[1] for m in made] if made else prev_made
                     owner = _duration(near, group, t)
                     pending.append((t, owner, "EffectDurationTime"))
-                elif t.kind in ("百分比", "點數") and near is None:
+                elif t.kind == "秒" and near is None and any(
+                        x.get("EffectDurationTime") == t.number for x in c.components[sentence_start:]):
+                    pass                        # 重複寫同一句已經有的秒數（「持續3秒，…，持續3秒」）：不算漏掉
+                elif t.kind in ("百分比", "點數", "秒") and near is None:
                     orphans.append(t)           # 數字沒有主人：這句若也沒組出東西，要列沒認出
                 elif t.kind in ("百分比", "點數") and near is not None:
                     _set_value(near, t, toks, made)
@@ -1019,6 +1038,11 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
         lost = orphans or any(t.start >= 0 and t.kind == "屬性" and i not in used for i, t in enumerate(toks))
         if refined:
             pass
+        elif enemy_state:
+            c.narrative.append((off, off + len(body), body))
+        elif enemy_state is False:
+            c.unmatched.append((off, off + len(body), body))
+            c.review.append(f"「{body}」主詞是敵人（敵人受到的傷害改變），不是自身增益，請確認是哪個負面狀態")
         elif not made and not real and not covered:
             c.narrative.append((off, off + len(body), body))
         elif not made and lost and not covered:
@@ -1044,6 +1068,8 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                 prev_made.extend(group)
             else:
                 prev_made = group
+        if enemy_state:
+            prev_made = [enemy_state]       # 說明負面狀態的句子：後面的「持續N秒」照舊給那個狀態
     if pending_chance:
         _review(c, pending_chance, "請確認條件或機率對應的效果")
     with_comps = {sentence_of[clause_of[id(comp)]] for comp in c.components}

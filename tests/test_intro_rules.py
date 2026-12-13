@@ -526,6 +526,36 @@ def test_hit_trigger_condition_follows_attack_type():
     assert not c.components[0].get("ConditionOR") and c.review
 
 
+def test_seconds_after_unrecognized_clause_go_to_sentence_effect():
+    """「造成緩速，（認不出的一句），持續10秒」：秒數不能默默不見——給同一句的負面狀態，並提示確認（Data：Priest_11）。"""
+    rules = rules_from_tables(WORDS, COMBOS)[0]
+    c = compose("造成緩速，敵人會非常痛苦，持續10秒", rules)
+    assert kinds(c) == [("Debuff", "SpeedSlow")] and c.components[0].get("EffectDurationTime") == 10, c.components
+    assert any("10秒" in r for r in c.review), c.review
+    c = compose("敵人會非常痛苦，持續10秒", rules)                    # 同一句沒有效果可給：列認不出
+    assert "持續10秒" in [u[2] for u in c.unmatched], c.unmatched
+    c = compose("造成緩速，敵人會非常痛苦，10秒", rules)               # 不是「持續」：可能是別的機制的秒數，不硬給
+    assert "EffectDurationTime" not in c.components[0] and "10秒" in [u[2] for u in c.unmatched]
+    c = compose("造成緩速，持續3秒，敵人會非常痛苦，持續3秒", rules)   # 重複寫同一個秒數：不算漏掉
+    assert c.components[0]["EffectDurationTime"] == 3 and "持續3秒" not in [u[2] for u in c.unmatched], c.unmatched
+
+
+def test_enemy_taking_more_damage_is_not_a_self_buff():
+    """「目標提高受到的聖屬性傷害」主詞是敵人：不是自身增益。同一句前面有負面狀態＝在說明那個狀態（Data：Priest_11）。"""
+    rules = rules_from_tables(WORDS + [
+        W("目標", "對敵"), W("受到", "動作"), W("提高", "動作"), W("聖屬性", "元素", "HolyDamage"),
+        W("被視為死亡生物", "效果", "Debuff:Lichform")],
+        COMBOS + [K("屬性傷害加成", "提升|提高|增加;@元素;傷害", "PassiveBuff", "@元素", True)])[0]
+    c = compose("目標被視為死亡生物，目標提高受到的聖屬性傷害，持續10秒", rules, {"Characteristic": True})
+    assert kinds(c) == [("Debuff", "Lichform")] and c.components[0].get("EffectDurationTime") == 10, c.components
+    assert not c.unmatched, c.unmatched
+    c = compose("造成傷害，目標提高受到的聖屬性傷害", rules)          # 前面沒有負面狀態：列出來確認
+    assert kinds(c) == [("Damage", "")] and "目標提高受到的聖屬性傷害" in [u[2] for u in c.unmatched], (kinds(c), c.unmatched)
+    assert c.review, c.review
+    c = compose("提高聖屬性傷害10%", rules)                           # 自己的增益照舊
+    assert kinds(c) == [("PassiveBuff", "HolyDamage")]
+
+
 def test_within_seconds_inside_clause_only_affects_that_clause():
     c = compose("造成3次傷害，並在3秒內提升自己的迴避值", RS_SMART())
     assert kinds(c) == [("Damage", ""), ("MultipleDamage", ""), ("MultipleDamage", ""), ("ContinuanceBuff", "Avoid")]
