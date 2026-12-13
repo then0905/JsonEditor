@@ -52,6 +52,8 @@ KIND_HELP = {
     "效果": "單詞就是一個組件：Value 填「組件」或「組件:狀態」；Extra 可補欄位",
     "條件": "Value 填 ConditionOR 值。Extra 可指定 _Scope=Effect 給單一效果或 _Scope=Equipment 給同裝備分支",
     "更換": "Value 填「原組件>新組件」，整招換掉；這一句本身不組組件（如「升級砍擊」）",
+    "疊加": "「最多疊加N次」：Value 填「原組件>新組件」（逗號分隔多組，如 PassiveBuff>AdditiveBuff,Debuff>AdditiveBuff），"
+            "把同一句（這句沒有就上一句）最近的那個效果換掉；Extra 的 _NumberTo 指定次數寫進哪個欄位（如 Bonus）",
     "技能欄位": "Value 填技能欄位名，抓到的數字寫進去（如「吟唱{N}秒」→ ChantTime）",
     "忽略": "認得、但不產生資料（避免被列成沒認出）",
     "程度": "較高的、大量、稍微…；從 Data 補數字時，緊貼著數字的程度詞會被數字取代",
@@ -60,16 +62,16 @@ KIND_HELP = {
     "待補": "認得、但規則還沒資料（例裝備條件代碼還沒有）：列為沒認出；Value 寫原因",
     NEEDS_REWRITE: "認得但說得不夠清楚（如只寫「攻擊力」）→ 列為沒認出，提醒改說明",
 }
-REFERENCE, PENDING, ENEMY = "參照", "待補", "對敵"
+REFERENCE, PENDING, ENEMY, STACK = "參照", "待補", "對敵", "疊加"
 KINDS = tuple(KIND_HELP)
-_NEED_NUMBER = {"點數", "秒", "秒內", "百分比", "多段", "技能欄位"}
-_NEED_VALUE = {"秒內", "屬性", "依職業", "元素", "效果", "條件", "更換", "技能欄位"}
+_NEED_NUMBER = {"點數", "秒", "秒內", "百分比", "多段", "技能欄位", "疊加"}
+_NEED_VALUE = {"秒內", "屬性", "依職業", "元素", "效果", "條件", "更換", "技能欄位", "疊加"}
 JOB_STAT, TEAM = "依職業", "隊伍"
 ATTACK_KEY = "__attack__"          # 母列上由外面算好的「這個職業最常用的 AdditionMode」
 _TEAM_RX = re.compile(r"隊友|友軍|隊伍|友方|全隊")
 _ARROW = {"秒內", "更換"}
-_MODIFIER = {"點數", "目標", "條件", "更換", "秒內", "忽略", "秒", "百分比", "技能欄位", NEEDS_REWRITE, "待補"}
-_PURE_MOD = {"點數", "秒", "百分比", "忽略", "程度"}     # 整句只有這些詞：數字才能給上一句
+_MODIFIER = {"點數", "目標", "條件", "更換", "秒內", "忽略", "秒", "百分比", "技能欄位", "疊加", NEEDS_REWRITE, "待補"}
+_PURE_MOD = {"點數", "秒", "百分比", "忽略", "程度", "疊加"}     # 整句只有這些詞：數字才能給上一句
 # 描述招式的句子（「朝目標攻擊」「揮出巨大的雙手劍」）：只有這些詞類、同一句有組件時當敘述句
 _FLAVOR_KINDS = {"名詞", "對敵", "參照", "程度", "忽略", "元素"}
 _NEUTRAL_ACTIONS = {"進行"}                               # 「進行攻擊」的進行不算施加效果
@@ -966,6 +968,8 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                         continue
                     made += [[(t.start, t.end), {"SkillComponentID": "MultipleDamage"}, t.word.word, (t.start, [])]
                              for _ in range(max(0, int(t.number) - 1))]
+                elif t.kind == STACK:
+                    _stack(c, t, [m[1] for m in made if m[0][0] < t.start] or prev_made, pending)
                 elif t.kind == "技能欄位":
                     c.skill_fields[t.word.value] = t.number
                     pending.append((t, None, t.word.value))
@@ -1047,6 +1051,20 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
             c.assumed.add((i, "AddType"))  # 單位只供新資料參考，既有 AddType 由設計者決定
     c.unmatched.sort()
     return c, made_ids
+
+
+def _stack(c, t: Token, pool: list[dict], pending: list):
+    """「最多疊加3次」：把最近一個可換的效果（Value 的原組件）換成新組件，次數寫進 _NumberTo 欄位。"""
+    swap = {o.strip(): n.strip() for o, _, n in (p.partition(">") for p in t.word.value.split(",")) if n.strip()}
+    target = next((x for x in reversed(pool) if x.get("SkillComponentID") in swap), None)
+    if target is None:
+        _review(c, t, "請確認疊加的是哪個效果")
+        return
+    target["SkillComponentID"] = swap[target["SkillComponentID"]]
+    to = _meta(t.word).get("_NumberTo")
+    if to and t.number is not None:
+        target[to] = t.number
+        pending.append((t, target, to))
 
 
 def _is_flavor(body: str, real: list[Token]) -> bool:

@@ -68,6 +68,7 @@
 | 條件 | 加到第一個組件的 ConditionOR；Extra 寫 `_Scope=Effect` 就改加到同一句後面那個效果 | 條件值，多個用逗號；`{x}` 放抓到的數字 | 劍類武器＝`EquipWeapon_OneHandedSword,EquipWeapon_TwoHandedSword`；`{x}%機率`＝`Random_{x}`（`_Scope=Effect`） |
 | 更換 | 整招換組件；這一句本身不組組件 | `原組件>新組件` | 升級＝`Damage>UpgradeSkill` |
 | 技能欄位 | 數字寫進技能本身的欄位 | 欄位名 | `吟唱{N}秒`＝`ChantTime` |
+| 疊加 | 把同一句（沒有就上一句）最近的增益／負面狀態換成可疊加的組件，次數寫進 `_NumberTo` 指定的欄位 | `原組件>新組件`，多組用逗號分隔 | `最多疊加{N}次`＝`PassiveBuff>AdditiveBuff,Debuff>AdditiveBuff`，Extra `_NumberTo=Bonus` |
 | 忽略 | 認得、不產生資料（不會被列成沒認出） | ― | 立即施放、命中目標 |
 | 程度 | 較高的、大量、稍微…；「從 Data 補數字」時緊貼著數字的會被數字取代 | ― | 較高的、大量的、稍微、小量 |
 | 要改寫 | 說得不夠清楚：不組，列進沒認出，提醒改說明（被組合用掉的不列，例「降低其攻擊力」） | 原因（可空白） | 遠近攻擊 |

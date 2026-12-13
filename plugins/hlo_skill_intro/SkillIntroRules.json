@@ -3401,6 +3401,13 @@
       "Value": "",
       "Extra": "",
       "Note": "給組合「傷害」用：造成反擊、進行反擊"
+    },
+    {
+      "Word": "最多疊加{N}次",
+      "Kind": "疊加",
+      "Value": "PassiveBuff>AdditiveBuff,ContinuanceBuff>AdditiveBuff,Debuff>AdditiveBuff",
+      "Extra": "_NumberTo=Bonus",
+      "Note": "照 Magister_12、Marksman_11：疊加上限寫在 AdditiveBuff 的 Bonus"
     }
   ],
   "組合": [

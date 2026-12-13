@@ -465,6 +465,20 @@ def test_second_weapon_is_its_own_equipment_branch():
     assert c.components[0]["ConditionOR"] == ["EquipWeapon_OneHandedSword"]
 
 
+def test_stack_limit_turns_nearest_buff_into_additive():
+    """「…提升攻擊速度10%，最多疊加3次」：最近的增益改成 AdditiveBuff，次數填 Bonus（Data：Magister_12、Marksman_11）。"""
+    rules, _ = rules_from_tables(WORDS + [
+        W("最多疊加{N}次", "疊加", "PassiveBuff>AdditiveBuff,Debuff>AdditiveBuff", "_NumberTo=Bonus")], COMBOS)
+    c = compose("提升攻擊速度10%，持續5秒，最多疊加3次", rules)
+    assert kinds(c) == [("AdditiveBuff", "AS")], kinds(c)
+    assert c.components[0]["Bonus"] == 3 and c.components[0]["EffectValue"] == 0.1 and c.unmatched == []
+    c = compose("提升攻擊速度10%，最多疊加3次，造成傷害", rules)        # 只改它前面那個
+    assert kinds(c) == [("AdditiveBuff", "AS"), ("Damage", "")], kinds(c)
+    c = compose("造成傷害，最多疊加3次", rules)                         # 前面不是增益：不改，要確認
+    assert kinds(c) == [("Damage", "")] and "Bonus" not in c.components[0]
+    assert any("最多疊加3次" in r for r in c.review), c.review
+
+
 def test_within_seconds_inside_clause_only_affects_that_clause():
     c = compose("造成3次傷害，並在3秒內提升自己的迴避值", RS_SMART())
     assert kinds(c) == [("Damage", ""), ("MultipleDamage", ""), ("MultipleDamage", ""), ("ContinuanceBuff", "Avoid")]
