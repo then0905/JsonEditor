@@ -63,6 +63,7 @@ KIND_HELP = {
     NEEDS_REWRITE: "認得但說得不夠清楚（如只寫「攻擊力」）→ 列為沒認出，提醒改說明",
 }
 REFERENCE, PENDING, ENEMY, STACK = "參照", "待補", "對敵", "疊加"
+TRIGGER = "EventTrigger"
 KINDS = tuple(KIND_HELP)
 _NEED_NUMBER = {"點數", "秒", "秒內", "百分比", "多段", "技能欄位", "疊加"}
 _NEED_VALUE = {"秒內", "屬性", "依職業", "元素", "效果", "條件", "更換", "技能欄位", "疊加"}
@@ -746,6 +747,8 @@ def _apply_equipment(c, equipment, clause_of):
     left = {v.strip()[len("EquipLeft_"):] for _, t in equipment for v in t.word.value.split(",")
             if v.strip().startswith("EquipLeft_")}
     for comp in c.components:
+        if comp["SkillComponentID"] == TRIGGER:
+            continue                        # 觸發那一列只看事件條件；裝備條件放在觸發的效果上
         ci = clause_of[id(comp)]
         match = [t for j, t in equipment if j <= ci]
         if not match:
@@ -917,6 +920,13 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                 seen_effects.add(key)
                 _apply_extra(comp, t.word.extra)
                 assumed_of[id(comp)] = {k for k, _op, _v in t.word.extra if not k.startswith("_")}
+                if meta.get("_ByAttack"):
+                    # 「任何物理攻擊」：照技能／職業的攻擊類型給條件（MeleeATK=OnHit_MeleeDamage；…）
+                    by = job_map(str(meta["_ByAttack"]))
+                    atk, _cands = _attack_of(master, by)
+                    if atk:
+                        comp.setdefault("ConditionOR", []).append(by[atk])
+                        meta = {k: v for k, v in meta.items() if k != "_Review"}
                 meta_of[id(comp)] = meta
                 field_name = meta.get("_NumberTo")
                 if field_name and t.number is not None:
@@ -937,6 +947,8 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                     near = prev_made[-1]        # 「…，持續2.5秒」整句只剩秒數：給緊接上一句最後的效果
                     if t.kind == "秒":
                         near = _seconds_owner(near, c.components[sentence_start:], secs_of) or near
+                if near is not None and near.get("SkillComponentID") == TRIGGER:
+                    near = None                 # 觸發那一列的數值＝門檻、秒數＝再觸發間隔，說明的數字不填這裡
                 if t.kind == "秒" and near is not None:
                     group = [m[1] for m in made] if made else prev_made
                     owner = _duration(near, group, t)
@@ -990,7 +1002,10 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                     if not made and (len(real) == 1 or body.endswith("秒內")):
                         skill_mods.append(t)    # 「180秒內，」句首獨立：整招
                     else:
-                        _within_clause(t, [m[1] for m in made], pending)   # 句子中間：只管這一句
+                        if not _within_clause(t, [m[1] for m in made], pending):   # 句子中間：只管這一句
+                            why = "（觸發條件本身沒有持續時間）" if any(
+                                m[1]["SkillComponentID"] == TRIGGER for m in made) else ""
+                            _review(c, t, f"請確認這段時間是哪個效果的{why}")
         vague = [(t.start, t.end, text[t.start:t.end]) for i, t in enumerate(toks)
                  if t.start >= 0 and t.kind in (NEEDS_REWRITE, PENDING) and i not in used]
         c.unmatched += vague
@@ -1040,6 +1055,7 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
     _apply_targets(c, targets, clause_of, pending)
     _apply_skill_mods(c, skill_mods, pending, clause_of)
     _apply_skill_rules(c, rules.skill_rules, master)
+    _check_triggers(c, clause_of)
     for cl in c.clauses:
         cl.made.clear()
     for comp in c.components:
@@ -1051,6 +1067,23 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
             c.assumed.add((i, "AddType"))  # 單位只供新資料參考，既有 AddType 由設計者決定
     c.unmatched.sort()
     return c, made_ids
+
+
+def _check_triggers(c: Composed, clause_of: dict):
+    """照遊戲的規則：觸發之後、到下一個觸發之前的組件，都是觸發時才執行。
+    觸發後的增益有秒數＝觸發時掛一段時間（ContinuanceBuff）；觸發後面什麼都沒有＝遊戲裡不會發生任何事，要列出來。"""
+    comps = c.components
+    after = False
+    for i, comp in enumerate(comps):
+        if comp["SkillComponentID"] == TRIGGER:
+            after = True
+            if i + 1 == len(comps) or comps[i + 1]["SkillComponentID"] == TRIGGER:
+                cl = c.clauses[clause_of[id(comp)]]
+                if not any(s <= cl.start < e or cl.start <= s < cl.end for s, e, _ in c.unmatched):
+                    c.unmatched.append((cl.start, cl.end, cl.text))
+                c.review.append(f"「{cl.text}」觸發後面沒有組出效果，遊戲裡不會發生任何事，請確認要觸發什麼")
+        elif after and comp["SkillComponentID"] == "PassiveBuff" and comp.get("EffectDurationTime"):
+            comp["SkillComponentID"] = "ContinuanceBuff"
 
 
 def _stack(c, t: Token, pool: list[dict], pending: list):
@@ -1107,12 +1140,15 @@ def _within_clause(t: Token, comps: list[dict], pending: list):
     old, _, new = t.word.value.partition(">")
     first = None
     for comp in comps:
+        if comp.get("SkillComponentID") == TRIGGER:
+            continue                    # 觸發那一列的秒數是「每隔幾秒再觸發」，不是持續時間
         _replace(comp, old.strip(), new.strip())
         if "EffectDurationTime" not in comp and t.number is not None:
             comp["EffectDurationTime"] = t.number
             first = first or comp
     if first is not None:
         pending.append((t, first, "EffectDurationTime"))
+    return first is not None
 
 
 def _apply_targets(c: Composed, targets: list, clause_of: dict, pending: list):
@@ -1124,8 +1160,8 @@ def _apply_targets(c: Composed, targets: list, clause_of: dict, pending: list):
         by_clause.setdefault(ci, t)
     firsts: dict[int, dict] = {}
     for index, comp in enumerate(c.components):
-        if "TargetCount" in comp:
-            continue
+        if "TargetCount" in comp or comp["SkillComponentID"] == TRIGGER:
+            continue                        # 觸發那一列的目標固定是自己（Data 全部是 0）
         ci = clause_of.get(id(comp), 0)
         if comp["SkillComponentID"] in _BUFFS and ci not in by_clause and re.search(
                 r"(?:增加|提升|提高|降低)自身", c.clauses[ci].text):

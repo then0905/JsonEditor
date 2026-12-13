@@ -12,7 +12,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins"))  # 擴充資料夾
 
 from hlo_skill_intro.intro_rules import (  # noqa: E402
-    parse_number, rules_from_tables, load_rules, compose, tokenize, WORDS_TABLE, COMBOS_TABLE)
+    parse_number, rules_from_tables, load_rules, compose, tokenize, WORDS_TABLE, COMBOS_TABLE, ATTACK_KEY)
 
 
 def W(word, kind, value="", extra=""):
@@ -477,6 +477,53 @@ def test_stack_limit_turns_nearest_buff_into_additive():
     c = compose("造成傷害，最多疊加3次", rules)                         # 前面不是增益：不改，要確認
     assert kinds(c) == [("Damage", "")] and "Bonus" not in c.components[0]
     assert any("最多疊加3次" in r for r in c.review), c.review
+
+
+def _trigger_rules(*extra):
+    return rules_from_tables(WORDS + [
+        W("若遭受控制型的技能", "效果", "EventTrigger", "ConditionOR+=InCrowdControl_True"),
+        W("任何物理攻擊", "效果", "EventTrigger",
+          "_ByAttack=MeleeATK=OnHit_MeleeDamage;RemoteATK=OnHit_RemoteDamage,_Review=請確認近距離或遠距離的命中觸發條件"),
+        *extra], COMBOS)[0]
+
+
+def test_trigger_row_takes_no_duration_value_or_targets():
+    """遊戲裡觸發那一列的秒數＝條件成立期間每隔幾秒再觸發、數值＝門檻，不能拿說明的「N秒內」、目標數去填。"""
+    rules = _trigger_rules()
+    c = compose("10秒內若遭受控制型的技能，提升攻擊速度10%", rules)
+    assert kinds(c) == [("EventTrigger", ""), ("PassiveBuff", "AS")], kinds(c)
+    assert "EffectDurationTime" not in c.components[0]
+    assert any("10秒內" in r for r in c.review), c.review
+    c = compose("戰鬥狀態中，對一名敵對目標造成傷害", rules)
+    assert "TargetCount" not in c.components[0] and c.components[1]["TargetCount"] == 1
+    c = compose("造成傷害，一名敵對目標3秒內無法移動", rules)                     # 沒有觸發：提示不提觸發
+    assert c.review and not any("觸發" in r for r in c.review), c.review
+    rules = _trigger_rules(W("裝備盾牌時", "條件", "EquipWeapon_HeavyShield", "_Scope=Equipment"))
+    c = compose("裝備盾牌時，戰鬥狀態中，提升攻擊速度10%", rules)           # 裝備條件不放觸發那一列
+    assert c.components[0]["ConditionOR"] == ["InCombatStatus_True"] and c.components[1]["ConditionOR"] == ["EquipWeapon_HeavyShield"]
+
+
+def test_trigger_without_effect_after_it_is_reviewed():
+    """觸發後面什麼都沒組出（例「戰鬥狀態中再稍微提升」）：遊戲裡不會發生任何事，要列出來。"""
+    c = compose("提升攻擊速度10%，戰鬥狀態中", _trigger_rules())
+    assert kinds(c) == [("PassiveBuff", "AS"), ("EventTrigger", "")]
+    assert "戰鬥狀態中" in [u[2] for u in c.unmatched] and any("觸發" in r for r in c.review), c.review
+
+
+def test_timed_buff_after_trigger_is_continuance():
+    """觸發後的增益有秒數＝觸發時掛上一段時間：ContinuanceBuff（Data：Berserker_8、Berserker_16、Paladin_16）。"""
+    c = compose("提升暴擊率5%，戰鬥狀態中，提升攻擊速度10%，持續5秒", _trigger_rules(), {"Characteristic": False})
+    assert kinds(c) == [("PassiveBuff", "Crt"), ("EventTrigger", ""), ("ContinuanceBuff", "AS")], kinds(c)
+
+
+def test_hit_trigger_condition_follows_attack_type():
+    """「任何物理攻擊」：照技能／職業的攻擊類型給 OnHit_MeleeDamage 或 OnHit_RemoteDamage；判斷不了才要確認。"""
+    rules = _trigger_rules()
+    for master, cond in (({"AdditionMode": "MeleeATK"}, "OnHit_MeleeDamage"), ({ATTACK_KEY: "RemoteATK"}, "OnHit_RemoteDamage")):
+        c = compose("任何物理攻擊造成緩速", rules, master)
+        assert c.components[0]["ConditionOR"] == [cond] and c.review == [], (c.components, c.review)
+    c = compose("任何物理攻擊造成緩速", rules, {})
+    assert not c.components[0].get("ConditionOR") and c.review
 
 
 def test_within_seconds_inside_clause_only_affects_that_clause():

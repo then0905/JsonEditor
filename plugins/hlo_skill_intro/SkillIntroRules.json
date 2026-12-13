@@ -837,8 +837,8 @@
       "Word": "任何物理攻擊",
       "Kind": "效果",
       "Value": "EventTrigger",
-      "Extra": "_Review=請確認近距離或遠距離的命中觸發條件",
-      "Note": "未明寫攻擊類型，不推定近距離"
+      "Extra": "_ByAttack=MeleeATK=OnHit_MeleeDamage;RemoteATK=OnHit_RemoteDamage,_Review=請確認近距離或遠距離的命中觸發條件",
+      "Note": "照技能／職業的攻擊類型給 OnHit；魔法職業遊戲還沒有命中脈衝，留待確認"
     },
     {
       "Word": "拉往",
@@ -3408,6 +3408,41 @@
       "Value": "PassiveBuff>AdditiveBuff,ContinuanceBuff>AdditiveBuff,Debuff>AdditiveBuff",
       "Extra": "_NumberTo=Bonus",
       "Note": "照 Magister_12、Marksman_11：疊加上限寫在 AdditiveBuff 的 Bonus"
+    },
+    {
+      "Word": "進行攻擊命中時",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "_ByAttack=MeleeATK=OnHit_MeleeDamage;RemoteATK=OnHit_RemoteDamage,_Review=請確認近距離或遠距離的命中觸發條件",
+      "Note": "遊戲程式支援的觸發（2026-12-13 補）"
+    },
+    {
+      "Word": "擊殺一名敵軍(玩家)後",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=OnKill",
+      "Note": "遊戲程式支援的觸發（2026-12-13 補）"
+    },
+    {
+      "Word": "每當你擊殺一個目標後",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=OnKill",
+      "Note": "遊戲程式支援的觸發（2026-12-13 補）"
+    },
+    {
+      "Word": "對出血的敵人攻擊時",
+      "Kind": "條件",
+      "Value": "TargetHas_Bleeding",
+      "Extra": "_Scope=Effect",
+      "Note": "照 Assassin_6；遊戲在命中時判斷"
+    },
+    {
+      "Word": "裝備弩",
+      "Kind": "條件",
+      "Value": "EquipWeapon_Crossbow",
+      "Extra": "_Scope=Equipment",
+      "Note": "照 Marksman_11（2026-12-13 補）"
     }
   ],
   "組合": [
