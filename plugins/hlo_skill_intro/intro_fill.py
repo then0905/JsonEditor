@@ -2,7 +2,7 @@
 
 規則檔第三張表「數值寫法」決定：哪種組件（＋AddType）的哪個欄位要補、寫成 % ／ 點 ／ 秒、放在名稱前或句尾。
 說明裡已經寫了數字的不重複補；寫成純文字、又和 Data 一樣的數字直接換成佔位符（converted）。
-和 Data 不一樣的純文字數字不動，留給說明對帳處理。Data 有、說明卻沒提到的組件列在 not_mentioned，留給人補。
+和 Data 不一樣的純文字數字不動，留給說明公式化健檢處理。Data 有、說明卻沒提到的組件列在 not_mentioned，留給人補。
 """
 from __future__ import annotations
 

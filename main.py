@@ -3552,15 +3552,6 @@ class TableEditor(QWidget):
             blo.addWidget(b)
             if text:
                 self._action_btns.append((b, text))
-        # 擴充按鈕：插件主機問各擴充「這張表要不要掛按鈕」（編輯器本身不認得任何擴充）
-        for text, icon, tip, slot in plugin_host.get_host().actions_for(self):
-            b = _mk_btn(text, "", icon=icon)
-            b.setFixedHeight(32)
-            b.setToolTip(tip)
-            b.clicked.connect(lambda _=False, f=slot: f())
-            blo.addWidget(b)
-            self._action_btns.append((b, text))
-
         self._action_bar = action_bar
         action_bar.installEventFilter(self)
 
@@ -3576,6 +3567,7 @@ class TableEditor(QWidget):
         self._row2_lo.addStretch(1)
         self._action_row2.hide()
         ipv.addWidget(self._action_row2)
+        ipv.addWidget(self._build_plugin_bar())
 
         # 條件標籤列（有條件時才顯示）＋計數
         self._chip_bar = QWidget()
@@ -5116,6 +5108,42 @@ class TableEditor(QWidget):
         if obj is getattr(self, "_action_bar", None) and event.type() == QEvent.Resize:
             self._fit_action_bar()
         return False
+
+    def _build_plugin_bar(self) -> QWidget:
+        """擴充列：插件主機問各擴充「這張表要不要掛按鈕」，有就獨立一列顯示（擴充名稱＋上色按鈕），
+        不跟新增／複製／刪除擠在同一排。編輯器本身不認得任何擴充。"""
+        bar = QWidget()
+        bar.setObjectName("plugin-bar")
+        bar.setStyleSheet(f"QWidget#plugin-bar{{background:{_C['panel']}; border-bottom:1px solid {_C['border']};}}")
+        lo = QHBoxLayout(bar)
+        lo.setContentsMargins(10, 6, 10, 6)
+        lo.setSpacing(8)
+        self._plugin_btns = []
+        self._plugin_bar_label = QLabel("")
+        self._plugin_bar_label.setStyleSheet(
+            f"color:{_C['txt2']}; font-size:12px; font-weight:600; background:transparent;")
+        lo.addWidget(self._plugin_bar_label)
+        names = []
+        for name, acts in plugin_host.get_host().action_groups_for(self):
+            names.append(name)
+            for text, icon, tip, color, slot in acts:
+                b = _mk_btn(text, "" if color else "ghost", icon=icon, icon_color="white" if color else None)
+                b.setFixedHeight(34)
+                b.setToolTip(tip)
+                b.setCursor(Qt.PointingHandCursor)
+                if color:
+                    b.setStyleSheet(
+                        f"QPushButton{{background:{color}; color:white; border:1px solid {color};"
+                        f" border-radius:6px; padding:0 14px; font-weight:600; font-size:13px;}}"
+                        f"QPushButton:hover{{border:1px solid white;}}")
+                b.clicked.connect(lambda _=False, f=slot: f())
+                lo.addWidget(b)
+                self._plugin_btns.append(b)
+        lo.addStretch(1)
+        self._plugin_bar_label.setText("🧩 " + "／".join(names))
+        bar.setVisible(bool(self._plugin_btns))
+        self._plugin_bar = bar
+        return bar
 
     def _fit_action_bar(self):
         """項目工具列放不下時：先從右邊的按鈕開始改成只留圖示（文字移到 tooltip）；

@@ -50,6 +50,7 @@ class _Action:
     when: Callable | None = None
     icon: str = ""
     tip: str = ""
+    color: str = ""
 
 
 class PluginAPI:
@@ -69,9 +70,11 @@ class PluginAPI:
         return self._info.path
 
     def add_action(self, text: str, run: Callable, *, when: Callable | None = None,
-                   icon: str = "", tip: str = "") -> None:
-        """動作列加一個按鈕。run(editor) 按下時呼叫；when(editor) 回傳 True 的表才顯示（省略＝每張表都顯示）。"""
-        self._actions.append(_Action(self._info.id, text, run, when, icon, tip))
+                   icon: str = "", tip: str = "", color: str = "") -> None:
+        """加一個按鈕（放在項目清單上方的「擴充列」，同一個擴充的按鈕排在一起、前面標擴充名稱）。
+        run(editor) 按下時呼叫；when(editor) 回傳 True 的表才顯示（省略＝每張表都顯示）；
+        color 是按鈕底色（例 "#2563EB"，省略＝一般按鈕）。"""
+        self._actions.append(_Action(self._info.id, text, run, when, icon, tip, color))
 
     def on_cell_changed(self, fn: Callable) -> None:
         """任何一格改了就呼叫 fn(manager, 表名, 列, 欄, 新值)。"""
@@ -170,6 +173,20 @@ class PluginHost:
                 continue
             out.append((a.text, a.icon, a.tip, self._guard(editor, a)))
         return out
+
+    def action_groups_for(self, editor) -> list[tuple[str, list[tuple[str, str, str, str, Callable]]]]:
+        """→ [(擴充名稱, [(文字, 圖示, 提示, 底色, 已包好錯誤處理的函式)])]，依擴充分組、保持註冊順序。"""
+        names = {p.id: p.name for p in self.plugins}
+        groups: dict[str, list] = {}
+        for a in self._actions:
+            try:
+                if a.when is not None and not a.when(editor):
+                    continue
+            except Exception:
+                traceback.print_exc(file=sys.stderr)
+                continue
+            groups.setdefault(a.plugin, []).append((a.text, a.icon, a.tip, a.color, self._guard(editor, a)))
+        return [(names.get(pid, pid), acts) for pid, acts in groups.items()]
 
     @staticmethod
     def _guard(editor, a: _Action):

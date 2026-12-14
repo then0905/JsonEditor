@@ -111,7 +111,16 @@ def sync_skill(manager, table: str, pk_value: str) -> SyncResult | None:
     return res
 
 
+_EDITS = [0]
+
+
+def edit_count() -> int:
+    """編輯器裡改過幾格（任何表）。開著的視窗用它判斷資料是不是被改過、要不要重算。"""
+    return _EDITS[0]
+
+
 def on_cell_changed(manager, table: str, row_idx, col: str, _value) -> None:
+    _EDITS[0] += 1
     master_t = table.split(".")[0]
     shape = skill_shape(manager, master_t)
     if shape is None or col == "Intro":

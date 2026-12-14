@@ -1,6 +1,6 @@
 {
-  "name": "HLO 技能說明組出",
+  "name": "技能說明公式化",
   "version": "1.0.0",
-  "description": "SkillData 專用：從技能說明（Intro）拆詞組出組件、說明對帳、說明數值佔位符與改 Data 自動同步說明",
+  "description": "SkillData 專用：讀技能說明（Intro）填組件與數字（說明公式化系統，可批次）、整張表檢查說明和資料是否一致（說明公式化健檢）、說明裡的連動數字（{顯示:參照}）與改 Data 自動同步說明",
   "enabled": true
 }

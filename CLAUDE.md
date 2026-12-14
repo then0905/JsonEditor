@@ -146,7 +146,7 @@
   文字類欄位失焦才發 `multi_commit` → 確認（`TableEditor.multi_confirm` 可換替身）→ 每列 `update_cell`。
   換選取時未送出的值直接丟棄。多選時「刪除」刪全部選取。
 
-### 擴充（插件主機 plugin_host.py）與 HLO 從說明組出
+### 擴充（插件主機 plugin_host.py）與 HLO 技能說明公式化
 - **編輯器本體不認得任何擴充**（`tests/test_plugin_host.py` 檢查 main.py / json_data_manager.py / plugin_host.py 不出現 hlo）。
   `plugin_host.get_host()` 啟動時掃 `plugins/<id>/`（打包版在 exe 旁邊，原始檔、不編進 exe），
   有 `plugin.json`（name / version / description / enabled）的才算擴充；enabled 的 import 後呼叫 `register(api)`。
@@ -158,7 +158,7 @@
 - 打包：`JsonEditor.bat` 不再 `--include-package=plugins`，改 `--include-module=html,…`（擴充會用、主程式沒用到的標準模組要明確帶），
   部署時主程式 `/MIR /XD plugins`、再把 `plugins/` 複製到 `%DEPLOY%\plugins`（不刪部署版裡自己放的擴充）。
   驗證打包版：`JsonEditor.exe --check-plugins out.json`（載入並 import 每個子模組，寫結果後結束）。
-- HLO 擴充 `plugins/hlo_skill_intro/`：`__init__.register` 掛「從說明組出」「說明對帳」（when＝`skill_shape`）與 `intro_sync.on_cell_changed`；
+- HLO 擴充 `plugins/hlo_skill_intro/`：`__init__.register` 掛「說明公式化系統」「說明公式化健檢」（when＝`skill_shape`）與 `intro_sync.on_cell_changed`；
   `intro_rules.py`（詞庫＋組合、`tokenize`、`compose`）、`intro_apply.py`（只補不蓋、對帳）、`intro_placeholders.py`、
   拆詞引擎的判斷：敘述句（整句沒有認得的詞）另列 `narrative`、不算落差；目標數先看同一句再沿用前一句；句中「在N秒內」只管那一句；整句只剩數字才給緊接上一句；條件 Extra `_Scope=Effect` 給後面的效果；組合 Status `@詞類.Key` 取詞的 Extra；規則檔「整招規則」表用技能母列（`compose(text, rules, master)`）。
   `intro_sync.py`、`intro_fill.py`（從 Data 補數字到說明：規則檔「數值寫法」表、名稱前／句尾、數字取代「程度」詞）、`intro_ui.py`、`settings.py`。測試 import 時把 `plugins/` 加進 sys.path、用 `hlo_skill_intro.xxx`。
@@ -168,7 +168,7 @@
   第一次用時 `settings.seed_rules_config` 幫規則檔建編輯器設定（依 Kind 分類、Kind enum、各欄 note），已有設定不動。
 - intro_ui 不 `import main`（主程式以 `__main__` 執行會載第二份），改用 `sys.modules[type(editor).__module__]`
   取 `APP_QSS/_C/_mk_btn`。
-- 說明數值佔位符 `{顯示:參照}`（`intro_placeholders.py`）：從說明組出可把數字換成佔位符（`intro_apply.intro_refs/convert_intro`）；
+- 說明數值佔位符 `{顯示:參照}`（`intro_placeholders.py`）：說明公式化系統可把數字換成佔位符（`intro_apply.intro_refs/convert_intro`）；
   改 Data 自動同步說明（`intro_sync.py`）經插件主機的 `api.on_cell_changed` 收到通知。
 - 使用說明分開：編輯器本體在 `docs/使用說明/`，擴充每個大功能一個檔在 `docs/擴充說明/`（不要寫回編輯器說明）。
 - 測試：`tests/test_plugin_host.py`、`test_plugin_ui.py`（插件主機）、`test_intro_rules.py`、`test_intro_apply.py`、`test_intro_placeholders.py`、`test_intro_sync.py`、

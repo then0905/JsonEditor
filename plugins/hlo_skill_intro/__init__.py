@@ -1,4 +1,4 @@
-"""HLO 技能說明擴充：從說明組出 SkillData、說明對帳、說明數值佔位符。
+"""HLO 技能說明公式化：說明公式化系統（說明 → 資料，可批次）、說明公式化健檢、說明裡的連動數字（佔位符）。
 
 編輯器的插件主機會呼叫 register(api)；這裡自己決定掛哪些按鈕、監聽哪些事件。
 """
@@ -22,10 +22,15 @@ def _reconcile(editor):
     open_reconcile(editor)
 
 
+SYSTEM_COLOR = "#2563EB"     # 藍：說明 → 資料
+CHECK_COLOR = "#D97706"      # 琥珀：檢查、要處理的問題
+
+
 def register(api) -> None:
-    api.add_action("從說明組出", _compose, when=_is_skill_table, icon="pencil",
-                   tip="讀這筆的說明文字，自動組出組件與看得出的數字（只補空格）")
-    api.add_action("說明對帳", _reconcile, when=_is_skill_table, icon="note",
-                   tip="用規則把每一筆說明重組一次，和實際資料比對")
+    api.add_action("說明公式化系統", _compose, when=_is_skill_table, icon="pencil", color=SYSTEM_COLOR,
+                   tip="讀選取技能的說明文字，把看得出的組件和數字填進資料（只填空格），"
+                       "說明裡的數字改成會跟資料連動的寫法。\n清單多選（Ctrl／Shift）就是批次。視窗開著也能繼續編輯")
+    api.add_action("說明公式化健檢", _reconcile, when=_is_skill_table, icon="note", color=CHECK_COLOR,
+                   tip="整張表檢查：說明哪些句子看不懂、說明和資料哪裡不一致、哪些技能還沒有資料。\n視窗開著也能繼續編輯")
     from .intro_sync import on_cell_changed
     api.on_cell_changed(on_cell_changed)          # 改 Data 自動同步說明裡的 {顯示:參照}

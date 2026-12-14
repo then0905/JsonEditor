@@ -29,6 +29,10 @@ def _btn_texts(ed):
     return [t for _b, t in ed._action_btns]
 
 
+def _plugin_texts(ed):
+    return [b.text() for b in ed._plugin_btns]
+
+
 def _item_mgr(cfg_path):
     tmp = tempfile.mkdtemp(prefix="item_")
     p = os.path.join(tmp, "Item.json")
@@ -42,9 +46,12 @@ def _item_mgr(cfg_path):
 def test_buttons_only_on_skill_shape():
     mgr = make_env([skill("A", [comp("A", "Damage")])], {})
     ed = M.TableEditor("SkillData", mgr)
-    assert "從說明組出" in _btn_texts(ed) and "說明對帳" in _btn_texts(ed)
+    assert _plugin_texts(ed) == ["說明公式化系統", "說明公式化健檢"]
+    assert not set(_plugin_texts(ed)) & set(_btn_texts(ed))      # 不跟新增／複製／刪除擠在同一排
+    assert not ed._plugin_bar.isHidden() and "技能說明公式化" in ed._plugin_bar_label.text()
+    assert all(b.styleSheet() for b in ed._plugin_btns)          # 有自己的底色
     ied = M.TableEditor("Item", _item_mgr(mgr.config_path))
-    assert "從說明組出" not in _btn_texts(ied) and "說明對帳" not in _btn_texts(ied)
+    assert _plugin_texts(ied) == [] and ied._plugin_bar.isHidden()
 
 
 def test_plugin_exception_does_not_break_editor():
@@ -174,7 +181,7 @@ def test_compose_no_selection_message():
     ed.current_master_idx = None
     before = len(ed.manager.sub_tables[SUB])
     intro_ui.open_compose(ed)
-    assert any("先選一筆技能" in m for m in msgs)
+    assert any("先在清單選技能" in m for m in msgs)
     assert len(ed.manager.sub_tables[SUB]) == before and not ed.manager.dirty
 
 
@@ -189,7 +196,7 @@ def test_compose_dialog_apply_respects_checks():
     ed, msgs = _editor([skill("A", [comp("A", "Damage", TargetCount=1)]),
                         skill("B", [comp("B", "Damage")])],
                        {"TM_A_Intro": "對最多三名造成傷害，附帶1秒暈眩"})
-    dlg = intro_ui.ComposeDialog(ed, UI_RULES(), [])
+    dlg = intro_ui.IntroSystemWindow(ed, UI_RULES(), [])
     dmg, cc = dlg.plan.comps
     tc = next(ch for ch in dmg.changes if ch.field == "TargetCount")
     assert tc.checked is False and cc.row_idx is None and cc.comp_id == "CrowdControl"
@@ -206,7 +213,7 @@ def test_compose_dialog_apply_respects_checks():
 
 def test_compose_dialog_highlights():
     ed, _ = _editor([skill("A", [comp("A", "Damage")])], {"TM_A_Intro": "造成傷害，提升攻擊力，揮出武器"})
-    dlg = intro_ui.ComposeDialog(ed, UI_RULES(), [])
+    dlg = intro_ui.IntroSystemWindow(ed, UI_RULES(), [])
     html = dlg.intro_html
     assert f"background:{intro_ui.HIT_BG}" in html and ">造成</span>" in html and ">傷害</span>" in html
     assert f"background:{intro_ui.MISS_BG};\" title=" in html and ">攻擊力</span>" in html
@@ -239,18 +246,18 @@ def test_compose_converts_intro_numbers_to_placeholders():
     ed, msgs = _editor([skill("A", [comp("A", "Damage")])],
                        {"TM_A_Intro": "造成傷害，並緩速15%，持續2.5秒"})
     tm = _with_text_store(ed)
-    dlg = intro_ui.ComposeDialog(ed, UI_RULES(), [])
+    dlg = intro_ui.IntroSystemWindow(ed, UI_RULES(), [])
     assert [(n.display, n.checked) for n in dlg.plan.intro] == [("15%", True), ("2.5秒", True)]
     assert "{15%:Debuff}" in dlg.intro_preview(dlg.plan.intro[0])
     dlg.apply()
     assert _text(tm, "TM_A_Intro") == "造成傷害，並緩速{15%:Debuff}，持續{2.5秒:Debuff}"
-    assert any("說明" in m and "佔位符" in m for m in msgs)
+    assert any("連動數字" in m for m in msgs)
 
 
 def test_compose_unchecked_numbers_stay_plain():
     ed, _ = _editor([skill("A", [comp("A", "Damage")])], {"TM_A_Intro": "造成傷害，並緩速15%，持續2.5秒"})
     tm = _with_text_store(ed)
-    dlg = intro_ui.ComposeDialog(ed, UI_RULES(), [])
+    dlg = intro_ui.IntroSystemWindow(ed, UI_RULES(), [])
     for n in dlg.plan.intro:
         dlg.set_checked(n, False)
     dlg.apply()
@@ -265,7 +272,7 @@ def test_click_exception_is_reported_not_raised():
         raise RuntimeError("測試用錯誤")
     intro_ui.open_compose = boom
     try:
-        slot = next(f for t, _i, _tip, f in plugin_host.get_host().actions_for(ed) if t == "從說明組出")
+        slot = next(f for t, _i, _tip, f in plugin_host.get_host().actions_for(ed) if t == "說明公式化系統")
         slot()                                  # 不可往外拋
         assert any("擴充出錯" in m for m in msgs)
     finally:
@@ -275,14 +282,14 @@ def test_click_exception_is_reported_not_raised():
 def test_compose_dialog_shows_clause_breakdown():
     ed, _ = _editor([skill("A", [comp("A", "Damage")])],
                     {"TM_A_Intro": "使用長杖敲擊，造成傷害，附帶1秒暈眩"})
-    bd = intro_ui.ComposeDialog(ed, UI_RULES(), []).breakdown_html
+    bd = intro_ui.IntroSystemWindow(ed, UI_RULES(), []).breakdown_html
     assert "造成〔動作〕" in bd and "傷害〔名詞〕" in bd and "→ Damage" in bd
     assert "CrowdControl(Stun)" in bd and "使用長杖敲擊" in bd and "敘述句" in bd
 
 
 def test_compose_highlights_each_keyword_separately():
     ed, _ = _editor([skill("A", [comp("A", "Health")])], {"TM_A_Intro": "回復一名友軍的生命值"})
-    html = intro_ui.ComposeDialog(ed, UI_RULES(), []).intro_html
+    html = intro_ui.IntroSystemWindow(ed, UI_RULES(), []).intro_html
     assert ">回復</span>" in html and ">生命值</span>" in html and ">回復一名友軍的生命值<" not in html
 
 
@@ -340,7 +347,7 @@ def test_reconcile_dialog_empty_skills_not_in_comp_tab():
     with open(rp, "w", encoding="utf-8") as f:
         json.dump(REC_RULES, f, ensure_ascii=False)
     dlg = intro_ui.ReconcileDialog(ed, rp, lambda *a: None)
-    assert "尚未填組件 1" in dlg.summary.text() and "完全對上 1" in dlg.summary.text()
+    assert "還沒有資料 1" in dlg.summary.text() and "完全對上 1" in dlg.summary.text()
     assert dlg.t_comp.rowCount() == 0
 
 
@@ -355,7 +362,7 @@ def test_reconcile_dialog_double_click_navigates():
 def test_compose_preview_follows_new_component_checks():
     ed, _ = _editor([skill("A", [comp("A", "Debuff", InfluenceStatus="Bleeding")])],
                     {"TM_A_Intro": "緩速15%"})
-    dlg = intro_ui.ComposeDialog(ed, UI_RULES(), [])
+    dlg = intro_ui.IntroSystemWindow(ed, UI_RULES(), [])
     n = dlg.plan.intro[0]
     assert dlg.intro_preview(n) == "{15%:Debuff#2}"
     new_cp = next(cp for cp in dlg.plan.comps if cp.row_idx is None)
@@ -431,23 +438,119 @@ def test_unfilled_tab_preview_apply_and_filter():
     assert "CrowdControl(Stun)" in rec.t_drafts.item(0, 2).text()
     assert "攻擊力" in rec.t_drafts.item(0, 3).text()
     assert not ed.manager.dirty
-    original = intro_ui.ComposeDialog.exec
-    def accept_preview(dlg):
-        assert dlg.pk_value == "B" and "待確認" in dlg.breakdown_html
-        assert "攻擊力" in dlg.breakdown_html and "倍率" in dlg.breakdown_html
-        for n in dlg.plan.intro:
-            dlg.set_checked(n, False)
-        dlg.apply()
-        return intro_ui.QDialog.Accepted
-    try:
-        intro_ui.ComposeDialog.exec = accept_preview
-        rec.t_drafts.cellDoubleClicked.emit(0, 0)
-    finally:
-        intro_ui.ComposeDialog.exec = original
-    assert rec.t_drafts.rowCount() == 0
+    rec.show()
+    rec.t_drafts.cellDoubleClicked.emit(0, 0)
+    win = ed._hlo_system
+    assert not win.isModal() and win.isVisible()             # 不擋編輯器
+    assert win.pk_value == "B" and "待確認" in win.breakdown_html
+    assert "攻擊力" in win.breakdown_html and "倍率" in win.breakdown_html
+    for n in win.plan.intro:
+        win.set_checked(n, False)
+    win.apply()
+    assert rec.t_drafts.rowCount() == 0                       # 系統套用後健檢自動重算
     assert rec.job.currentText() == "Dragonknight"
     assert ed.manager.dirty and len(ed.manager.sub_tables[SUB]) == 3
+    win.close(); rec.close()
 
+
+def _sys_rules_path():
+    return os.path.join(os.path.dirname(HERE), "plugins", "hlo_skill_intro", "SkillIntroRules.json")
+
+
+def test_system_batch_applies_each_skill_with_fresh_row_numbers():
+    # B、C 都沒有組件：先插 B 的新列會讓子表重新編號，C 的計畫要用套用當下的資料重算
+    ed, msgs = _editor([skill("A", [comp("A", "Damage")]), skill("B", []), skill("C", [])],
+                       {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害，附帶1秒暈眩",
+                        "TM_C_Intro": "對最多三名造成傷害"}, select=None)
+    idxs = [int(ed.df.index[ed.df["SkillID"].astype(str) == k][0]) for k in ("B", "C")]
+    win = intro_ui.IntroSystemWindow(ed, UI_RULES(), [], targets=idxs)
+    assert win.batch and [sp.pk_value for sp in win.plans] == ["B", "C"]
+    assert win.b_ok.text().startswith("套用（2 招")
+    win.apply()
+    df = ed.manager.sub_tables[SUB]
+    assert list(df[df["SkillID"].astype(str) == "B"]["SkillComponentID"]) == ["Damage", "CrowdControl"]
+    c_rows = df[df["SkillID"].astype(str) == "C"]
+    assert list(c_rows["SkillComponentID"]) == ["Damage"]
+    assert str(c_rows.iloc[0]["TargetCount"]) in ("3", "3.0")
+    assert any("已處理 2 招" in m for m in msgs)
+
+
+def test_system_batch_unchecked_skill_is_skipped():
+    ed, _ = _editor([skill("A", [comp("A", "Damage")]), skill("B", []), skill("C", [])],
+                    {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害", "TM_C_Intro": "造成傷害"}, select=None)
+    idxs = list(ed.df.index)[1:]
+    win = intro_ui.IntroSystemWindow(ed, UI_RULES(), [], targets=idxs)
+    win.set_skill_checked(win.plans[1], False)
+    assert win.b_ok.text().startswith("套用（1 招")
+    win.apply()
+    df = ed.manager.sub_tables[SUB]
+    assert set(df["SkillID"].astype(str)) == {"A", "B"}
+
+
+def test_system_skips_skill_changed_after_preview():
+    ed, msgs = _editor([skill("A", [comp("A", "Damage")]), skill("B", [])],
+                       {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害"}, select="B")
+    win = intro_ui.IntroSystemWindow(ed, UI_RULES(), [])
+    assert [cp.comp_id for cp in win.plan.comps] == ["Damage"]
+    # 視窗開著時，使用者自己在子表加了 Damage → 預覽過期，不可再加一次
+    from hlo_skill_intro.intro_apply import apply_plan
+    apply_plan(ed.manager, "SkillData", "B", intro_ui.build_skill_plan(ed, ed.current_master_idx, UI_RULES(), M._C).plan)
+    win.apply()
+    df = ed.manager.sub_tables[SUB]
+    assert list(df[df["SkillID"].astype(str) == "B"]["SkillComponentID"]) == ["Damage"]
+    assert any("略過 B" in m for m in msgs)
+
+
+def test_system_window_follows_list_selection():
+    ed, _ = _editor([skill("A", [comp("A", "Damage")]), skill("B", [])],
+                    {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害"})
+    win = intro_ui.open_compose(ed)
+    assert win is ed._hlo_system and not win.isModal() and win.pk_value == "A"
+    b = int(ed.df.index[ed.df["SkillID"].astype(str) == "B"][0])
+    ed._load_editor(b)
+    win.follow_selection()
+    assert win.pk_value == "B" and not win.batch
+    assert intro_ui.open_compose(ed) is win                    # 再按一次是叫回同一個視窗
+    win.close()
+
+
+def test_system_select_unfilled_picks_skills_without_components():
+    ed, _ = _editor([skill("A", [comp("A", "Damage")]), skill("B", []), skill("C", [])],
+                    {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害", "TM_C_Intro": "造成傷害"})
+    ed.current_cls_val = M._ALL_GROUPS          # 清單顯示（全部）
+    ed._load_item_list()
+    win = intro_ui.IntroSystemWindow(ed, UI_RULES(), [])
+    win.select_unfilled()
+    assert win.batch and [sp.pk_value for sp in win.plans] == ["B", "C"]
+    assert sorted(ed._multi_idxs or []) == sorted(sp.idx for sp in win.plans)
+
+
+def test_reconcile_send_drafts_opens_batch_and_windows_are_modeless():
+    ed, _ = _editor([skill("A", [comp("A", "Damage")]), skill("B", []), skill("C", [])],
+                    {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害", "TM_C_Intro": "造成傷害"}, select=None)
+    rec = intro_ui.ReconcileDialog(ed, _sys_rules_path(), lambda *a: None)
+    assert not rec.isModal()
+    assert "還沒有資料的技能（2）" in [rec.tabs.tabText(i) for i in range(rec.tabs.count())]
+    win = rec.send_drafts()
+    assert win.batch and [sp.pk_value for sp in win.plans] == ["B", "C"] and "健檢" in win.source
+    fd = rec.make_fill_dialog()
+    assert not fd.isModal()
+    win.close()
+
+
+def test_fill_skips_intro_changed_after_preview():
+    ed, msgs = _editor([skill("A", [comp("A", "Damage", EffectValue=1.1)])], {"TM_A_Intro": "造成傷害"}, select=None)
+    tm = _with_text_store(ed)
+    rp = os.path.join(tempfile.mkdtemp(), "r.json")
+    rules = dict(REC_RULES, 數值寫法=[{"Component": "Damage", "AddType": "*", "Field": "EffectValue",
+                                     "Unit": "%", "Position": "名稱前"}])
+    with open(rp, "w", encoding="utf-8") as f:
+        json.dump(rules, f, ensure_ascii=False)
+    fd = intro_ui.ReconcileDialog(ed, rp, lambda *a: None).make_fill_dialog()
+    from hlo_skill_intro.intro_sync import write_intro
+    write_intro(ed.manager, "SkillData", "TM_A_Intro", "造成很多傷害")
+    assert fd.apply() == 0
+    assert _text(tm, "TM_A_Intro") == "造成很多傷害" and any("略過 A" in m for m in msgs)
 
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]

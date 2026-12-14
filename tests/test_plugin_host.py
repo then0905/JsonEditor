@@ -82,6 +82,23 @@ def test_actions_follow_when_and_run_with_editor():
     assert sys.modules[pid].CALLS == ["SkillData"]
 
 
+def test_action_groups_carry_plugin_name_and_color():
+    base = tempfile.mkdtemp()
+    pid = uid("grp")
+    make_plugin(base, pid, '''
+def register(api):
+    api.add_action("藍", lambda ed: None, color="#2563EB", tip="t1")
+    api.add_action("沒色", lambda ed: None)
+    api.add_action("不顯示", lambda ed: None, when=lambda ed: False)
+''', {"name": "我的擴充"})
+    host = PluginHost([base])
+    host.load()
+    groups = host.action_groups_for(FakeEditor("Any"))
+    assert [(name, [(t, tip, c) for t, _i, tip, c, _f in acts]) for name, acts in groups] == \
+        [("我的擴充", [("藍", "t1", "#2563EB"), ("沒色", "", "")])]
+    assert host.action_groups_for(FakeEditor("Any"))[0][1][0][4]() is None   # 包好錯誤處理的函式
+
+
 def test_broken_plugins_reported_and_others_still_load():
     base = tempfile.mkdtemp()
     ok, syn, noreg, boom = uid("ok"), uid("syn"), uid("noreg"), uid("boom")

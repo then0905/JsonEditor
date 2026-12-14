@@ -1,4 +1,4 @@
-"""HLO 擴充：用真實 SkillData 跑說明對帳（煙霧測試；找不到遊戲資料就 SKIP）。
+"""HLO 擴充：用真實 SkillData 跑說明公式化健檢（煙霧測試；找不到遊戲資料就 SKIP）。
 
 用法：  .venv/Scripts/python.exe tests/test_intro_real_data.py [--top N]
 只讀遊戲 JSON，不寫回；config 用暫存檔，不動真正的 config.json。
@@ -49,7 +49,7 @@ def main(top=20):
     kinds = sum(1 for r in filled if not r.missing and not r.extra)
     print(f"資料：{GAME}")
     print(f"詞庫 {len(rules.words)} 詞、組合 {len(rules.combos)} 條；{len(reps)} 筆，{dt:.2f} 秒")
-    print(f"完全對上 {n['ok']}、部分 {n['partial']}、對不上 {n['none']}、尚未填組件 {n['empty']}")
+    print(f"完全對上 {n['ok']}、部分 {n['partial']}、對不上 {n['none']}、還沒有資料的技能 {n['empty']}")
     print(f"已填組件的 {len(filled)} 筆中，組件種類完全對上 {kinds}")
     print("沒認出排行：")
     for s, k in unmatched_ranking(reps)[:top]:
