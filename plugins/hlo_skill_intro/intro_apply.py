@@ -92,6 +92,7 @@ class IntroNum:
     comp: int | None                    # 對應 plan.comps 的序號；None＝技能欄位
     field: str
     checked: bool = True
+    key: str = ""                       # 清單欄位裡的代碼（Random、CDRefund）
 
 
 @dataclass
@@ -173,7 +174,7 @@ def ref_conflicts(c, pairs, comp_rows):
             same = [j for j, row in comp_rows if norm_cell(row.get(CID)) == cid]
             nth = (same.index(idx) + 1 if idx is not None else len(same) +
                    sum(pairs[j] is None and x[CID] == cid for j, x in enumerate(c.components[:n.comp + 1])))
-            expected = make_ref(cid, nth, n.field, ph.display)
+            expected = make_ref(cid, nth, n.field, ph.display, n.key)
         if parse_ref(ph.ref, ph.display) != parse_ref(expected, ph.display):
             conflicts[n.comp, n.field] = f"「{ph.display}」指向 {ph.ref}，依語句會落在 {expected}，請確認"
     return conflicts
@@ -233,7 +234,7 @@ def plan_apply(master: dict, comp_rows: list[tuple[int, dict]], composed: Compos
                     ch.checked = True
                 cp.changes.append(ch)
         p.comps.append(cp)              # 配到但不用改的也列出（預覽顯示「已有」）
-    p.intro = [IntroNum(n.start, n.end, n.display, n.comp, n.field) for n in composed.numbers
+    p.intro = [IntroNum(n.start, n.end, n.display, n.comp, n.field, key=n.key) for n in composed.numbers
                if n.field in (master_cols if n.comp is None else sub_cols)
                and not any(n.start < ph.plain_end and ph.plain_start < n.end for ph in composed.placeholders)]
     return p
@@ -266,7 +267,7 @@ def intro_refs(plan: ApplyPlan, comp_rows: list[tuple[int, dict]]) -> list[str |
                 out.append(None)        # 新組件沒勾：不轉，免得指到不存在的組件
             else:
                 cid = final[at]
-                out.append(make_ref(cid, final[:at + 1].count(cid), n.field, n.display))
+                out.append(make_ref(cid, final[:at + 1].count(cid), n.field, n.display, n.key))
     return out
 
 
@@ -513,7 +514,7 @@ def compose_skill(intro, rules, master, catalog):
                 # 規則表把「強化…，造成的傷害提升」列為待確認；這裡認出是哪一招，就不再列
                 c.unmatched = [u for u in c.unmatched if u[0] != clause.start]
                 c.review = [r for r in c.review if not r.startswith(f"「{clause.text}」")]
-                c.anchors.append((start, clause.end, []))
+                c.anchors.append((start, clause.end, [], start))
     return c
 
 

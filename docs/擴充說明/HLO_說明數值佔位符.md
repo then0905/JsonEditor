@@ -21,6 +21,7 @@
 | `組件#2` | 第 2 個同名組件（照 SkillOperationDataList 的順序） | `{80%:Damage#2}` |
 | `組件.欄位` | 指定欄位 | `{3秒:Damage.Bonus}` |
 | `技能.欄位` | 技能本身的欄位 | `{2秒:技能.ChantTime}` |
+| `組件.欄位.代碼` | 清單欄位（ConditionOR、Bonus）裡「代碼_數字」那一項的數字 | `有{30%:Debuff.ConditionOR.Random}機率`（Random_0.3）、`{1秒:ComboSystem.Bonus.CDRefund}`（CDRefund_1）、`無視{20%:Damage.Bonus.IgnoreDEF}防禦` |
 
 | 單位 | 預設欄位 | 顯示怎麼算 |
 |---|---|---|
@@ -30,6 +31,9 @@
 | `名`／`人`／`位`／`個` | TargetCount | 原值（5 → 5名） |
 
 - 數字可以寫中文（`{五名:Damage}`）；數值一樣時不會被改成阿拉伯數字。
+- `#2` 指的是 Data 第 2 列。同一種組件只寫了一個佔位符時照 `#n` 給；寫了好幾個時，每個數字給自己名稱前的那個組件。
+- 同一個資料值寫兩次（「接下來`{3秒:Debuff}`內…，`{3秒:Debuff}`後造成」）兩個都會跟著 Data；詞庫那個詞的 Extra 寫 `_Echo=1`。
+- 補數字時，佔位符寫在別的組件名稱前、自己的名稱在別處（「獲得`{0.3點:…#2}`最大生命加成、生命回復量」）會自動搬到自己名稱前。
 - **一律顯示絕對值**：Data 存 -0.25 時顯示「0.25點」，增減由說明裡的「提升／降低」表達（例「降低`{0.25點:PassiveBuff}`攻擊速度」）。
 - 不用自己打：在 [從說明組出](HLO_從說明組出技能資料.md#佔位符) 勾選就會自動換。
 
@@ -63,3 +67,11 @@
 | `plugins/hlo_skill_intro/intro_placeholders.py` | 佔位符格式：解析、顯示格式、對到資料值、同步、插入 |
 | `plugins/hlo_skill_intro/intro_fill.py` | 從 Data 補數字到說明（數值寫法表、名稱前／句尾、數字取代程度詞） |
 | `plugins/hlo_skill_intro/intro_sync.py` | 改 Data 自動同步（擴充用插件主機的 `api.on_cell_changed` 收到通知）、找過期、全部同步 |
+
+## 遊戲顯示（2026-12-15）
+
+遊戲顯示技能說明時（技能視窗、狀態提示）由 `Assets/script/Common/Skill/SkillIntroText.cs` 把 `{顯示:參照}` 換成資料的值，寫法和本擴充一致：
+
+- 值和括號裡的數字一樣就照原樣（「五名」不會變「5名」）；不一樣就換成資料的值（一律絕對值）。
+- 對不到資料時顯示括號裡原本的數字，不會把括號露給玩家。
+- `設定.X` 讀 GameSetting；要加別的表，擴充的「外部數值」表和遊戲的 ExternalSources 都要加。

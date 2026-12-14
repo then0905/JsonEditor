@@ -136,6 +136,16 @@
 | `_Bonus=RatioPrev_{x}` | 效果 | 組出來的組件本身的 Bonus 加這個值，`{x}` 換成數字（例「增加此傷害{x}%」） |
 | `_Whole=1` | 條件（裝備） | 寫在句尾、管整招的裝備條件（例「(僅限使用弩)」）；機率、整招條件都放好之後才加，組件已有機率時武器放 ConditionAND |
 | `_Only=Damage\|CrowdControl\|PersistentZone` | 條件（配 `_Whole`） | 只加在這些組件上（標準：Shooter_4/5/7、Marksman_4/5/7/13/18/19 的負面狀態、元素傷害都不加武器條件） |
+| `_OnField=ConditionOR` | 效果（配 `_OnDamage`） | 值改加進前一個傷害的 ConditionOR，不是 Bonus（例「若是觸發背刺必定造成更高傷害」→ 前面傷害多 `FaceTarget_Back`，Rogue_3） |
+| `_Become=DotDamage` | 效果（配 `_OnDamage`） | 順便把前一個傷害換成這種組件（例「依照攻擊速度給予攻擊頻率」→ 傷害變 DotDamage、Bonus 加 `AS`，Praetorian_14） |
+| `_Host=PassiveBuff` | 觸發效果 | 觸發前面先放一列空的這種組件（Data 的被動觸發都有這一列：Praetorian_12、Berserker_16、Paladin_16）。這一列不拿說明的數字、秒數，也不算進佔位符的第幾個 |
+| `_Repeat=1` | 效果 | 把同一句前面的增益複製一份放在這裡，改成 ContinuanceBuff（例「戰鬥狀態中再稍微提升」，Berserker_8）。數值沿用原本那幾列，Data 不一樣時要改 Data |
+| `_Slot=會增加` | 效果 | 補數字時插在詞裡這段字的後面（例「使用指令出現的技能會增加{30%}傷害」，Swashbuckler_12） |
+| `_TargetTo=Bonus` | 效果 | 「最多N名」碰到這個效果時寫進這個欄位，不是 TargetCount（例「位移到最遠距離」→ Lunge 的 Bonus，Ranger_8） |
+| `_Echo=1` | 忽略 | 詞裡的數字是同一句另一個同值數字的重複，補佔位符時兩個都跟著 Data（Prophet_16「接下來{N}秒內承受的傷害累積」） |
+| `_To=EffectValue` | 條件（`_Scope=Effect`） | 條件裡的數字也寫進後面效果的這個欄位（例「血量低於其最大生命值10%，直接擊殺」→ Execute 的 EffectValue 0.1，Magister_15） |
+
+**Value 用 `+` 一次組好幾列**：`EnhanceSkill+PassiveBuff:EffectValue` 會組出 EnhanceSkill 和 PassiveBuff 兩列，Extra 的值給第一列（例「提升刺擊的傷害」，Praetorian_8）。同一句同一種效果、Bonus 不同時算兩個效果，不會被當成重複。
 
 **條件放在哪些組件**
 
@@ -144,6 +154,17 @@
 | 沒設 `_Scope` 的條件（例「生命值低於35%」「15%機率」） | 每個效果都放（觸發那一列除外） | Berserker_5、Berserker_10 |
 | `_Scope=Equipment` 的「裝備X時」 | 到下一個裝備分支之前的效果 | Knight、Ranger_1 |
 | 副手分支「裝備第二把時…」 | 只管自己那一句；後面的句子回到前一個裝備分支 | Swashbuckler_1（攻擊速度是 EquipRight） |
+
+**觸發和裝備、秒數（2026-12-14 照標準補）**
+
+| 情況 | 怎麼組 | 標準 |
+|---|---|---|
+| 「裝備X時」＋命中觸發（任何命中的攻擊…） | 武器條件放進觸發的 **ConditionAND**，和命中條件一起；觸發本身的 ConditionOR 清空。遊戲要改成註冊觸發時也讀 ConditionAND | Shooter_9、Marksman_9、Marksman_11 |
+| 「裝備X時」＋格擋、受控這類觸發 | 武器只管觸發前面的效果，觸發和後面的效果不放 | Swashbuckler_7、Paladin_16 |
+| 主動技能、句子一開頭就是觸發、沒寫「N秒內」 | 觸發前面放一列 ContinuanceBuff，時間 -1（永久） | Hunter_10、Chaser_10 |
+| 施放時掛上去的觸發（EffectReceive 有值）＋「N秒內」 | 觸發和後面的效果都用這個秒數 | Prophet_9 |
+| 「造成…傷害並附帶…屬性傷害」 | 主傷害、屬性傷害分兩列 | Swashbuckler_14 |
+| 句尾「區域持續N秒」 | 區域排在它的效果前面；區域裡的效果沒寫秒數時，秒數一律等於區域秒數（使用者 12-14 確認） | Priest_16、Prophet_15 |
 
 **觸發（EventTrigger）照遊戲的規則組**
 
@@ -195,11 +216,12 @@
 
 | 欄位 | 說明 |
 |---|---|
-| Component | 組件，例 `Damage`、`PassiveBuff` |
+| Component | 組件，例 `Damage`、`PassiveBuff`；`*`＝任何組件（組件完全相同的列優先） |
 | AddType | 這個組件的 AddType 是什麼時用這列；`*` 或空白＝不限。AddType 完全相同的列優先 |
-| Field | 要補的欄位，例 `EffectValue`、`EffectDurationTime` |
-| Unit | `%`＝資料 ×100（1.1 → 110%）；`點`＝原值（8 → 8點）；`秒`＝原值（2.5 → 2.5秒） |
-| Position | `名稱前`＝數值放在名稱前面；`句尾`＝那一句最後加「，持續N秒」 |
+| Field | 要補的欄位，例 `EffectValue`、`EffectDurationTime`；清單欄位裡的代碼寫 `欄位.代碼`，例 `ConditionOR.Random` |
+| Unit | `%`＝資料 ×100（1.1 → 110%）；`點`＝原值（8 → 8點）；`秒`＝原值（2.5 → 2.5秒）；空白＝只寫數字（筆記寫法「灼傷x」「擊退x」） |
+| Position | `名稱前`＝數值放在名稱前面；`名稱後`＝緊接在名稱後面；`句尾`＝那一句最後加「，持續N秒」；`指定字前`＝插在同一句 Anchor 那段字前面 |
+| Anchor | Position 是 `指定字前` 時填，例 `機率` |
 
 | Component | AddType | Field | Unit | Position | 結果 |
 |---|---|---|---|---|---|
@@ -208,8 +230,14 @@
 | PassiveBuff | Value | EffectValue | 點 | 名稱前 | 提升`{8點:PassiveBuff}`近距離命中 |
 | Debuff | * | EffectDurationTime | 秒 | 句尾 | …並附帶出血，持續`{5秒:Debuff}` |
 | PersistentZone | * | EffectDurationTime | 秒 | 句尾 | 對指定區域射出大批的箭矢，持續`{5秒:PersistentZone}` |
+| * | * | ConditionOR.Random | % | 指定字前（機率） | 並有`{30%:Debuff.ConditionOR.Random}`機率造成致盲 |
+| Debuff | *（出血、中毒、灼傷的 AddType 空白） | EffectValue | 空白 | 名稱後 | 附帶灼傷`{12:Debuff.EffectValue}`，持續5秒（每秒傷害） |
+| CrowdControl | * | EffectValue | 空白 | 名稱後 | 並擊退`{5.4:CrowdControl.EffectValue}`目標（只有擊退讀這個值） |
+| Utility | Value | EffectValue | 點 | 名稱前 | 提升怪物的`{10點:Utility}`仇恨值（「小量」這類程度詞換成數字） |
+| Accelerate | * | EffectValue | % | 名稱後 | 攻擊動畫更迅速`{20%:Accelerate}`（0.2＝快 20%） |
 
-- 表裡沒有的組件／AddType 不補（例 Debuff 的 Value、MultipleDamage）。要補就加一列。
+- 表裡沒有的組件／AddType 不補（例 MultipleDamage）。要補就加一列。
+- 只寫數字、沒有單位的佔位符（`{12:Debuff.EffectValue}`）拆回資料時照佔位符指定的組件和欄位給，因為詞庫認不出光禿禿的數字。
 - **這張表也決定「誰用秒數」**：有 `EffectDurationTime` 列的組件才算會用秒數（目前：Debuff、CrowdControl、ContinuanceBuff、PersistentZone、DotDamage、HealthOverTime、AdditiveBuff）。拆說明時，整句只有「持續N秒」、上一句的效果又不用秒數（例如傷害），秒數就往前給還沒有秒數、會用秒數的組件。例：「對指定區域射出箭矢，造成持續物理傷害，持續5秒」的 5 秒算區域的。陷阱（PlaceTrap）沒有列，補數字時不會加陷阱存在秒數。
 - **名稱前**怎麼找：名稱前一個詞（程度詞不算）是動作詞 → 放動作詞後面；否則放名稱前面。所以「提升近距離物理攻擊以及近距離命中」第二個數字會放在「近距離命中」前面。
 
@@ -316,3 +344,34 @@
 | 一個效果詞要同時產生兩個組件 | ❌ | 一個效果詞只產生一個組件（可以改用組合表＋兩個詞代替） |
 
 遇到 ❌ 的情況，把「說明原文」和「希望組出的組件」整理好交給程式維護者。
+
+## 補句範本（2026-12-15）
+
+說明整句都沒寫、Data 卻有值時，補數字只能把數字插在現有的字旁邊，沒地方放。這張表寫好「缺這句時要補的話」：
+
+| 欄位 | 說明 |
+|---|---|
+| Component | Data 有這個組件（取第一個）時才補 |
+| Sentence | 要補的句子；`{欄位:單位}` 是數字位置，單位是 % ／點／秒或空白；清單欄位寫 `欄位.代碼` |
+
+| Component | Sentence | 補完的樣子 |
+|---|---|---|
+| Damage | 此傷害無視{Bonus.IgnoreDEF:%}防禦、{Bonus.IgnoreBlock:%}格檔 | …(消耗35支箭)。此傷害無視`{30%:Damage.Bonus.IgnoreDEF}`防禦、`{30%:Damage.Bonus.IgnoreBlock}`格檔。（Marksman_18） |
+| PlaceTrap | 陷阱存在時間為{EffectDurationTime:秒} | …緩速3秒。陷阱存在時間為`{150秒:PlaceTrap}`。（獵人、追跡者陷阱） |
+
+- 補在說明最後；說明已經寫了（不管用哪種寫法）就不補。
+- 拆說明時也認得這句：數字給這招第一個同名組件。
+
+## 外部數值（2026-12-15）
+
+數字不在 SkillData、在別的表時（陷阱安裝秒數在 GameSetting），說明寫 `{1.5秒:設定.TrapInstallTime}`。
+
+| 欄位 | 說明 |
+|---|---|
+| Prefix | 說明裡的前綴（中文），例 `設定` |
+| File | 哪個 JSON，相對於 SkillData 所在資料夾，例 `GameSetting.json` |
+| KeyCol／ValueCol | 主鍵欄、值的欄位，例 `GameSettingID`／`GameSettingValue` |
+
+- 數值寫法表的 Field 寫 `設定.TrapInstallTime` 就會補（說明已寫同值的純文字直接包成佔位符；值不同不動）。
+- 從說明這邊只讀不寫：要改數值去改 GameSetting，改完存檔後說明同步會跟著換。
+- 遊戲端 `SkillIntroText.cs` 的 ExternalSources 要有同一個前綴。

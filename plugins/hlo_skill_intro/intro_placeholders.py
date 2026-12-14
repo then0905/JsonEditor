@@ -9,6 +9,9 @@
   ``Debuff#2``          第 2 個 Debuff
   ``Damage.Bonus``      指定欄位
   ``技能.ChantTime``    技能本身的欄位
+  ``Debuff.ConditionOR.Random``  清單欄位裡「代碼_數字」的數字（Random_0.3 → 30%）
+  ``ComboSystem.Bonus.CDRefund`` 同上（CDRefund_1 → 1秒）
+  ``設定.TrapInstallTime``      別的表的值（前綴在規則檔「外部數值」表設定：設定 → GameSetting.json）
 """
 from __future__ import annotations
 
@@ -20,7 +23,7 @@ SKILL_PREFIX = "技能."
 UNIT_FIELD = {"％": "EffectValue", "%": "EffectValue", "點": "EffectValue", "秒": "EffectDurationTime",
               "名": "TargetCount", "人": "TargetCount", "位": "TargetCount", "個": "TargetCount"}
 _NUM_RX = re.compile(r"\d+(?:[.．]\d+)?|[零一二兩三四五六七八九十]+")
-_REF_RX = re.compile(r"([A-Za-z_]\w*)(?:#(\d+))?(?:\.([A-Za-z_]\w*))?")
+_REF_RX = re.compile(r"([A-Za-z_]\w*)(?:#(\d+))?(?:\.([A-Za-z_]\w*))?(?:\.([A-Za-z_]\w*))?")
 
 
 @dataclass
@@ -29,6 +32,8 @@ class Ref:
     index: int                  # 第幾個同名組件（1 起算）
     field: str
     is_skill: bool = False
+    key: str = ""               # 清單欄位裡的代碼（Random、CDRefund）；空白＝整格就是數字
+    is_external: bool = False   # 別的表的值：target＝前綴（設定），field＝那張表的主鍵值（TrapInstallTime）
 
 
 @dataclass
@@ -72,13 +77,16 @@ def parse_ref(ref: str, display: str) -> Ref | None:
     if ref.startswith(SKILL_PREFIX):
         f = ref[len(SKILL_PREFIX):].strip()
         return Ref("", 0, f, True) if re.fullmatch(r"[A-Za-z_]\w*", f) else None
+    ext = re.fullmatch(r"([^\x00-\x7f.#]+)\.([A-Za-z_]\w*)", ref)
+    if ext:
+        return Ref(ext.group(1), 0, ext.group(2), is_external=True)
     m = _REF_RX.fullmatch(ref)
     if not m:
         return None
     f = m.group(3) or default_field(display)
     if not f:
         return None
-    return Ref(m.group(1), int(m.group(2) or 1), f)
+    return Ref(m.group(1), int(m.group(2) or 1), f, key=m.group(4) or "")
 
 
 def strip(raw: str) -> tuple[str, list[Placeholder]]:
@@ -135,23 +143,43 @@ def _to_float(v):
     return None if f != f else f
 
 
-def resolve(ref: Ref | None, master: dict, comps: list[dict]):
-    """參照到的資料值（數字）；找不到組件、欄位空白或不是數字回 None。"""
+def list_items(v) -> list[str]:
+    """清單欄位的每一項：list 或逗號／| 分隔的字串。"""
+    if isinstance(v, (list, tuple)):
+        return [str(x).strip() for x in v if str(x).strip()]
+    return [x.strip() for x in re.split(r"[,|]", str(v or "")) if x.strip()]
+
+
+def keyed_value(v, key: str):
+    """「Random_0.3」這種項目裡的數字；找不到回 None。"""
+    for item in list_items(v):
+        m = re.fullmatch(re.escape(key) + r"_(-?\d+(?:\.\d+)?)", item)
+        if m:
+            return float(m.group(1))
+    return None
+
+
+def resolve(ref: Ref | None, master: dict, comps: list[dict], externals=None):
+    """參照到的資料值（數字）；找不到組件、欄位空白或不是數字回 None。
+    externals(前綴, 主鍵) → 別的表的值（見 intro_sync.external_lookup）。"""
     if ref is None:
         return None
-    if ref.is_skill:
+    if ref.is_external:
+        v = _to_float(externals(ref.target, ref.field)) if externals else None
+    elif ref.is_skill:
         v = _to_float((master or {}).get(ref.field))
     else:
         same = [c for c in comps or [] if str(c.get("SkillComponentID", "")).strip() == ref.target]
         if ref.index < 1 or ref.index > len(same):
             return None
-        v = _to_float(same[ref.index - 1].get(ref.field))
+        raw = same[ref.index - 1].get(ref.field)
+        v = keyed_value(raw, ref.key) if ref.key else _to_float(raw)
     if v is None:
         return None
     return int(v) if v.is_integer() else v
 
 
-def sync_text(raw: str, master: dict, comps: list[dict]) -> SyncResult:
+def sync_text(raw: str, master: dict, comps: list[dict], externals=None) -> SyncResult:
     """把每個 {顯示:參照} 的數字改成 Data 的值；數值相同就不動（「五名」不會被改成「5名」）。"""
     res = SyncResult(raw or "")
     _plain, phs = strip(raw)
@@ -160,7 +188,7 @@ def sync_text(raw: str, master: dict, comps: list[dict]) -> SyncResult:
         out.append(raw[pos:p.raw_start])
         pos = p.raw_end
         ref = parse_ref(p.ref, p.display)
-        val = resolve(ref, master, comps)
+        val = resolve(ref, master, comps, externals)
         if val is None:
             res.errors.append(f"「{{{p.display}:{p.ref}}}」對不到資料（找不到 {p.ref}，或那格不是數字）")
             out.append(raw[p.raw_start:p.raw_end])
@@ -177,10 +205,12 @@ def sync_text(raw: str, master: dict, comps: list[dict]) -> SyncResult:
     return res
 
 
-def make_ref(comp_id: str | None, index: int, field_name: str, display: str) -> str:
+def make_ref(comp_id: str | None, index: int, field_name: str, display: str, key: str = "") -> str:
     if comp_id is None:
         return SKILL_PREFIX + field_name
     ref = comp_id + (f"#{index}" if index > 1 else "")
+    if key:
+        return f"{ref}.{field_name}.{key}"
     if field_name != default_field(display):
         ref += f".{field_name}"
     return ref

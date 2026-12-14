@@ -9,7 +9,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .intro_apply import norm_cell, pair_components
-from .intro_placeholders import _fmt, edit_at, insert, make_ref, parse_ref
+import re
+
+from .intro_placeholders import _fmt, edit_at, insert, keyed_value, make_ref, parse_ref
 from .intro_rules import FILL_UNITS, FillRule, RuleSet, compose
 
 CID = "SkillComponentID"
@@ -37,23 +39,46 @@ def _rules_for(row: dict, fills: list[FillRule]) -> list[FillRule]:
     """每個欄位挑一條：AddType 完全相同的優先，再來「*」。"""
     cid, add = norm_cell(row.get(CID)), norm_cell(row.get("AddType"))
     best: dict[str, FillRule] = {}
+    rank = {}
     for fr in fills:
-        if fr.component != cid:
+        if fr.component not in (cid, "*"):
             continue
-        if fr.addtype == add:
-            best[fr.field] = fr
-        elif fr.addtype == "*" and fr.field not in best:
-            best[fr.field] = fr
+        r = (fr.component == cid) * 2 + (fr.addtype == add)       # 組件完全相同 > AddType 完全相同 > 「*」
+        if fr.addtype not in (add, "*"):
+            continue
+        if r >= rank.get(fr.field, -1):
+            best[fr.field], rank[fr.field] = fr, r
     return list(best.values())
 
 
-def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet) -> FillResult:
-    """raw＝現在的說明（可含佔位符）；comps＝這筆技能的組件（資料順序）。"""
+def _value(v_holder: dict, fname: str):
+    """「ConditionOR.Random」→ 清單裡 Random_0.3 的 0.3；一般欄位就是那格的數字。"""
+    field_name, _, key = fname.partition(".")
+    return keyed_value(v_holder.get(field_name), key) if key else _to_float(v_holder.get(field_name))
+
+
+_CLAUSE_EDGE = re.compile(r"[，。；,;!！?？\n]")
+
+
+def _anchor_pos(text: str, name_pos: int, clause_end: int, anchor: str):
+    """同一句裡 anchor 那段字的位置：名稱前最近的那個優先，沒有再找名稱後的；都沒有回 None。"""
+    starts = [m.end() for m in _CLAUSE_EDGE.finditer(text, 0, name_pos)]
+    lo = starts[-1] if starts else 0
+    before = [m.start() for m in re.finditer(re.escape(anchor), text[lo:name_pos])]
+    if before:
+        return lo + before[-1]
+    i = text.find(anchor, name_pos, clause_end)
+    return None if i < 0 else i
+
+
+def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet, externals=None) -> FillResult:
+    """raw＝現在的說明（可含佔位符）；comps＝這筆技能的組件（資料順序）；
+    externals(前綴, 主鍵)＝別的表的值（數值寫法 Field 寫「設定.TrapInstallTime」時用）。"""
     c = compose(raw, rules, master)
     pairs = pair_components(c.components, list(enumerate(comps)))
-    have = {(n.comp, n.field) for n in c.numbers}
+    have = {(n.comp, n.field + (f".{n.key}" if n.key else "")) for n in c.numbers}
     items, shown, deletes = [], [], []
-    referenced = {(ref.target, ref.index, ref.field) for ph in c.placeholders
+    referenced = {(ref.target, ref.index, ref.field + (f".{ref.key}" if ref.key else "")) for ph in c.placeholders
                   if (ref := parse_ref(ph.ref, ph.display)) and not ref.is_skill}
     durations = set()
     zone_times = {x.get("EffectDurationTime") for x in c.components if x[CID] == "PersistentZone"}
@@ -63,11 +88,15 @@ def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet) -> Fil
         row = comps[idx]
         cid = norm_cell(row.get(CID))
         nth = sum(1 for r in comps[:idx + 1] if norm_cell(r.get(CID)) == cid)
-        name_pos, clause_end, degree = c.anchors[k]
+        name_pos, clause_end, degree, name_end = c.anchors[k]
         for fr in _rules_for(row, rules.fills):
-            if (cid, nth, fr.field) in referenced or (k, fr.field) in have or fr.field in c.components[k]:
+            ext = _EXT_FIELD.fullmatch(fr.field)
+            if ext:
+                _fill_external(c, fr, ext.group(1), ext.group(2), externals, name_pos, items, deletes, shown)
+                continue
+            if (cid, nth, fr.field) in referenced or (k, fr.field) in have or _value(c.components[k], fr.field) is not None:
                 continue                    # 說明已經寫了這個數字（含「180秒內」這種整招共用的）
-            v = _to_float(row.get(fr.field))
+            v = _value(row, fr.field)
             if not v:
                 continue
             if fr.field == "EffectDurationTime":
@@ -75,13 +104,23 @@ def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet) -> Fil
                     continue  # -1 不是一秒；同句同時間只補一次
                 durations.add((clause_end, v))
             display = _fmt(abs(v) * FILL_UNITS[fr.unit]) + fr.unit      # 絕對值：增減由「提升／降低」表達
-            ph = f"{{{display}:{make_ref(cid, nth, fr.field, display)}}}"
-            if fr.position == "名稱前":
+            fname, _, key = fr.field.partition(".")
+            ph = f"{{{display}:{make_ref(cid, nth, fname, display, key)}}}"
+            if fr.position == "指定字前":
+                at = _anchor_pos(c.text, name_pos, clause_end, fr.anchor)
+                if at is None:
+                    continue                # 這句沒寫「機率」這類字：不補，留給 not_mentioned／人工
+                items.append((at, ph))
+            elif fr.position == "名稱後":
+                items.append((name_end, ph))   # 筆記寫法「灼傷x x秒」「擊退x」
+            elif fr.position == "名稱前":
                 items.append((name_pos, ph))
                 deletes += degree           # 數字取代程度詞（較高的、大量、稍微…）
             else:
                 items.append((clause_end, "，持續" + ph))
             shown.append(display)
+    tails = [t for sr in rules.sentences if (t := _sentence_text(sr, c, pairs, comps, referenced))]
+    shown += tails
     used = {p for p in pairs if p is not None}
     missing = []
     for i, row in enumerate(comps):
@@ -90,7 +129,84 @@ def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet) -> Fil
         if any(_to_float(row.get(f)) for f in ("EffectValue", "EffectDurationTime")):
             missing.append((norm_cell(row.get(CID)), norm_cell(row.get("InfluenceStatus"))))
     raw2, converted = _convert_plain(raw or "", c, pairs, master, comps)
-    return FillResult(edit_at(raw2, items, deletes) if items else raw2, shown, missing, converted)
+    items, deletes = _move_misplaced(raw or "", c, items, deletes)
+    out = edit_at(raw2, items, deletes) if items else raw2
+    for t in tails:                             # 補句接在最後（同一句尾補的「，持續N秒」之後）
+        out = out.rstrip()
+        out += ("" if out.endswith("。") else "。") + t + "。"
+    return FillResult(out, shown, missing, converted)
+
+
+_EXT_FIELD = re.compile(r"([^\x00-\x7f.#]+)\.([A-Za-z_]\w*)")
+
+
+def _fill_external(c, fr, prefix: str, key: str, externals, name_pos: int, items, deletes, shown):
+    """數字來自別的表（設定.TrapInstallTime → GameSetting 的 TrapInstallTime）：
+    說明已經寫了同值的純文字就包成佔位符，沒寫就插進去；值不一樣的純文字不動。"""
+    from .intro_placeholders import parse_ref
+    for ph in c.placeholders:
+        r = parse_ref(ph.ref, ph.display)
+        if r is not None and r.is_external and (r.target, r.field) == (prefix, key):
+            return
+    v = _to_float(externals(prefix, key)) if externals else None
+    if v is None:
+        return
+    display = _fmt(abs(v) * FILL_UNITS[fr.unit]) + fr.unit
+    ph = f"{{{display}:{prefix}.{key}}}"
+    if fr.position == "指定字前":
+        at = c.text.find(fr.anchor, name_pos)
+        at = c.text.find(fr.anchor) if at < 0 else at
+        if at < 0:
+            return
+    else:
+        at = name_pos
+    m = re.search(r"(\d+(?:\.\d+)?)\s*" + re.escape(fr.unit) + r"\s*$", c.text[:at])
+    if m:
+        if abs(float(m.group(1)) - abs(v) * FILL_UNITS[fr.unit]) > 1e-9:
+            return                                  # 和設定不一樣：留給人看
+        deletes.append((m.start(), at))
+        at = m.start()
+    items.append((at, ph))
+    shown.append(display)
+
+
+def _sentence_text(sr, c, pairs, comps: list[dict], referenced: set) -> str:
+    """補句範本：Data 第一個該組件有值、說明卻沒寫到 → 範本填上佔位符；不用補回 ""。"""
+    idx = next((i for i, r in enumerate(comps) if norm_cell(r.get(CID)) == sr.component), None)
+    if idx is None:
+        return ""
+    names = [f"{f}.{k}" if k else f for f, k, _u in sr.slots]
+    vals = [_value(comps[idx], n) for n in names]
+    if not vals[0] or any(v is None for v in vals):
+        return ""
+    k = next((k for k, ix in enumerate(pairs) if ix == idx), None)
+    if (sr.component, 1, names[0]) in referenced or (k is not None and _value(c.components[k], names[0]) is not None):
+        return ""                               # 說明已經寫了（別的寫法也算）
+    out, pos = [], 0
+    from .intro_rules import _SLOT_RX
+    for m, v, (fld, key, unit) in zip(_SLOT_RX.finditer(sr.sentence), vals, sr.slots):
+        display = _fmt(abs(v) * FILL_UNITS[unit]) + unit
+        out += [sr.sentence[pos:m.start()], f"{{{display}:{make_ref(sr.component, 1, fld, display, key)}}}"]
+        pos = m.end()
+    return "".join(out) + sr.sentence[pos:]
+
+
+def _move_misplaced(raw: str, c, items: list, deletes: list):
+    """佔位符緊貼在別的組件名稱前、自己的名稱卻在別處（Chaser_15「獲得{0.3點:…#2}最大生命加成、生命回復量」）：
+    搬到自己名稱前，原位留給那個組件補數字。"""
+    items, deletes = list(items), list(deletes)
+    names = [a[0] for a in c.anchors]
+    for n in c.numbers:
+        if n.comp is None or n.comp >= len(names):
+            continue
+        ph = next((p for p in c.placeholders if p.plain_start <= n.start < p.plain_end), None)
+        if ph is None or names[n.comp] in (ph.plain_end, ph.plain_start):
+            continue
+        if not any(j != n.comp and at == ph.plain_end for j, at in enumerate(names)):
+            continue
+        deletes.append((ph.plain_start, ph.plain_end))
+        items.append((names[n.comp], raw[ph.raw_start:ph.raw_end]))
+    return items, deletes
 
 
 def _same(a, b) -> bool:
@@ -111,11 +227,12 @@ def _convert_plain(raw: str, c, pairs, master: dict, comps: list[dict]) -> tuple
                 shown.append(n.display)
             continue
         idx = pairs[n.comp] if n.comp < len(pairs) else None
-        if idx is None or not _same(c.components[n.comp].get(n.field), comps[idx].get(n.field)):
+        fname = n.field + (f".{n.key}" if n.key else "")
+        if idx is None or not _same(_value(c.components[n.comp], fname), _value(comps[idx], fname)):
             continue
         cid = norm_cell(comps[idx].get(CID))
         nth = sum(1 for r in comps[:idx + 1] if norm_cell(r.get(CID)) == cid)
-        conv.append((n.start, n.end, make_ref(cid, nth, n.field, n.display)))
+        conv.append((n.start, n.end, make_ref(cid, nth, n.field, n.display, n.key)))
         shown.append(n.display)
     return (insert(raw, conv) if conv else raw), shown
 
@@ -144,7 +261,7 @@ class MissingComp:
 def plan_fill_all(manager, table: str, rules: RuleSet) -> tuple[list[FillItem], list[MissingComp]]:
     """整張表每筆技能算一次「補完的說明」：有改到的列進 items；Data 有、說明沒提到的列進 missing。"""
     from .intro_apply import skill_shape, table_attack_types, with_attack
-    from .intro_sync import read_intro
+    from .intro_sync import external_lookup, read_intro
     shape = skill_shape(manager, table)
     if shape is None:
         return [], []
@@ -156,6 +273,7 @@ def plan_fill_all(manager, table: str, rules: RuleSet) -> tuple[list[FillItem], 
         by_skill.setdefault(str(r.get(fk)), []).append(dict(r))
     items, missing = [], []
     types = table_attack_types(manager, table)
+    ext = external_lookup(manager, rules)
     for i, row in df.iterrows():
         m = with_attack(dict(row), types)
         sid = norm_cell(m.get(pk))
@@ -164,7 +282,7 @@ def plan_fill_all(manager, table: str, rules: RuleSet) -> tuple[list[FillItem], 
         raw = read_intro(manager, table, key)
         if not comps or not raw:
             continue
-        res = fill_intro(raw, m, comps, rules)
+        res = fill_intro(raw, m, comps, rules, ext)
         if res.text != raw:
             items.append(FillItem(sid, int(i), key, raw, res.text, res.inserted, converted=res.converted))
         missing += [MissingComp(sid, int(i), cid, st) for cid, st in res.not_mentioned]

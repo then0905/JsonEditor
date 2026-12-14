@@ -101,6 +101,36 @@ def test_insert_wraps_plain_numbers_and_skips_existing():
     assert out == "造成{135%:Damage}傷害，緩速{15%:Debuff}，持續{2.5秒:Debuff}"
 
 
+
+def test_keyed_value_inside_list_field():
+    """條件、Bonus 裡「代碼_數字」的數字：{30%:Debuff.ConditionOR.Random}、{1秒:ComboSystem.Bonus.CDRefund}。"""
+    r = parse_ref("Debuff#2.ConditionOR.Random", "30%")
+    assert (r.target, r.index, r.field, r.key) == ("Debuff", 2, "ConditionOR", "Random")
+    assert parse_ref("Damage.Bonus", "3秒").key == ""
+    comps = [C("Debuff", ConditionOR=["EquipWeapon_Bow", "Random_0.3"]),
+             C("ComboSystem", Bonus="CDRefund_1,Interval_3"),
+             C("Damage", Bonus="PerStack_Poisoned_0.2")]
+    assert resolve(parse_ref("Debuff.ConditionOR.Random", "30%"), {}, comps) == 0.3
+    assert resolve(parse_ref("ComboSystem.Bonus.Interval", "3秒"), {}, comps) == 3
+    assert resolve(parse_ref("Damage.Bonus.PerStack_Poisoned", "20%"), {}, comps) == 0.2
+    assert resolve(parse_ref("ComboSystem.Bonus.Missing", "3秒"), {}, comps) is None
+    assert make_ref("Debuff", 2, "ConditionOR", "30%", "Random") == "Debuff#2.ConditionOR.Random"
+    res = sync_text("有{25%:Debuff.ConditionOR.Random}機率", {}, comps)
+    assert res.text == "有{30%:Debuff.ConditionOR.Random}機率", res.text
+
+def test_external_ref_reads_other_table():
+    """{1.5秒:設定.TrapInstallTime}：數字來自 GameSetting 這類別的表（外部數值表設定前綴）。"""
+    r = parse_ref("設定.TrapInstallTime", "1.5秒")
+    assert r.is_external and r.target == "設定" and r.field == "TrapInstallTime", r
+    look = {("設定", "TrapInstallTime"): 2.0}.get
+    ext = lambda prefix, key: look((prefix, key))
+    raw = "安裝陷阱，{1.5秒:設定.TrapInstallTime}後安裝完畢"
+    res = sync_text(raw, {}, [], ext)
+    assert res.text == "安裝陷阱，{2秒:設定.TrapInstallTime}後安裝完畢", res.text
+    assert sync_text(raw, {}, []).errors                     # 沒給外部數值：對不到，不動
+    assert parse_ref("技能.ChantTime", "2秒").is_skill
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

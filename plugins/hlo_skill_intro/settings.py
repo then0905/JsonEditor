@@ -63,15 +63,17 @@ def ensure_rules_path(parent, manager) -> str | None:
 
 def write_empty_rules(path: str) -> None:
     """新的空規則檔：詞庫、組合兩張空表。"""
-    from .intro_rules import COMBOS_TABLE, FILLS_TABLE, REVIEW_TABLE, SKILL_RULES_TABLE, WORDS_TABLE
+    from .intro_rules import (COMBOS_TABLE, EXTERNALS_TABLE, FILLS_TABLE, REVIEW_TABLE, SENTENCES_TABLE,
+                              SKILL_RULES_TABLE, WORDS_TABLE)
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({WORDS_TABLE: [], COMBOS_TABLE: [], FILLS_TABLE: [], SKILL_RULES_TABLE: [], REVIEW_TABLE: []}, f,
+        json.dump({WORDS_TABLE: [], COMBOS_TABLE: [], FILLS_TABLE: [], SKILL_RULES_TABLE: [], REVIEW_TABLE: [],
+                   SENTENCES_TABLE: [], EXTERNALS_TABLE: []}, f,
                   ensure_ascii=False, indent=2)
 
 
 def _rules_table_config() -> dict:
-    from .intro_rules import (COMBOS_TABLE, FILLS_TABLE, KIND_HELP, KINDS, REVIEW_SCOPES, REVIEW_TABLE,
-                              SKILL_RULES_TABLE, WORDS_TABLE)
+    from .intro_rules import (COMBOS_TABLE, EXTERNALS_TABLE, FILLS_TABLE, KIND_HELP, KINDS, REVIEW_SCOPES,
+                              REVIEW_TABLE, SENTENCES_TABLE, SKILL_RULES_TABLE, WORDS_TABLE)
 
     def col(t="string", note="", **kw):
         return {"type": t, "note": note, **kw}
@@ -108,13 +110,18 @@ def _rules_table_config() -> dict:
     fills = {
         "use_icon": False, "image_path": "", "primary_key": "Component", "classification_key": "Component",
         "columns": {
-            "Component": col(note="組件（SkillComponentID）"),
+            "Component": col(note="組件（SkillComponentID）；* ＝任何組件（例 機率條件）"),
             "AddType": col(note="這個組件的 AddType 是什麼時用這列；* 或空白＝不限（AddType 完全相同的列優先）"),
-            "Field": col(note="要補的欄位，例 EffectValue、EffectDurationTime"),
-            "Unit": col("enum", "% ＝資料×100（1.1→110%）；點＝原值（8→8點）；秒＝原值（2.5→2.5秒）",
-                        options=["%", "點", "秒"]),
-            "Position": col("enum", "名稱前＝數值放在名稱前面（提升8點近距離物理命中）；句尾＝那一句最後加「，持續N秒」",
-                            options=["名稱前", "句尾"]),
+            "Field": col(note="要補的欄位，例 EffectValue、EffectDurationTime；清單欄位裡的代碼寫「欄位.代碼」，"
+                              "例 ConditionOR.Random（Random_0.3）、Bonus.CDRefund（CDRefund_1）；"
+                              "別的表的值寫「前綴.主鍵」，例 設定.TrapInstallTime（前綴在「外部數值」表設定）"),
+            "Unit": col("enum", "% ＝資料×100（1.1→110%）；點＝原值（8→8點）；秒＝原值（2.5→2.5秒）；"
+                                "空白＝只寫數字（筆記寫法「灼傷x」「擊退x」：灼傷12）",
+                        options=["%", "點", "秒", ""]),
+            "Position": col("enum", "名稱前＝數值放在名稱前面（提升8點近距離物理命中）；句尾＝那一句最後加「，持續N秒」；"
+                                    "名稱後＝數值緊接在名稱後面（附帶灼傷12）；指定字前＝插在 Anchor 那段字前面（有機率 → 有30%機率）",
+                            options=["名稱前", "名稱後", "句尾", "指定字前"]),
+            "Anchor": col(note="Position 選「指定字前」時，插在同一句哪段字前面（例 機率）"),
             "Note": col(note="備註"),
         },
         "sub_tables": {},
@@ -140,8 +147,30 @@ def _rules_table_config() -> dict:
         },
         "sub_tables": {},
     }
+    sentences = {
+        "use_icon": False, "image_path": "", "primary_key": "Sentence", "classification_key": "Component",
+        "columns": {
+            "Component": col(note="Data 有這個組件（取第一個）時才補；例 Damage、PlaceTrap"),
+            "Sentence": col(note="說明整句都沒寫時，補數字會把這句加在說明最後；拆說明時也認得這句。"
+                                 "{欄位:單位} 是數字位置，單位是 % ／點／秒或空白；清單欄位寫「欄位.代碼」。"
+                                 "例 此傷害無視{Bonus.IgnoreDEF:%}防禦、陷阱存在時間為{EffectDurationTime:秒}"),
+            "Note": col(note="備註"),
+        },
+        "sub_tables": {},
+    }
+    externals = {
+        "use_icon": False, "image_path": "", "primary_key": "Prefix", "classification_key": "Prefix",
+        "columns": {
+            "Prefix": col(note="說明裡用的前綴（中文），例 設定 → {1.5秒:設定.TrapInstallTime}"),
+            "File": col(note="哪個 JSON；相對於 SkillData 所在資料夾，例 GameSetting.json"),
+            "KeyCol": col(note="主鍵欄，例 GameSettingID"),
+            "ValueCol": col(note="值的欄位，例 GameSettingValue"),
+            "Note": col(note="備註"),
+        },
+        "sub_tables": {},
+    }
     return {WORDS_TABLE: words, COMBOS_TABLE: combos, FILLS_TABLE: fills, SKILL_RULES_TABLE: skill_rules,
-            REVIEW_TABLE: reviews}
+            REVIEW_TABLE: reviews, SENTENCES_TABLE: sentences, EXTERNALS_TABLE: externals}
 
 
 def seed_rules_config(manager, path: str) -> None:

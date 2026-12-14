@@ -177,8 +177,16 @@ class ContextTests(unittest.TestCase):
         c = parse("造成持續性無屬性傷害，區域持續五秒。")
         self.assertEqual(stats(c), ["PersistentZone", "DotDamage"])
         self.assertEqual(c.components[0].get("EffectDurationTime"), 5)
-        self.assertNotIn("EffectDurationTime", c.components[1])
+        self.assertEqual(c.components[1].get("EffectDurationTime"), 5)   # 區域裡的效果秒數＝區域秒數
         self.assertEqual(c.numbers[0].comp, 0)
+
+    def test_zone_seconds_go_to_every_effect_inside(self):
+        t = ("指定區域範圍內的所有友軍獲得{35%:HealthOverTime}持續性回復血量的增益效果，範圍內所有敵軍獲得"
+             "{55%:DotDamage}持續性減少血量並{50%:Debuff}減少回復量的負面狀態效果，區域持續{30秒:PersistentZone}。")
+        c = parse(t)
+        self.assertEqual(stats(c), ["PersistentZone", "HealthOverTime", "DotDamage", "Wounded"])
+        self.assertEqual([x.get("EffectDurationTime") for x in c.components], [30, 30, 30, 30])
+        self.assertEqual(c.components[1].get("EffectValue"), .35)
 
     def test_reduction_not_attack(self):
         c = parse("受到的任何傷害減低12%，減少受到的控制狀態持續時間", False)
@@ -224,9 +232,10 @@ class ContextTests(unittest.TestCase):
     def test_no_status_from_reference(self):
         self.assertEqual(stats(parse("對處於出血的敵人造成120%傷害")), ["Damage"])
         # 暈眩、緩速、禁錮是觸發條件，不組；觸發本身用 Data 的 InCrowdControl_True
+        # 被動技能的受控觸發前面多一列空的 PassiveBuff（標準 Paladin_16）
         c = parse("受到暈眩、緩速、禁錮等控制狀態時，降低所受傷害10%", False)
-        self.assertEqual(stats(c), ["EventTrigger", "ReduceDmg"])
-        self.assertEqual(c.components[0]["ConditionOR"], ["InCrowdControl_True"])
+        self.assertEqual(stats(c), ["PassiveBuff", "EventTrigger", "ReduceDmg"])
+        self.assertEqual(c.components[1]["ConditionOR"], ["InCrowdControl_True"])
 
     def test_no_cooldown_in_buff(self):
         c = parse("對一個目標造成物理傷害，並使對手攻擊力降低10%持續5秒，其他正在冷卻的魔法攻擊降低1秒冷卻時間")
@@ -284,15 +293,16 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(res.text.count("持續"), 1)
         self.assertEqual(fill_intro(res.text, {"Characteristic": True}, rows, RULES).text, res.text)
 
-    def test_conflicting_ref_does_not_reassign(self):
+    def test_placeholder_ref_picks_its_component(self):
+        # 「{3點:PassiveBuff#2}」照佔位符給第 2 個（標準 Chaser_15）：不再和語句位置衝突
         raw = "提升{3點:PassiveBuff#2}最大生命、生命回復量"
         rows = [dict(SkillComponentID="PassiveBuff", InfluenceStatus=s, EffectValue=v, AddType="Value")
                 for s, v in (("MaxHP", 0), ("HP_Recovery", 3))]
         c = parse(raw, False)
+        self.assertEqual([x.get("EffectValue") for x in c.components], [None, 3])
         p = plan_apply({}, list(enumerate(rows)), c, set(), set(rows[0]))
+        self.assertFalse(p.errors)
         self.assertFalse(any(ch.checked for cp in p.comps for ch in cp.changes))
-        self.assertTrue(p.errors)
-        self.assertEqual(fill_intro(raw, {}, rows, RULES).text, raw)
 
     def test_conditional_and_immunity_are_not_attacks(self):
         self.assertEqual(parse("若時間內造成傷害重新刷新，此增益效果持續180秒").components, [])
@@ -313,9 +323,11 @@ class ContextTests(unittest.TestCase):
         c = parse("對單一目標在短時間內進行20次物理傷害")
         self.assertEqual(stats(c), ["Damage"] + ["MultipleDamage"] * 19)
         c = parse("任何遠距離物理攻擊有15%機率附帶中毒")
-        self.assertEqual(stats(c), ["EventTrigger", "Poisoned"])
-        self.assertEqual(c.components[0]["ConditionOR"], ["OnHit_RemoteDamage"])
-        self.assertEqual(c.components[1]["ConditionOR"], ["Random_0.15"])
+        # 主動技能、觸發在最前面：前面多一個時效 -1 的 ContinuanceBuff（標準 Hunter_10、Chaser_10）
+        self.assertEqual(stats(c), ["ContinuanceBuff", "EventTrigger", "Poisoned"])
+        self.assertEqual(c.components[0]["EffectDurationTime"], -1)
+        self.assertEqual(c.components[1]["ConditionOR"], ["OnHit_RemoteDamage"])
+        self.assertEqual(c.components[2]["ConditionOR"], ["Random_0.15"])
         c = parse("任何物理攻擊有15%機率造成出血")
         self.assertNotIn("ConditionOR", c.components[0])
         self.assertTrue(c.review)
@@ -349,6 +361,20 @@ class ContextTests(unittest.TestCase):
         self.assertTrue(p.errors)
         self.assertEqual(convert_intro(c.text, p, []), c.text)
 
+    def test_shared_target_word_keeps_separate_number_slots(self):
+        # 「並使其攻擊速度，移動速度降低」：「其」只算第一個的名稱開頭，第二個從「移動速度」前補（標準 Prophet_11）
+        raw = "沉默一名敵軍3秒，並使其攻擊速度，移動速度降低5秒。"
+        c = parse(raw)
+        self.assertEqual(len({a[0] for a in c.anchors}), 3)
+        rows = [dict(SkillComponentID="CrowdControl", InfluenceStatus="Silence", EffectDurationTime=3, EffectReceive=1, TargetCount=1),
+                dict(SkillComponentID="Debuff", InfluenceStatus="SpeedSlow", EffectValue=.25, EffectDurationTime=5, AddType="Rate", EffectReceive=1, TargetCount=1),
+                dict(SkillComponentID="Debuff", InfluenceStatus="AtkSlow", EffectValue=.25, EffectDurationTime=5, AddType="Rate", EffectReceive=1, TargetCount=1)]
+        text = fill_intro(raw, {}, rows, RULES).text
+        self.assertNotIn("}{", text)
+        again = parse(text)
+        self.assertEqual(sorted(x.get("EffectValue") for x in again.components if x["SkillComponentID"] == "Debuff"), [.25, .25])
+        self.assertFalse(again.review, again.review)
+
     def test_commas_in_stat_list(self):
         c = parse("提升10點防禦力，5點格擋，持續180秒")
         self.assertEqual([x.get("EffectDurationTime") for x in c.components], [180, 180])
@@ -375,6 +401,41 @@ class ContextTests(unittest.TestCase):
         c = parse("對自己造成120%傷害")
         p = plan_apply({}, [], c, set(), {"EffectReceive","EffectValue","TargetCount"})
         self.assertNotIn("-1", [ch.new for ch in p.comps[0].changes if ch.field == "EffectReceive"])
+
+    def test_numbers_after_name_follow_notes(self):
+        """筆記寫法「灼傷x x秒」「擊退x」：每秒傷害、擊退距離緊接在名稱後（使用者 12-15 確認）。"""
+        comps = [{"SkillComponentID": "ElementDamage", "InfluenceStatus": "FireDamage", "EffectValue": 1.4},
+                 {"SkillComponentID": "Debuff", "InfluenceStatus": "Scorched", "EffectValue": 12,
+                  "EffectDurationTime": 5, "ConditionOR": ["Random_0.15"]}]
+        r = fill_intro("造成{140%:ElementDamage}火屬性傷害，並有15%機率附帶灼傷，持續5秒", {}, comps, RULES)
+        self.assertIn("附帶灼傷{12:Debuff.EffectValue}，持續{5秒:Debuff}", r.text)
+        self.assertEqual(parse(r.text).components[1].get("EffectValue"), 12)
+        comps = [{"SkillComponentID": "Damage", "EffectValue": 1.4},
+                 {"SkillComponentID": "CrowdControl", "InfluenceStatus": "Knockback", "EffectValue": 5.4}]
+        r = fill_intro("造成{140%:Damage}傷害並擊退目標", {}, comps, RULES)
+        self.assertEqual(r.text, "造成{140%:Damage}傷害並擊退{5.4:CrowdControl.EffectValue}目標")
+        self.assertEqual(parse(r.text).components[1].get("EffectValue"), 5.4)
+
+    def test_threat_and_trail_speed_get_numbers(self):
+        comps = [{"SkillComponentID": "Health", "EffectValue": 1.25},
+                 {"SkillComponentID": "Utility", "InfluenceStatus": "Threat", "AddType": "Value", "EffectValue": 10}]
+        r = fill_intro("回復一名友軍的{125%:Health}生命值，小量提升怪物的仇恨值", {}, comps, RULES)
+        self.assertEqual(r.text, "回復一名友軍的{125%:Health}生命值，提升怪物的{10點:Utility}仇恨值")
+        self.assertEqual(parse(r.text).components[1].get("EffectValue"), 10)
+        comps = [{"SkillComponentID": "PersistentZone", "EffectDurationTime": 3},
+                 {"SkillComponentID": "Utility", "InfluenceStatus": "Speed", "AddType": "Value", "EffectValue": 0.5}]
+        r = fill_intro("留下痕跡，持續{3秒:PersistentZone}，路過的友軍在痕跡上增加移動速度", {}, comps, RULES)
+        self.assertTrue(r.text.endswith("增加{0.5點:Utility}移動速度"), r.text)
+
+    def test_accelerate_is_how_much_faster(self):
+        """Accelerate 的 EffectValue 是「快多少」（0.2＝快 20%，使用者 12-15 改）。"""
+        comps = [{"SkillComponentID": "Accelerate", "EffectValue": 0.2},
+                 {"SkillComponentID": "Damage", "EffectValue": 1.3}]
+        r = fill_intro("造成{130%:Damage}傷害，攻擊動畫更迅速", {}, comps, RULES)
+        self.assertIn("攻擊動畫更迅速{20%:Accelerate}", r.text)
+        acc = next(x for x in parse(r.text).components if x["SkillComponentID"] == "Accelerate")
+        self.assertEqual(acc.get("EffectValue"), .2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -215,6 +215,116 @@ def test_fill_rules_validation():
     assert len(errs) == 3 and any("倍" in e for e in errs) and any("中間" in e for e in errs)
 
 
+
+def RS_CHANCE():
+    fills = FILLS + [dict(F("*", "*", "ConditionOR.Random", "%", "指定字前"), Anchor="機率"),
+                     F("Damage", "*", "Bonus.CDRefund", "秒", "名稱前")]
+    rules, errs = rules_from_tables(WORDS + [W("有{x}%機率", "條件", "Random_{x}", "_Scope=Effect"), W("並", "忽略")],
+                                    COMBOS, fills)
+    assert errs == [], errs
+    return rules
+
+
+def test_chance_in_condition_inserted_before_anchor_word():
+    """Data 的 Random_0.3 補回「有機率」：插在「機率」前，寫成 {30%:Debuff.ConditionOR.Random}（Rogue_3、Swashbuckler_8）。"""
+    from hlo_skill_intro.intro_rules import compose
+    comps = [C("Damage", EffectValue=1.1),
+             C("Debuff", InfluenceStatus="SpeedSlow", ConditionOR="Random_0.3")]
+    r = fill_intro("造成傷害，並有機率附帶緩速", {}, comps, RS_CHANCE())
+    assert r.text == "造成{110%:Damage}傷害，並有{30%:Debuff.ConditionOR.Random}機率附帶緩速", r.text
+    again = compose(r.text, RS_CHANCE())
+    assert again.components[1].get("ConditionOR") == ["Random_0.3"], again.components
+    assert fill_intro(r.text, {}, comps, RS_CHANCE()).text == r.text          # 補過就不再補
+
+
+def test_plain_chance_number_converted_to_placeholder():
+    """說明已寫「有35%機率」、和 Data 一樣：包成佔位符，之後改 Data 會跟著變（Praetorian_12、Hunter_10）。"""
+    comps = [C("Damage", EffectValue=1.1),
+             C("Debuff", InfluenceStatus="SpeedSlow", ConditionOR=["Random_0.35"])]
+    r = fill_intro("造成{110%:Damage}傷害，並有35%機率附帶緩速", {}, comps, RS_CHANCE())
+    assert r.text == "造成{110%:Damage}傷害，並有{35%:Debuff.ConditionOR.Random}機率附帶緩速", r.text
+    assert r.converted == ["35%"]
+
+
+def test_misplaced_placeholder_moves_to_its_own_name():
+    """佔位符指第 2 個、卻寫在第 1 個名稱前：搬到自己名稱前，第 1 個的數字補在原位（Chaser_15）。"""
+    comps = [C("PassiveBuff", InfluenceStatus="MeleeATK", AddType="Rate", EffectValue=0.1),
+             C("PassiveBuff", InfluenceStatus="MaxHP", AddType="Value", EffectValue=8)]
+    rules, errs = rules_from_tables(WORDS + [W("{N}點", "點數")], COMBOS, FILLS)
+    assert errs == [], errs
+    r = fill_intro("提升{8點:PassiveBuff#2}近距離物理攻擊、最大生命值", {}, comps, rules)
+    assert r.text == "提升{10%:PassiveBuff}近距離物理攻擊、{8點:PassiveBuff#2}最大生命值", r.text
+
+
+def test_same_value_written_twice_both_follow_data():
+    """同一個資料值說明寫了兩次（Prophet_16「接下來3秒內…3秒後」）：兩個都包成佔位符。"""
+    rules, errs = rules_from_tables(WORDS + [W("接下來{N}秒內不能跑", "忽略", "", "_Echo=1")], COMBOS, FILLS)
+    assert errs == [], errs
+    comps = [C("Debuff", InfluenceStatus="SpeedSlow", EffectDurationTime=3)]
+    r = fill_intro("接下來3秒內不能跑，並緩速3秒", {}, comps, rules)
+    assert r.text == "接下來{3秒:Debuff}內不能跑，並緩速{3秒:Debuff}", r.text
+    r = fill_intro("接下來5秒內不能跑，並緩速3秒", {}, comps, rules)      # 值不一樣：不是重複，不動
+    assert r.text == "接下來5秒內不能跑，並緩速{3秒:Debuff}", r.text
+
+def RS_SENTENCE():
+    rows = [{"Component": "Damage", "Sentence": "此傷害無視{Bonus.IgnoreDEF:%}防禦、{Bonus.IgnoreBlock:%}格檔"}]
+    rules, errs = rules_from_tables(WORDS, COMBOS, FILLS, sentence_rows=rows)
+    assert errs == [], errs
+    return rules
+
+
+def test_missing_sentence_appended_from_template():
+    """Data 有、說明整句都沒寫（Marksman_18 無視30%防禦、格檔）：照補句範本加在說明最後。"""
+    from hlo_skill_intro.intro_rules import compose
+    comps = [C("Damage", EffectValue=2.0, Bonus="IgnoreDEF_0.3,IgnoreBlock_0.3")]
+    r = fill_intro("造成傷害", {}, comps, RS_SENTENCE())
+    assert r.text == ("造成{200%:Damage}傷害。此傷害無視{30%:Damage.Bonus.IgnoreDEF}防禦、"
+                      "{30%:Damage.Bonus.IgnoreBlock}格檔。"), r.text
+    again = compose(r.text, RS_SENTENCE())
+    assert [x["SkillComponentID"] for x in again.components] == ["Damage"], again.components
+    assert again.components[0]["Bonus"] == "IgnoreDEF_0.3,IgnoreBlock_0.3", again.components
+    assert fill_intro(r.text, {}, comps, RS_SENTENCE()).text == r.text          # 補過就不再補
+    assert fill_intro("造成傷害", {}, [C("Damage", EffectValue=2.0)], RS_SENTENCE()).text == "造成{200%:Damage}傷害"
+
+
+def test_sentence_template_needs_number_slot():
+    _rules, errs = rules_from_tables(WORDS, COMBOS, FILLS, sentence_rows=[{"Component": "Damage", "Sentence": "無視防禦"}])
+    assert errs and "{欄位:單位}" in errs[0], errs
+
+
+def test_number_from_other_table_wrapped_or_inserted():
+    """陷阱安裝秒數記在 GameSetting：數值寫法 Field 寫「設定.TrapInstallTime」，說明的 1.5秒 包成佔位符。"""
+    fills = FILLS + [dict(F("PlaceTrap", "*", "設定.TrapInstallTime", "秒", "指定字前"), Anchor="後安裝完畢")]
+    rules, errs = rules_from_tables(WORDS + [W("安裝一個陷阱", "效果", "PlaceTrap")], COMBOS, fills)
+    assert errs == [], errs
+    ext = lambda prefix, key: 1.5 if (prefix, key) == ("設定", "TrapInstallTime") else None
+    comps = [C("PlaceTrap")]
+    r = fill_intro("安裝一個陷阱，1.5秒後安裝完畢", {}, comps, rules, ext)
+    assert r.text == "安裝一個陷阱，{1.5秒:設定.TrapInstallTime}後安裝完畢", r.text
+    assert fill_intro(r.text, {}, comps, rules, ext).text == r.text
+    r = fill_intro("安裝一個陷阱，後安裝完畢", {}, comps, rules, ext)
+    assert r.text == "安裝一個陷阱，{1.5秒:設定.TrapInstallTime}後安裝完畢", r.text
+    assert fill_intro("安裝一個陷阱，1.5秒後安裝完畢", {}, comps, rules).text == "安裝一個陷阱，1.5秒後安裝完畢"
+
+
+def test_external_lookup_reads_json_next_to_skilldata():
+    """外部數值表：「設定」→ SkillData 同資料夾的 GameSetting.json（GameSettingID → GameSettingValue）。"""
+    import json, tempfile, types
+    from hlo_skill_intro.intro_sync import external_lookup
+    d = tempfile.mkdtemp()
+    with open(os.path.join(d, "GameSetting.json"), "w", encoding="utf-8") as f:
+        json.dump([{"GameSettingID": "TrapInstallTime", "GameSettingValue": "1.5"}], f)
+    rules, errs = rules_from_tables(WORDS, COMBOS, FILLS, external_rows=[
+        {"Prefix": "設定", "File": "GameSetting.json", "KeyCol": "GameSettingID", "ValueCol": "GameSettingValue"}])
+    assert errs == [], errs
+    look = external_lookup(types.SimpleNamespace(json_path=os.path.join(d, "SkillData.json")), rules)
+    assert look("設定", "TrapInstallTime") == "1.5"
+    assert look("設定", "Nope") is None and look("別的", "TrapInstallTime") is None
+    _r, errs = rules_from_tables(WORDS, COMBOS, FILLS, external_rows=[{"Prefix": "Setting", "File": "a.json",
+                                                                       "KeyCol": "k", "ValueCol": "v"}])
+    assert errs and "Prefix" in errs[0], errs
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

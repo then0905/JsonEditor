@@ -11,6 +11,63 @@ from dataclasses import dataclass
 from .intro_apply import norm_cell, skill_data, skill_shape
 from .intro_placeholders import SyncResult, sync_text
 
+_RULES_CACHE: dict = {}
+_TABLE_CACHE: dict = {}
+
+
+def _current_rules(manager):
+    """這個編輯器設定的規則檔（依檔案時間快取）；讀不到回 None。"""
+    from .intro_rules import load_rules
+    from .settings import rules_path
+    try:
+        path = rules_path(manager)
+        mt = os.path.getmtime(path) if path else None
+    except (OSError, AttributeError, TypeError):
+        return None
+    if not path:
+        return None
+    hit = _RULES_CACHE.get(path)
+    if hit is None or hit[0] != mt:
+        rules, _errs = load_rules(path)
+        hit = _RULES_CACHE[path] = (mt, rules)
+    return hit[1]
+
+
+def _table_values(path: str, key_col: str, val_col: str) -> dict:
+    import json
+    try:
+        mt = os.path.getmtime(path)
+    except OSError:
+        return {}
+    ck = (os.path.normcase(path), key_col, val_col)
+    hit = _TABLE_CACHE.get(ck)
+    if hit is None or hit[0] != mt:
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                rows = json.load(f)
+        except (OSError, ValueError):
+            rows = []
+        vals = {str(r.get(key_col)).strip(): r.get(val_col) for r in rows if isinstance(r, dict)} \
+            if isinstance(rows, list) else {}
+        hit = _TABLE_CACHE[ck] = (mt, vals)
+    return hit[1]
+
+
+def external_lookup(manager, rules=None):
+    """→ externals(前綴, 主鍵)：照規則檔「外部數值」表讀別的 JSON（設定.TrapInstallTime → GameSetting.json）。
+    讀的是存檔後的檔案內容。"""
+    rules = rules if rules is not None else _current_rules(manager)
+    srcs = {e.prefix: e for e in (rules.externals if rules is not None else [])}
+    base = os.path.dirname(getattr(manager, "json_path", None) or "")
+
+    def look(prefix: str, key: str):
+        e = srcs.get(prefix)
+        if e is None:
+            return None
+        path = e.file if os.path.isabs(e.file) else os.path.join(base, e.file)
+        return _table_values(path, e.key_col, e.val_col).get(key)
+    return look
+
 
 def _intro_src(manager, table: str):
     cc = ((manager.config.get(table, {}) or {}).get("columns", {}) or {}).get("Intro") or {}
@@ -48,7 +105,7 @@ def sync_skill(manager, table: str, pk_value: str) -> SyncResult | None:
     raw = read_intro(manager, table, key)
     if "{" not in raw:
         return None
-    res = sync_text(raw, master, comps)
+    res = sync_text(raw, master, comps, external_lookup(manager))
     if res.changes:
         write_intro(manager, table, key, res.text)
     return res
@@ -90,13 +147,14 @@ def stale_skills(manager, table: str) -> list[StaleSkill]:
     for _i, r in sdf.iterrows():
         by_skill.setdefault(str(r.get(fk)), []).append(dict(r))
     out = []
+    ext = external_lookup(manager)
     for i, row in df.iterrows():
         m = dict(row)
         key = norm_cell(m.get("Intro"))
         raw = read_intro(manager, table, key)
         if "{" not in raw:
             continue
-        res = sync_text(raw, m, by_skill.get(str(m.get(pk)), []))
+        res = sync_text(raw, m, by_skill.get(str(m.get(pk)), []), ext)
         if res.changes or res.errors:
             out.append(StaleSkill(norm_cell(m.get(pk)), int(i), key, res))
     return out

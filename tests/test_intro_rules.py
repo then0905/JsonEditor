@@ -631,8 +631,167 @@ def test_active_skill_trigger_gets_time_window():
         W("裝備弩", "條件", "EquipWeapon_Crossbow", "_Scope=Equipment")], COMBOS)[0]
     c = compose("180秒內，裝備弩命中的攻擊使對方緩速", rules2, {"Characteristic": True, "AdditionMode": "RemoteATK"})
     assert c.components[0].get("ConditionOR") == ["EquipWeapon_Crossbow"], c.components   # 時效也要武器條件（Marksman_11）
-    c = compose("命中的攻擊使對方緩速", rules, {"Characteristic": True, "AdditionMode": "RemoteATK"})
+    c = compose("命中的攻擊使對方緩速", rules, {"AdditionMode": "RemoteATK"})     # 被動：不加
     assert kinds(c) == [("EventTrigger", ""), ("Debuff", "SpeedSlow")], kinds(c)
+
+
+def test_active_trigger_without_window_gets_permanent_buff():
+    """主動技能、觸發在最前面又沒寫「N秒內」：前面放一個 EffectDurationTime=-1 的 ContinuanceBuff（Data：Hunter_10、Chaser_10）。"""
+    rules = rules_from_tables(WORDS + [
+        W("命中的攻擊", "效果", "EventTrigger", "_ByAttack=MeleeATK=OnHit_MeleeDamage;RemoteATK=OnHit_RemoteDamage")], COMBOS)[0]
+    c = compose("命中的攻擊使對方緩速", rules, {"Characteristic": True, "AdditionMode": "RemoteATK"})
+    assert kinds(c) == [("ContinuanceBuff", ""), ("EventTrigger", ""), ("Debuff", "SpeedSlow")], kinds(c)
+    assert c.components[0]["EffectDurationTime"] == -1 and len(c.anchors) == 3
+
+
+def test_cast_installed_trigger_takes_skill_seconds():
+    """「60秒內，若隊友受到重傷，位移到自身旁」：施放時掛在隊友身上的觸發和它的效果都持續 60 秒（Data：Prophet_9）。"""
+    rules = rules_from_tables(WORDS + [
+        W("若隊友受到重傷", "效果", "EventTrigger", "ConditionOR+=HeavyDamage_true,EffectReceive=-2"),
+        W("位移到自身旁", "效果", "Utility:Teleportation", "Bonus=self")], COMBOS)[0]
+    c = compose("60秒內，若隊友受到重傷，位移到自身旁", rules, {"Characteristic": True})
+    assert kinds(c) == [("EventTrigger", ""), ("Utility", "Teleportation")], kinds(c)
+    assert [x.get("EffectDurationTime") for x in c.components] == [60, 60], c.components
+
+
+def test_plus_value_makes_several_components():
+    """「提升刺擊的距離」：一個詞組出強化＋被動兩列（Data：Praetorian_13）；Extra 給第一個，數字給後面的（強化不拿數字）。"""
+    rules = rules_from_tables(WORDS + [
+        W("提升刺擊的距離", "效果", "EnhanceSkill+PassiveBuff:Distance", "Bonus=Praetorian_1"),
+        W("{N}點", "點數")], COMBOS)[0]
+    c = compose("8點提升刺擊的距離", rules)
+    assert kinds(c) == [("EnhanceSkill", ""), ("PassiveBuff", "Distance")], kinds(c)
+    assert c.components[0]["Bonus"] == "Praetorian_1" and "Bonus" not in c.components[1]
+    assert c.components[1]["EffectValue"] == 8 and "EffectValue" not in c.components[0], c.components
+
+
+def test_same_effect_with_different_bonus_both_made():
+    """「提升刺擊的傷害，若使用衝鋒刺擊…」：強化兩招是兩列，不能當成重複（Data：Praetorian_8）。"""
+    rules = rules_from_tables(WORDS + [
+        W("提升刺擊的傷害", "效果", "EnhanceSkill", "Bonus=Praetorian_1"),
+        W("若使用衝鋒刺擊", "效果", "EnhanceSkill", "Bonus=Praetorian_7")], COMBOS)[0]
+    c = compose("提升刺擊的傷害，若使用衝鋒刺擊", rules)
+    assert [x.get("Bonus") for x in c.components] == ["Praetorian_1", "Praetorian_7"], c.components
+
+
+def test_host_setting_puts_bare_component_before_trigger():
+    """「當格檔時，…」：觸發前面多一列沒有數值的 PassiveBuff（Data：Praetorian_12、Berserker_16、Paladin_16）。"""
+    rules = rules_from_tables(WORDS + [
+        W("當格檔時", "效果", "EventTrigger", "ConditionOR+=OnBlock,_Host=PassiveBuff")], COMBOS)[0]
+    c = compose("當格檔時，造成傷害", rules)
+    assert kinds(c) == [("PassiveBuff", ""), ("EventTrigger", ""), ("Damage", "")], kinds(c)
+    assert c.components[0] == {"SkillComponentID": "PassiveBuff"}, c.components
+    c = compose("若短時間內(意指5秒內)，當格檔時，提升攻擊速度", rules)        # 「N秒內」不換空的那一列（Paladin_16）
+    assert kinds(c) == [("PassiveBuff", ""), ("EventTrigger", ""), ("ContinuanceBuff", "AS")], kinds(c)
+    assert c.components[0] == {"SkillComponentID": "PassiveBuff"} and c.components[2]["EffectDurationTime"] == 5, c.components
+
+
+def test_damage_then_attached_element_damage_are_two():
+    """「造成…物理傷害並附帶小量的火焰傷害」：主傷害＋屬性傷害兩列（Data：Swashbuckler_14）。"""
+    c = compose("對一名敵對目標造成傷害並附帶火屬性傷害", RS())
+    assert kinds(c) == [("Damage", ""), ("ElementDamage", "FireDamage")], kinds(c)
+    assert [x.get("TargetCount") for x in c.components] == [1, 1], c.components
+
+
+def test_damage_modifier_can_change_type_and_condition():
+    """「依照攻擊速度給予攻擊頻率」把前面的傷害改成持續傷害（Data：Praetorian_14）；
+    「若是觸發背刺必定造成更高傷害」是前面那個傷害多一個條件，不是另一段傷害（Data：Rogue_3）。"""
+    rules = rules_from_tables(WORDS + [
+        W("依照攻擊速度給予攻擊頻率", "效果", "Damage", "_OnDamage=AS,_Become=DotDamage"),
+        W("若是觸發背刺必定造成更高傷害", "效果", "Damage", "_OnDamage=FaceTarget_Back,_OnField=ConditionOR")], COMBOS)[0]
+    c = compose("造成傷害，依照攻擊速度給予攻擊頻率，持續5秒", rules)
+    assert kinds(c) == [("DotDamage", "")], kinds(c)
+    assert c.components[0]["Bonus"] == "AS" and c.components[0]["EffectDurationTime"] == 5, c.components
+    assert not c.unmatched, c.unmatched
+    c = compose("15%機率造成傷害，若是觸發背刺必定造成更高傷害", rules)
+    assert kinds(c) == [("Damage", "")], kinds(c)
+    assert set(c.components[0]["ConditionOR"]) == {"Random_0.15", "FaceTarget_Back"} and "Bonus" not in c.components[0]
+
+
+def test_chance_to_field_number_is_tracked():
+    """「若…血量低於其最大生命值10%，直接擊殺」：10% 是擊殺的數值，也要記成說明裡的數字（拆得出、補得回）。"""
+    rules = rules_from_tables(WORDS + [
+        W("血量低於其最大生命值{x}%", "條件", "HpBelow_{x}", "_Scope=Effect,_To=EffectValue"),
+        W("直接擊殺", "效果", "Utility:Execute", "Bonus=MaxHP")], COMBOS)[0]
+    c = compose("若擊中目標的血量低於其最大生命值10%，直接擊殺", rules)
+    assert c.components[0]["EffectValue"] == 0.1 and "ConditionOR" not in c.components[0], c.components
+    assert [(n.display, n.comp, n.field) for n in c.numbers] == [("10%", 0, "EffectValue")], c.numbers
+
+
+def test_placeholder_index_picks_component():
+    """「獲得{0.3點:ContinuanceBuff#2}最大生命加成、生命回復量增加」：照佔位符指定的第 2 個給（Data：Chaser_15）。"""
+    rules = rules_from_tables(WORDS + [W("{N}點", "點數")], COMBOS)[0]
+    c = compose("提升{3點:PassiveBuff#2}攻擊速度、暴擊率", rules)
+    assert [x.get("EffectValue") for x in c.components] == [None, 3], c.components
+    c = compose("提升3點攻擊速度、暴擊率", rules)                       # 沒有佔位符：照舊給最近的
+    assert [x.get("EffectValue") for x in c.components] == [3, None], c.components
+
+
+def test_trailing_seconds_shared_by_joined_buffs():
+    """「大量提高攻擊力以及降低1點防禦力，持續3秒」：「以及」斷開的兩個增益共用句尾秒數（Data：Berserker_9）。"""
+    c = compose("提升攻擊速度以及提升暴擊率，持續3秒", RS())
+    assert [x.get("EffectDurationTime") for x in c.components] == [3, 3], c.components
+
+
+def test_targets_skip_enhance_and_can_go_to_bonus():
+    """「最多三名，並位移到最遠距離」：目標數給傷害，位移寫進 Bonus（Data：Ranger_8、Swashbuckler_8）；強化那一列不拿目標數。"""
+    rules = rules_from_tables(WORDS + [
+        W("位移到最遠距離", "效果", "Lunge", "_TargetTo=Bonus"),
+        W("升級突刺", "效果", "EnhanceSkill", "Bonus=Rogue_1")], COMBOS)[0]
+    c = compose("造成傷害，最多三名，並位移到最遠距離", rules)
+    assert c.components[0]["TargetCount"] == 3 and c.components[1].get("Bonus") == "3", c.components
+    assert "TargetCount" not in c.components[1]
+    c = compose("升級突刺，對一名敵對目標造成傷害", rules)
+    assert "TargetCount" not in c.components[0] and c.components[1]["TargetCount"] == 1, c.components
+
+
+def test_equipment_goes_into_hit_trigger_condition_and():
+    """丙1（2026-12-14 使用者選 B）：命中觸發照標準把武器和命中都放 ConditionAND（Data：Shooter_9、Marksman_9、Marksman_11）；
+    格擋、受控這類觸發，武器只管觸發前面的效果（Data：Swashbuckler_7、Paladin_16）。"""
+    rules = rules_from_tables(WORDS + [
+        W("裝備弩時", "條件", "EquipWeapon_Crossbow", "_Scope=Equipment"),
+        W("命中的攻擊", "效果", "EventTrigger", "_ByAttack=MeleeATK=OnHit_MeleeDamage;RemoteATK=OnHit_RemoteDamage"),
+        W("擊退", "效果", "CrowdControl:Knockback"),
+        W("當格檔時", "效果", "EventTrigger", "ConditionOR+=OnBlock")], COMBOS)[0]
+    c = compose("裝備弩時，提升攻擊速度，命中的攻擊使目標擊退", rules, {"AdditionMode": "RemoteATK"})
+    assert kinds(c) == [("PassiveBuff", "AS"), ("EventTrigger", ""), ("CrowdControl", "Knockback")], kinds(c)
+    assert c.components[1].get("ConditionAND") == ["EquipWeapon_Crossbow", "OnHit_RemoteDamage"], c.components
+    assert "ConditionOR" not in c.components[1] and c.components[2]["ConditionOR"] == ["EquipWeapon_Crossbow"]
+    c = compose("裝備弩時，提升攻擊速度，當格檔時，造成傷害", rules)
+    assert c.components[0]["ConditionOR"] == ["EquipWeapon_Crossbow"], c.components
+    assert c.components[1]["ConditionOR"] == ["OnBlock"] and "ConditionAND" not in c.components[1]
+    assert "ConditionOR" not in c.components[2] and "ConditionAND" not in c.components[2]
+
+
+def test_repeat_copies_earlier_buffs_after_trigger():
+    """「提升10點防禦力以及120點最大生命值，戰鬥狀態中再稍微提升」：觸發後把前面的增益再加一次（Data：Berserker_8）。"""
+    rules = rules_from_tables(WORDS + [
+        W("{N}點", "點數"),
+        W("再稍微提升", "效果", "ContinuanceBuff", "_Repeat=1")], COMBOS)[0]
+    c = compose("提升10點攻擊速度以及提升5點暴擊率，戰鬥狀態中再稍微提升", rules)
+    assert kinds(c) == [("PassiveBuff", "AS"), ("PassiveBuff", "Crt"), ("EventTrigger", ""),
+                        ("ContinuanceBuff", "AS"), ("ContinuanceBuff", "Crt")], kinds(c)
+    assert [x.get("EffectValue") for x in c.components] == [10, 5, None, 10, 5], c.components
+    assert not c.unmatched and len(c.anchors) == 5
+    c = compose("提升10點攻擊速度以及提升5點暴擊率，戰鬥狀態中再稍微提升，持續5秒", rules)   # 從 Data 補上的秒數兩個都要
+    assert [x.get("EffectDurationTime") for x in c.components] == [None, None, None, 5, 5], c.components
+
+
+def test_placeholder_index_skips_bare_host():
+    """觸發前那一列空的 PassiveBuff 不算進佔位符的第幾個（Berserker_16 補數字後再組回）。"""
+    rules = rules_from_tables(WORDS + [
+        W("{N}點", "點數"), W("及", "忽略"),
+        W("持續戰鬥狀態中", "效果", "EventTrigger", "ConditionOR+=InCombatStatus_True,_Host=PassiveBuff")], COMBOS)[0]
+    c = compose("持續戰鬥狀態中，提升{10點:ContinuanceBuff}攻擊速度、{0.8點:ContinuanceBuff#2}暴擊率", rules)
+    assert [x.get("EffectValue") for x in c.components] == [None, None, 10, 0.8], c.components
+
+
+def test_slot_setting_moves_number_insert_position():
+    """數字要補在詞的中間（「…的技能會增加{30%}傷害」）：_Slot 指定插在哪段字後面。"""
+    rules = rules_from_tables(WORDS + [
+        W("使用指令出現的技能會增加傷害", "效果", "ComboSystem", "_Slot=會增加")], COMBOS)[0]
+    c = compose("使用指令出現的技能會增加傷害", rules)
+    assert kinds(c) == [("ComboSystem", "")] and c.anchors[0][0] == len("使用指令出現的技能會增加"), c.anchors
 
 
 def test_each_shares_number_with_every_effect_in_clause():
@@ -718,6 +877,20 @@ def test_repo_rules_file_loads_clean():
     assert errs == [], errs
     assert len(rules.words) > 100 and len(rules.combos) >= 5
 
+
+
+def test_numbers_in_condition_and_bonus_are_tracked_with_key():
+    """「30%機率」「無視30%防禦」的數字記成清單欄位裡的代碼：補得回說明、拆得出資料。"""
+    rules = rules_from_tables(WORDS + [
+        W("有{x}%機率", "條件", "Random_{x}", "_Scope=Effect"),
+        W("此傷害無視{x}%防禦", "效果", "Damage", "_OnDamage=IgnoreDEF_{x}"),
+        W("並回復{N}秒冷卻時間", "效果", "Damage", "_OnDamage=CDRefund_{N}")], COMBOS)[0]
+    c = compose("造成傷害，並有30%機率附帶緩速", rules)
+    n = next(n for n in c.numbers if n.display == "30%")
+    assert (n.comp, n.field, n.key) == (1, "ConditionOR", "Random"), c.numbers
+    c = compose("造成傷害，此傷害無視40%防禦，並回復2秒冷卻時間", rules)
+    got = {(n.display, n.comp, n.field, n.key) for n in c.numbers}
+    assert ("40%", 0, "Bonus", "IgnoreDEF") in got and ("2秒", 0, "Bonus", "CDRefund") in got, c.numbers
 
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]

@@ -251,7 +251,8 @@ class ComposeDialog(QDialog):
         if n_ph:
             master, comps = skill_data(ed.manager, ed.table_name, self.pk_value)
             new_raw = convert_intro(self.raw_intro, self.plan, self.comp_rows)
-            new_raw = sync_text(new_raw, master or {}, comps).text      # 沒勾的數值以 Data 為準
+            from .intro_sync import external_lookup
+            new_raw = sync_text(new_raw, master or {}, comps, external_lookup(ed.manager)).text   # 沒勾的數值以 Data 為準
             if write_intro(ed.manager, ed.table_name, self.intro_key, new_raw):
                 msg += f"、說明 {n_ph} 個數字換成佔位符"
             else:
