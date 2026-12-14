@@ -29,7 +29,7 @@ CHECK_COLOR = "#D97706"      # 琥珀：檢查、要處理的問題
 def register(api) -> None:
     api.add_action("說明公式化系統", _compose, when=_is_skill_table, icon="pencil", color=SYSTEM_COLOR,
                    tip="讀選取技能的說明文字，把看得出的組件和數字填進資料（只填空格），"
-                       "說明裡的數字改成會跟資料連動的寫法。\n清單多選（Ctrl／Shift）就是批次。視窗開著也能繼續編輯")
+                       "說明裡的數字改成會跟資料連動的寫法。\n視窗上方「處理範圍」可切換：這一招／清單多選／還沒有資料的技能（批次）。沒選技能也能開。視窗開著也能繼續編輯")
     api.add_action("說明公式化健檢", _reconcile, when=_is_skill_table, icon="note", color=CHECK_COLOR,
                    tip="整張表檢查：說明哪些句子看不懂、說明和資料哪裡不一致、哪些技能還沒有資料。\n視窗開著也能繼續編輯")
     from .intro_sync import on_cell_changed

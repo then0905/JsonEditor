@@ -268,11 +268,39 @@ def selected_targets(editor) -> list:
     return [idx] if idx is not None and idx in editor.df.index else []
 
 
+def unfilled_targets(editor, visible_only: bool) -> list:
+    """還沒有任何組件、但有說明文字的技能。visible_only＝只看左邊清單目前顯示的（分類、搜尋）。"""
+    shape = skill_shape(editor.manager, editor.table_name)
+    if shape is None:
+        return []
+    pk, sub, fk = shape
+    sdf = editor.manager.sub_tables.get(f"{editor.table_name}.{sub}")
+    has = set(sdf[fk].astype(str)) if sdf is not None else set()
+    if visible_only:
+        cl = getattr(editor, "_card_list", None)
+        if cl is None:
+            return []
+        idxs = [cl.item(r).data(Qt.UserRole) for r in range(cl.count()) if not cl.item(r).isHidden()]
+    else:
+        idxs = list(editor.df.index)
+    return [i for i in idxs if i in editor.df.index and norm_cell(editor.df.at[i, pk]) not in has
+            and intro_for(editor, i)[1]]
+
+
+# 處理範圍：(代號, 說明)
+SCOPES = (("one", "只處理左邊清單點到的那一招"),
+          ("picked", "左邊清單用 Ctrl／Shift 多選的技能"),
+          ("list_unfilled", "左邊清單目前顯示的（目前分類、搜尋結果）裡，還沒有任何組件的技能"),
+          ("all_unfilled", "整張表裡還沒有任何組件的技能"),
+          ("custom", "從健檢送過來的技能"))
+
+
 # ── 說明公式化系統 ────────────────────────────────────────────────────────
 class IntroSystemWindow(QDialog):
-    """說明 → 資料。選一招＝單招預覽；清單多選（或從健檢送來一批）＝批次。不擋編輯器。"""
+    """說明 → 資料。上方「處理範圍」切換單招／批次；沒選技能也能開。不擋編輯器。"""
 
-    def __init__(self, editor, rules, rule_errors=(), targets=None, rules_path: str | None = None):
+    def __init__(self, editor, rules, rule_errors=(), targets=None, rules_path: str | None = None,
+                 source: str = ""):
         H = _host(editor)
         super().__init__(editor)
         self.ed, self.H = editor, H
@@ -287,14 +315,44 @@ class IntroSystemWindow(QDialog):
         self._by_obj = {}
         self._skill_items = {}              # id(SkillPlan) → 批次的技能列
         self._seen_edits = edit_count()
+        self.scope = "one"
+        self._custom: list = []
+        self._custom_src = ""
         self.setWindowTitle("說明公式化系統")
         self.setStyleSheet(H.APP_QSS)
-        self.setMinimumSize(860, 640)
+        self.setMinimumSize(900, 660)
         self.setModal(False)
         self.setWindowFlag(Qt.WindowMinMaxButtonsHint, True)
 
         lo = QVBoxLayout(self)
         lo.setSpacing(8)
+        # 處理範圍：一眼看得到「可以批次」、每種範圍有幾招
+        srow = QHBoxLayout()
+        srow.setSpacing(6)
+        s_lbl = QLabel("處理範圍")
+        s_lbl.setStyleSheet(f"color:{C['txt']}; font-size:13px; font-weight:700; background:transparent;")
+        srow.addWidget(s_lbl)
+        self.scope_btns = {}
+        for key, tip in SCOPES:
+            b = H._mk_btn("", "ghost")
+            b.setCheckable(True)
+            b.setFixedHeight(32)
+            b.setAutoDefault(False)
+            b.setToolTip(tip)
+            b.setStyleSheet(f"QPushButton{{background:{C['panel']}; color:{C['txt']}; border:1px solid {C['border']};"
+                            f" border-radius:6px; padding:0 12px; font-size:12px;}}"
+                            f"QPushButton:hover{{border-color:{BLUE};}}"
+                            f"QPushButton:checked{{background:{BTN_BLUE}; color:white; border-color:{BTN_BLUE};}}"
+                            f"QPushButton:disabled{{color:#6B6B85; border-color:{C['border']};}}")
+            b.clicked.connect(lambda _=False, k=key: self.set_scope(k))
+            self.scope_btns[key] = b
+            srow.addWidget(b)
+        srow.addStretch(1)
+        b_refresh = _plain_btn(H, "重新整理", tip="用現在的資料和規則檔重算")
+        b_refresh.clicked.connect(lambda: self.set_scope(self.scope))
+        srow.addWidget(b_refresh)
+        lo.addLayout(srow)
+
         lo.addWidget(_banner(C, BLUE, BLUE_BG, "說明 → 資料",
                              "讀說明文字，把看得出的組件和數字填進 SkillData。"
                              f"<b style='color:{BLUE}'>只填空格</b>：已有的值不覆蓋、組件不刪。"))
@@ -306,13 +364,12 @@ class IntroSystemWindow(QDialog):
         self.target_lbl.setTextFormat(Qt.RichText)
         self.target_lbl.setStyleSheet(f"color:{C['txt']}; font-size:13px; background:transparent;")
         top.addWidget(self.target_lbl, 1)
-        b_empty = _plain_btn(H, "選取清單裡還沒有資料的技能",
-                             tip="在左邊清單（目前的分類、搜尋結果）選取所有還沒有組件的技能，一次批次處理")
-        b_refresh = _plain_btn(H, "重新整理", tip="用現在的資料和規則檔重算")
-        b_empty.clicked.connect(self.select_unfilled)
-        b_refresh.clicked.connect(lambda: self.refresh(self.targets, self.source))
-        top.addWidget(b_empty)
-        top.addWidget(b_refresh)
+        self.b_all = _plain_btn(H, "全部勾選", tip="批次裡每一招都勾")
+        self.b_none = _plain_btn(H, "全部取消", tip="批次裡每一招都不勾（再自己挑要的）")
+        self.b_all.clicked.connect(lambda: self.set_all_checked(True))
+        self.b_none.clicked.connect(lambda: self.set_all_checked(False))
+        top.addWidget(self.b_all)
+        top.addWidget(self.b_none)
         lo.addLayout(top)
 
         self.cap = _caption(C, "")
@@ -344,7 +401,8 @@ class IntroSystemWindow(QDialog):
         lo.addWidget(self.tree, 1)
 
         hint = QLabel("勾選的才會改。改完記得存檔（SkillData 和 SkillText）。"
-                      "這個視窗開著也能繼續點清單、改資料；選別的技能，這裡會跟著換。")
+                      "這個視窗開著也能繼續點清單、改資料：「這一招／清單多選」會跟著清單換；"
+                      "批次範圍不會被換掉，點清單裡批次中的技能會跳到那一招。")
         hint.setWordWrap(True)
         hint.setStyleSheet(f"color:{C['txt3']}; font-size:11px; background:transparent;")
         lo.addWidget(hint)
@@ -364,7 +422,7 @@ class IntroSystemWindow(QDialog):
         cl = getattr(editor, "_card_list", None)
         if cl is not None:
             cl.itemSelectionChanged.connect(self._follow_timer.start)   # 等編輯器先處理完選取
-        self.refresh(selected_targets(editor) if targets is None else targets)
+        self.open_for(targets, source)
 
     # ── 相容單招的寫法 ──
     @property
@@ -411,56 +469,129 @@ class IntroSystemWindow(QDialog):
         self._build_tree()
         self._show_current()
         self._update_count()
+        self._update_scope_btns()
+
+    # ── 處理範圍 ──
+    def _default_scope(self) -> str:
+        """沒指定時：清單多選→多選；點了一招→這一招；什麼都沒選→還沒有資料的技能（批次）。"""
+        ed = self.ed
+        if len(getattr(ed, "_multi_idxs", None) or []) >= 2:
+            return "picked"
+        if selected_targets(ed):
+            return "one"
+        if unfilled_targets(ed, True):
+            return "list_unfilled"
+        if unfilled_targets(ed, False):
+            return "all_unfilled"
+        return "one"
+
+    def _targets_for(self, scope: str) -> list:
+        ed = self.ed
+        if scope == "one":
+            idx = ed.current_master_idx
+            return [idx] if idx is not None and idx in ed.df.index else []
+        if scope == "picked":
+            return [i for i in (getattr(ed, "_multi_idxs", None) or []) if i in ed.df.index]
+        if scope == "list_unfilled":
+            return unfilled_targets(ed, True)
+        if scope == "all_unfilled":
+            return unfilled_targets(ed, False)
+        return [i for i in self._custom if i in ed.df.index]
+
+    def open_for(self, targets=None, source: str = "") -> None:
+        """targets 省略＝依清單選取自動挑範圍；一批（或有來源說明）＝「指定的技能」範圍。"""
+        if targets is None:
+            self.set_scope(self._default_scope())
+        elif len(targets) > 1 or source:
+            self._custom, self._custom_src = list(targets), source or "指定的技能"
+            self.scope = "custom"
+            self.refresh(targets, self._custom_src)
+        else:
+            self.scope = "one"
+            self.refresh(targets)
+
+    def set_scope(self, scope: str) -> None:
+        self.scope = scope
+        self.refresh(self._targets_for(scope), self._custom_src if scope == "custom" else "")
+
+    def _update_scope_btns(self):
+        ed = self.ed
+        one = self._targets_for("one")
+        pk = skill_shape(ed.manager, ed.table_name)[0]
+        n_pick = len(self._targets_for("picked"))
+        n_list = len(unfilled_targets(ed, True))
+        n_all = len(unfilled_targets(ed, False))
+        texts = {
+            "one": f"這一招：{norm_cell(ed.df.at[one[0], pk])}" if one else "這一招（清單點一招）",
+            "picked": f"清單多選的 {n_pick} 招" if n_pick >= 2 else "清單多選（Ctrl／Shift）",
+            "list_unfilled": f"清單裡還沒有資料的 {n_list} 招",
+            "all_unfilled": f"整張表還沒有資料的 {n_all} 招",
+            "custom": f"{self._custom_src}：{len(self._custom)} 招",
+        }
+        enabled = {"one": bool(one) or self.scope == "one", "picked": n_pick >= 2,
+                   "list_unfilled": n_list > 0, "all_unfilled": n_all > 0, "custom": bool(self._custom)}
+        for key, b in self.scope_btns.items():
+            b.setText(texts[key])
+            b.setEnabled(enabled[key] or key == self.scope)
+            b.setChecked(key == self.scope)
+        self.scope_btns["custom"].setVisible(bool(self._custom))
+        self.b_all.setVisible(self.batch)
+        self.b_none.setVisible(self.batch)
 
     def follow_selection(self):
+        """「這一招／清單多選」跟著清單換；批次範圍不換，點到批次裡的技能就跳過去。"""
         if not self.isVisible():
             return
-        t = selected_targets(self.ed)
-        if t and t != self.targets:
-            self.refresh(t)
+        ed = self.ed
+        if self.scope in ("one", "picked"):
+            scope = "picked" if len(getattr(ed, "_multi_idxs", None) or []) >= 2 else "one"
+            t = self._targets_for(scope)
+            if t and (scope != self.scope or t != self.targets):
+                self.scope = scope
+                self.refresh(t)
+                return
+        else:
+            idx = ed.current_master_idx
+            for sp in self.plans:
+                if sp.idx == idx:
+                    head = self._skill_items.get(id(sp))
+                    if head is not None:
+                        self.tree.setCurrentItem(head)
+                        self.tree.scrollToItem(head)
+                    self.current = sp
+                    self._show_current()
+                    break
+        self._update_scope_btns()
 
     def changeEvent(self, ev):
         super().changeEvent(ev)
         if ev.type() == QEvent.ActivationChange and self.isActiveWindow() and edit_count() != self._seen_edits:
             self.refresh(self.targets, self.source)     # 視窗開著時資料被改過 → 回來時重算
 
-    def select_unfilled(self):
-        """在清單選取所有還沒有組件的技能（只看清單目前顯示的）。"""
-        ed = self.ed
-        cl = getattr(ed, "_card_list", None)
-        shape = skill_shape(ed.manager, ed.table_name)
-        if cl is None or shape is None:
-            return
-        pk, sub, fk = shape
-        sdf = ed.manager.sub_tables[f"{ed.table_name}.{sub}"]
-        has = set(sdf[fk].astype(str))
-        items = [cl.item(r) for r in range(cl.count())]
-        want = [it for it in items if not it.isHidden() and it.data(Qt.UserRole) in ed.df.index
-                and norm_cell(ed.df.at[it.data(Qt.UserRole), pk]) not in has]
-        if not want:
-            ed.status_message.emit("清單裡沒有還沒填資料的技能", self.H._C["yellow"])
-            return
-        cl.blockSignals(True)
-        cl.clearSelection()
-        for it in want:
-            it.setSelected(True)
-        cl.blockSignals(False)
-        ed._on_selection_changed()
-        self.refresh([it.data(Qt.UserRole) for it in want], "清單裡還沒有資料的技能")
+    def set_all_checked(self, on: bool) -> None:
+        """批次：每一招（有東西可改的）全勾／全不勾。"""
+        self.tree.blockSignals(True)
+        for sp in self.plans:
+            head = self._skill_items.get(id(sp))
+            if head is not None and sp.plan.count():
+                head.setCheckState(0, Qt.Checked if on else Qt.Unchecked)
+        self.tree.blockSignals(False)
+        self._update_count()
 
     # ── 畫面 ──
     def _target_text(self) -> str:
         C = self.H._C
         if not self.targets:
-            return f"<span style='color:{C['txt2']}'>在左邊清單選一招技能（Ctrl／Shift 多選＝批次）</span>"
+            return (f"<span style='color:{AMBER}'>還沒選技能：在左邊清單點一招，"
+                    f"或在上面「處理範圍」選一個批次範圍</span>")
         if not self.batch:
             sp = self.current
             sid = sp.pk_value if sp else (self.no_intro[0] if self.no_intro else "")
             nm = f"　{html.escape(sp.name)}" if sp and sp.name else ""
-            return f"處理：<b style='color:{BLUE}'>{html.escape(sid)}</b>{nm}　<span style='color:{C['txt3']}'>（跟著清單的選取）</span>"
-        src = html.escape(self.source or "清單多選")
+            return (f"處理：<b style='color:{BLUE}'>{html.escape(sid)}</b>{nm}　"
+                    f"<span style='color:{C['txt3']}'>要一次處理很多招 → 上面選批次範圍</span>")
         return (f"<b style='color:{BLUE}'>批次 {len(self.targets)} 招</b>"
-                f"　<span style='color:{C['txt3']}'>來源：{src}　點下面的技能可看它的說明拆解</span>")
+                f"　<span style='color:{C['txt3']}'>點下面的技能看它的說明拆解；每招可以勾或不勾</span>")
 
     def _show_current(self):
         C = self.H._C
@@ -671,31 +802,24 @@ class IntroSystemWindow(QDialog):
 
 
 def open_compose(editor, targets=None, source: str = "") -> "IntroSystemWindow | None":
-    """開（或叫回）說明公式化系統。targets 省略＝清單目前的選取。"""
+    """開（或叫回）說明公式化系統。targets 省略＝依清單選取自動挑範圍；沒選也開得起來。"""
     H = _host(editor)
     editor.flush_pending_edits()
     tg = selected_targets(editor) if targets is None else targets
-    if not tg:
-        editor.status_message.emit("先在清單選技能（Ctrl／Shift 多選＝批次），再按「說明公式化系統」", H._C["yellow"])
-        return None
     if len(tg) == 1 and not intro_for(editor, tg[0])[1]:
         key = intro_for(editor, tg[0])[0]
         editor.status_message.emit(f"讀不到說明文字（Intro：{key or '空白'}）", H._C["yellow"])
-        return None
     path = ensure_rules_path(editor, editor.manager)
     if not path:
         return None
     win = getattr(editor, "_hlo_system", None)
     if win is None:
         rules, errs = load_rules(path)
-        win = IntroSystemWindow(editor, rules, errs, targets=tg, rules_path=path)
+        win = IntroSystemWindow(editor, rules, errs, targets=targets, rules_path=path, source=source)
         editor._hlo_system = win            # 保住參照，非模態視窗才不會被回收
     else:
         win.rules_path = path
-        win.refresh(tg, source)
-    if source:
-        win.source = source
-        win.target_lbl.setText(win._target_text())
+        win.open_for(targets, source)
     win.show()
     win.raise_()
     win.activateWindow()

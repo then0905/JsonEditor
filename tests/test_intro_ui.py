@@ -176,13 +176,16 @@ def _editor(skills, texts, select="A"):
     return ed, msgs
 
 
-def test_compose_no_selection_message():
+def test_compose_no_selection_still_opens_window():
+    # 沒選技能也要開得起來（之前會擋住、只跳一行提示，使用者不知道怎麼批次）
     ed, msgs = _editor([skill("A", [comp("A", "Damage")])], {"TM_A_Intro": "造成傷害"}, select=None)
     ed.current_master_idx = None
     before = len(ed.manager.sub_tables[SUB])
-    intro_ui.open_compose(ed)
-    assert any("先在清單選技能" in m for m in msgs)
+    win = intro_ui.open_compose(ed)
+    assert win is not None and win.plans == [] and win.scope == "one"
+    assert "選" in win.target_lbl.text()                       # 告訴使用者下一步
     assert len(ed.manager.sub_tables[SUB]) == before and not ed.manager.dirty
+    win.close()
 
 
 def test_compose_blank_intro_message():
@@ -514,15 +517,84 @@ def test_system_window_follows_list_selection():
     win.close()
 
 
-def test_system_select_unfilled_picks_skills_without_components():
-    ed, _ = _editor([skill("A", [comp("A", "Damage")]), skill("B", []), skill("C", [])],
-                    {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害", "TM_C_Intro": "造成傷害"})
+def _three(select="A"):
+    return _editor([skill("A", [comp("A", "Damage")]), skill("B", []), skill("C", [])],
+                   {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害", "TM_C_Intro": "造成傷害"}, select=select)
+
+
+def _idx(ed, key):
+    return int(ed.df.index[ed.df["SkillID"].astype(str) == key][0])
+
+
+def test_system_opens_on_unfilled_batch_without_selection():
+    ed, _ = _three(select=None)
+    ed.current_master_idx = None
+    win = intro_ui.open_compose(ed)
+    assert win.scope in ("list_unfilled", "all_unfilled")
+    assert win.batch and [sp.pk_value for sp in win.plans] == ["B", "C"]
+    win.close()
+
+
+def test_system_scope_buttons_switch_between_one_and_batch():
+    ed, _ = _three()
+    win = intro_ui.open_compose(ed)
+    assert win.scope == "one" and win.pk_value == "A" and not win.batch
+    assert "2" in win.scope_btns["all_unfilled"].text()          # 按鈕上就看得到有幾招
+    win.set_scope("all_unfilled")
+    assert win.scope_btns["all_unfilled"].isChecked() and not win.scope_btns["one"].isChecked()
+    assert win.batch and [sp.pk_value for sp in win.plans] == ["B", "C"]
+    win.set_scope("one")
+    assert not win.batch and win.pk_value == "A"
+    win.close()
+
+
+def test_system_picked_scope_needs_multi_select():
+    ed, _ = _three()
+    win = intro_ui.open_compose(ed)
+    assert not win.scope_btns["picked"].isEnabled()              # 沒多選時是灰的，提示要 Ctrl／Shift
+    ed._enter_multi([_idx(ed, "A"), _idx(ed, "C")])
+    win.follow_selection()
+    assert win.scope == "picked" and [sp.pk_value for sp in win.plans] == ["A", "C"]
+    assert win.scope_btns["picked"].isEnabled() and "2" in win.scope_btns["picked"].text()
+    win.close()
+
+
+def test_system_list_unfilled_scope_uses_visible_list_only():
+    ed, _ = _three()
     ed.current_cls_val = M._ALL_GROUPS          # 清單顯示（全部）
     ed._load_item_list()
-    win = intro_ui.IntroSystemWindow(ed, UI_RULES(), [])
-    win.select_unfilled()
-    assert win.batch and [sp.pk_value for sp in win.plans] == ["B", "C"]
-    assert sorted(ed._multi_idxs or []) == sorted(sp.idx for sp in win.plans)
+    cl = ed._card_list
+    for r in range(cl.count()):
+        if cl.item(r).data(Qt.UserRole) == _idx(ed, "C"):
+            cl.item(r).setHidden(True)          # 像被搜尋／分類濾掉
+    win = intro_ui.open_compose(ed)
+    win.set_scope("list_unfilled")
+    assert [sp.pk_value for sp in win.plans] == ["B"]
+    win.set_scope("all_unfilled")
+    assert [sp.pk_value for sp in win.plans] == ["B", "C"]
+    win.close()
+
+
+def test_system_batch_keeps_scope_when_clicking_list():
+    ed, _ = _three()
+    win = intro_ui.open_compose(ed)
+    win.set_scope("all_unfilled")
+    ed._load_editor(_idx(ed, "C"))
+    win.follow_selection()
+    assert win.scope == "all_unfilled" and [sp.pk_value for sp in win.plans] == ["B", "C"]
+    assert win.current.pk_value == "C"                          # 點清單＝跳到批次裡那一招
+    win.close()
+
+
+def test_system_check_all_and_none():
+    ed, _ = _three()
+    win = intro_ui.open_compose(ed)
+    win.set_scope("all_unfilled")
+    win.set_all_checked(False)
+    assert not win.b_ok.isEnabled() and win.count() == 0
+    win.set_all_checked(True)
+    assert win.b_ok.text().startswith("套用（2 招")
+    win.close()
 
 
 def test_reconcile_send_drafts_opens_batch_and_windows_are_modeless():
