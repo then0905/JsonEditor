@@ -4075,6 +4075,42 @@
       "Note": "格擋率一個數字就是 1%（15＝15%，遊戲用 Random.value*100 < BlockRate；使用者 2026-12-15）：提升{15:…}%格擋"
     },
     {
+      "Component": "PassiveBuff",
+      "AddType": "Value",
+      "Status": "Crt",
+      "Field": "EffectValue",
+      "Unit": "百分點",
+      "Position": "名稱前",
+      "Note": "暴擊率一個數字就是 1%（12＝12%，遊戲用 Random.value*100 < 暴擊率；使用者 2026-12-16）：提升{12:…}%暴擊率"
+    },
+    {
+      "Component": "ContinuanceBuff",
+      "AddType": "Value",
+      "Status": "Crt",
+      "Field": "EffectValue",
+      "Unit": "百分點",
+      "Position": "名稱前",
+      "Note": "暴擊率一個數字就是 1%（12＝12%，遊戲用 Random.value*100 < 暴擊率；使用者 2026-12-16）：提升{12:…}%暴擊率"
+    },
+    {
+      "Component": "PassiveBuff",
+      "AddType": "Value",
+      "Status": "DisorderResistance",
+      "Field": "EffectValue",
+      "Unit": "百分點",
+      "Position": "名稱前",
+      "Note": "異常抗性一個數字就是 1%（5＝縮短 5%，遊戲用 ÷100；使用者 2026-12-16）：提升{5:…}%異常抗性"
+    },
+    {
+      "Component": "ContinuanceBuff",
+      "AddType": "Value",
+      "Status": "DisorderResistance",
+      "Field": "EffectValue",
+      "Unit": "百分點",
+      "Position": "名稱前",
+      "Note": "異常抗性一個數字就是 1%（5＝縮短 5%，遊戲用 ÷100；使用者 2026-12-16）：提升{5:…}%異常抗性"
+    },
+    {
       "Component": "ContinuanceBuff",
       "AddType": "Rate",
       "Field": "EffectValue",

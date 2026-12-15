@@ -228,7 +228,7 @@
 | Damage | * | EffectValue | % | 名稱前 | 造成`{110%:Damage}`近距離物理傷害 |
 | PassiveBuff | Rate | EffectValue | % | 名稱前 | 提升`{25%:PassiveBuff}`最大生命值 |
 | PassiveBuff | Value | EffectValue | 點 | 名稱前 | 提升`{8點:PassiveBuff}`近距離命中 |
-| PassiveBuff | Value（Status＝BlockRate） | EffectValue | 百分點 | 名稱前 | 提升`{15:PassiveBuff#2.EffectValue}%`格擋（格擋率一個數字就是 1%；ContinuanceBuff 也有一列） |
+| PassiveBuff | Value（Status＝BlockRate） | EffectValue | 百分點 | 名稱前 | 提升`{15:PassiveBuff#2.EffectValue}%`格擋（格擋率一個數字就是 1%；ContinuanceBuff 也有一列。暴擊率 Crt、異常抗性 DisorderResistance 同樣各有兩列，12-16 加） |
 | Debuff | * | EffectDurationTime | 秒 | 句尾 | …並附帶出血，持續`{5秒:Debuff}` |
 | PersistentZone | * | EffectDurationTime | 秒 | 句尾 | 對指定區域射出大批的箭矢，持續`{5秒:PersistentZone}` |
 | * | * | ConditionOR.Random | % | 指定字前（機率） | 並有`{30%:Debuff.ConditionOR.Random}`機率造成致盲 |

@@ -416,6 +416,18 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(r.text, "造成{140%:Damage}傷害並擊退目標{5.4距離:CrowdControl.EffectValue}")
         self.assertEqual(parse(r.text).components[1].get("EffectValue"), 5.4)
 
+    def test_percent_point_statuses_write_percent(self):
+        """格擋、暴擊率、異常抗性：資料存 Value、1 就是 1%，說明寫 %（使用者 12-15、12-16 確認）。"""
+        self.assertEqual(RULES.percent_points(), frozenset({"BlockRate", "Crt", "DisorderResistance"}))
+        for cid, st, word in [("PassiveBuff", "Crt", "暴擊率"), ("ContinuanceBuff", "Crt", "暴擊率"),
+                              ("ContinuanceBuff", "DisorderResistance", "異常抗性")]:
+            comps = [{"SkillComponentID": cid, "InfluenceStatus": st, "AddType": "Value", "EffectValue": 12}]
+            pre = "180秒內，" if cid == "ContinuanceBuff" else ""          # 持續型要寫秒數才組得出來
+            r = fill_intro(f"{pre}提升{word}", {}, comps, RULES)
+            self.assertIn(f"提升{{12:{cid}.EffectValue}}%{word}", r.text)
+        comps = [{"SkillComponentID": "PassiveBuff", "InfluenceStatus": "Avoid", "AddType": "Value", "EffectValue": 12}]
+        self.assertEqual(fill_intro("提升迴避值", {}, comps, RULES).text, "提升{12點:PassiveBuff}迴避值")   # 迴避是點數
+
     def test_threat_and_trail_speed_get_numbers(self):
         comps = [{"SkillComponentID": "Health", "EffectValue": 1.25},
                  {"SkillComponentID": "Utility", "InfluenceStatus": "Threat", "AddType": "Value", "EffectValue": 10}]
