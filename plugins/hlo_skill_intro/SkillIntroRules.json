@@ -1761,15 +1761,15 @@
       "Word": "提升刺擊的傷害",
       "Kind": "效果",
       "Value": "EnhanceSkill+PassiveBuff:EffectValue",
-      "Extra": "Bonus=Praetorian_1,EffectReceive=-1",
-      "Note": "照標準職業 Data（2026-12-14）：Praetorian_8（強化刺擊＋傷害加成）"
+      "Extra": "Bonus=Praetorian_1,EffectReceive=-1,_Slot=提升刺擊的傷害",
+      "Note": "照標準職業 Data（2026-12-14）：Praetorian_8（強化刺擊＋傷害加成）；補數字時插在「提升刺擊的傷害」後面（2026-12-15）"
     },
     {
       "Word": "提升刺擊的距離",
       "Kind": "效果",
       "Value": "EnhanceSkill+PassiveBuff:Distance",
-      "Extra": "Bonus=Praetorian_1",
-      "Note": "照標準職業 Data（2026-12-14）：Praetorian_13（強化刺擊＋距離）"
+      "Extra": "Bonus=Praetorian_1,_Slot=提升刺擊的距離",
+      "Note": "照標準職業 Data（2026-12-14）：Praetorian_13（強化刺擊＋距離）；補數字時插在「提升刺擊的距離」後面（2026-12-15）"
     },
     {
       "Word": "使用刺擊的傷害及效果",
@@ -1831,8 +1831,8 @@
       "Word": "被視為死亡生物",
       "Kind": "效果",
       "Value": "Debuff:Lichform",
-      "Extra": "",
-      "Note": ""
+      "Extra": "_Slot=-",
+      "Note": "補數字時不插（放哪都不通順，留給人寫）（2026-12-15）"
     },
     {
       "Word": "自己的分身",
@@ -2246,6 +2246,13 @@
       "Value": "",
       "Extra": "",
       "Note": ""
+    },
+    {
+      "Word": "一小段距離",
+      "Kind": "程度",
+      "Value": "",
+      "Extra": "",
+      "Note": "擊退後面的「一小段距離」：補了距離數字就換掉（Mage_4，2026-12-15）"
     },
     {
       "Word": "龍鱗狀態才可以施放",
@@ -2734,8 +2741,8 @@
       "Word": "有機率格檔傷害",
       "Kind": "效果",
       "Value": "PassiveBuff:BlockRate",
-      "Extra": "",
-      "Note": ""
+      "Extra": "_Slot=-",
+      "Note": "補數字時不插（放哪都不通順，留給人寫）（2026-12-15）"
     },
     {
       "Word": "選擇{N}項信仰技能",
@@ -2769,8 +2776,8 @@
       "Word": "對方只看的見自己",
       "Kind": "效果",
       "Value": "Debuff:Blackout",
-      "Extra": "Bonus=self",
-      "Note": ""
+      "Extra": "Bonus=self,_Slot=-",
+      "Note": "補數字時不插（放哪都不通順，留給人寫）（2026-12-15）"
     },
     {
       "Word": "恢復自己的生命",
@@ -3252,8 +3259,8 @@
       "Word": "若對方有任何負面狀態的話傷害再提升",
       "Kind": "效果",
       "Value": "Damage",
-      "Extra": "ConditionOR+=TargetHas_Debuff",
-      "Note": "Data 已有代碼（2026-12-13 補）"
+      "Extra": "ConditionOR+=TargetHas_Debuff,_Slot=傷害再提升",
+      "Note": "Data 已有代碼（2026-12-13 補）；補數字時插在「傷害再提升」後面（2026-12-15）"
     },
     {
       "Word": "若目標身上有控制狀態",
@@ -3280,8 +3287,8 @@
       "Word": "將傷害擴散至",
       "Kind": "效果",
       "Value": "Damage",
-      "Extra": "",
-      "Note": "Data 已有代碼（2026-12-13 補）；Assassin_10"
+      "Extra": "_Slot=將",
+      "Note": "Data 已有代碼（2026-12-13 補）；Assassin_10；補數字時插在「將」後面（2026-12-15）"
     },
     {
       "Word": "攻擊血量小於最大值一半的目標",
@@ -3378,8 +3385,8 @@
       "Word": "降低接下來受到會造成控制狀態效果",
       "Kind": "效果",
       "Value": "PassiveBuff:ReduceCCTime",
-      "Extra": "",
-      "Note": "Data 已有代碼（2026-12-13 補）"
+      "Extra": "_Slot=降低",
+      "Note": "Data 已有代碼（2026-12-13 補）；補數字時插在「降低」後面（2026-12-15）"
     },
     {
       "Word": "並無法受到任何回復血量效果",
@@ -3532,8 +3539,8 @@
       "Word": "獲得所有信仰的增益效果",
       "Kind": "效果",
       "Value": "PassiveBuff:FaithSlot",
-      "Extra": "AddType=Value",
-      "Note": "照標準職業 Data（2026-12-14）：Chaser_18"
+      "Extra": "AddType=Value,_Slot=-",
+      "Note": "照標準職業 Data（2026-12-14）：Chaser_18；補數字時不插（放哪都不通順，留給人寫）（2026-12-15）"
     },
     {
       "Word": "爆炸傷害",
@@ -3560,8 +3567,8 @@
       "Word": "任何負面狀態的目標造成額外傷害",
       "Kind": "效果",
       "Value": "PassiveBuff:IncreaseDmg",
-      "Extra": "ConditionOR+=TargetHas_Debuff",
-      "Note": "照標準職業 Data（2026-12-14）：Assassin_4"
+      "Extra": "ConditionOR+=TargetHas_Debuff,_Slot=造成",
+      "Note": "照標準職業 Data（2026-12-14）：Assassin_4；補數字時插在「造成」後面（2026-12-15）"
     },
     {
       "Word": "降低在煙霧中友軍受到的攻擊命中率",
@@ -3728,8 +3735,8 @@
       "Word": "擊向",
       "Kind": "效果",
       "Value": "Damage",
-      "Extra": "",
-      "Note": "照標準職業 Data（2026-12-14）：Praetorian_15（投擲單手劍擊向…）"
+      "Extra": "_Slot=-",
+      "Note": "照標準職業 Data（2026-12-14）：Praetorian_15（投擲單手劍擊向…）；補數字時不插（放哪都不通順，留給人寫）（2026-12-15）"
     },
     {
       "Word": "若隊友受到重傷(一個傷害量大於其最大生命值{x}%的傷害)",
@@ -3756,8 +3763,8 @@
       "Word": "數值越高傷害範圍越高",
       "Kind": "效果",
       "Value": "AdditiveBuff:IncreaseMeleeDistance",
-      "Extra": "AddType=Value",
-      "Note": "照標準職業 Data（2026-12-14）：Berserker_6"
+      "Extra": "AddType=Value,_Slot=-",
+      "Note": "照標準職業 Data（2026-12-14）：Berserker_6；補數字時不插（放哪都不通順，留給人寫）（2026-12-15）"
     },
     {
       "Word": "最高值{N}",
@@ -4050,6 +4057,24 @@
       "Note": "提升8點近距離物理命中"
     },
     {
+      "Component": "PassiveBuff",
+      "AddType": "Value",
+      "Status": "BlockRate",
+      "Field": "EffectValue",
+      "Unit": "百分點",
+      "Position": "名稱前",
+      "Note": "格擋率一個數字就是 1%（15＝15%，遊戲用 Random.value*100 < BlockRate；使用者 2026-12-15）：提升{15:…}%格擋"
+    },
+    {
+      "Component": "ContinuanceBuff",
+      "AddType": "Value",
+      "Status": "BlockRate",
+      "Field": "EffectValue",
+      "Unit": "百分點",
+      "Position": "名稱前",
+      "Note": "格擋率一個數字就是 1%（15＝15%，遊戲用 Random.value*100 < BlockRate；使用者 2026-12-15）：提升{15:…}%格擋"
+    },
+    {
       "Component": "ContinuanceBuff",
       "AddType": "Rate",
       "Field": "EffectValue",
@@ -4181,9 +4206,10 @@
       "Component": "CrowdControl",
       "AddType": "*",
       "Field": "EffectValue",
-      "Unit": "",
+      "Unit": "距離",
       "Position": "名稱後",
-      "Note": "只有擊退讀 EffectValue（距離）；其他控制是 0 不補。擊退5.4"
+      "Anchor": "目標",
+      "Note": "只有擊退讀 EffectValue（距離）；其他控制是 0 不補。擊退目標5.4距離（使用者 2026-12-15）"
     },
     {
       "Component": "Utility",

@@ -32,7 +32,9 @@ SENTENCES_TABLE = "補句範本"
 EXTERNALS_TABLE = "外部數值"
 REVIEW_SCOPES = {"Clause": "本句", "Sentence": "句子（句首到本句）", "Before": "前文（本句之前的全文）",
                  "After": "後文（本句開頭到結尾）", "Whole": "全文"}
-FILL_UNITS = {"%": 100.0, "點": 1.0, "秒": 1.0, "": 1.0}   # 空白＝只寫數字（筆記「灼傷x」「擊退x」）
+FILL_UNITS = {"%": 100.0, "點": 1.0, "秒": 1.0, "距離": 1.0, "百分點": 1.0, "": 1.0}
+# 空白＝只寫數字（筆記「灼傷x」）；距離＝擊退x距離；百分點＝原值就是百分比（格擋率 15＝15%）：{15:…}% ，% 寫在括號外
+PERCENT_POINT = "百分點"
 FILL_POSITIONS = ("名稱前", "名稱後", "句尾", "指定字前")
 NEEDS_REWRITE = "要改寫"
 ACTION = "動作"
@@ -178,6 +180,7 @@ class FillRule:
     unit: str               # % ／ 點 ／ 秒
     position: str           # 名稱前 ／ 句尾（句尾寫成「，持續N秒」）／ 指定字前（插在 anchor 那段字前面）
     anchor: str = ""        # 指定字前：例「機率」→「有{30%}機率」
+    status: str = "*"       # InfluenceStatus；* ＝不限（單位「百分點」一定要指定狀態，例 BlockRate）
 
 
 @dataclass
@@ -189,6 +192,10 @@ class RuleSet:
     reviews: list["ReviewRule"] = field(default_factory=list)
     sentences: list["SentenceRule"] = field(default_factory=list)
     externals: list["ExternalSource"] = field(default_factory=list)
+
+    def percent_points(self) -> frozenset:
+        """數值寫法裡單位是「百分點」的狀態：說明寫 15% 就是資料的 15（不是 0.15）。"""
+        return frozenset(f.status for f in self.fills if f.unit == PERCENT_POINT)
 
 
 @dataclass
@@ -296,6 +303,8 @@ class Composed:
     assumed: set = field(default_factory=set)   # (組件序號, 欄位)：規則預設值（詞的 Extra），不是說明寫的
     clauses: list[Clause] = field(default_factory=list)
     anchors: list[tuple] = field(default_factory=list)   # 每個組件的 (名稱前位置, 句尾位置, 要被數字取代的程度詞 [(起,迄)], 名稱後位置)
+    no_fill: set = field(default_factory=set)   # id(組件)：詞的 _Slot=-，從 Data 補數字時不插在名稱旁（句尾秒數照補）
+    percent_points: frozenset = frozenset()     # 單位「百分點」的狀態（格擋率）：說明的 15% 就是資料 15
 
 
 # ── 讀規則 ───────────────────────────────────────────────────────────────
@@ -338,7 +347,14 @@ def _word_from_row(i: int, row: dict) -> Word:
         word.regex = re.compile(prefix + (r"[ \t]*" if prefix else "") +
                                 f"({_NUM_RX})" + (r"[ \t]*" if suffix else "") + suffix)
     else:
-        word.regex = re.compile(re.escape(w))
+        slot = next((str(v) for k, _op, v in word.extra if k == "_Slot"), "")
+        cut = w.find(slot) + len(slot) if slot and slot != "-" and slot in w else -1
+        if 0 < cut < len(w):
+            # 補數字插在詞中間（「降低{75%}接下來…」）：拆回時那個數字不能讓詞認不出來
+            word.regex = re.compile(re.escape(w[:cut]) + r"(?:[ \t]*\d+(?:\.\d+)?[ \t]*(?:[%％點秒]|距離)?[ \t]*)?"
+                                    + re.escape(w[cut:]))
+        else:
+            word.regex = re.compile(re.escape(w))
     return word
 
 
@@ -440,7 +456,10 @@ def _fill_from_row(row: dict) -> FillRule:
     anchor = _s(row.get("Anchor"))
     if pos == "指定字前" and not anchor:
         raise ValueError("Position 是「指定字前」時 Anchor 要填（例 機率）")
-    return FillRule(comp, _s(row.get("AddType")) or "*", field_, unit, pos, anchor)
+    status = _s(row.get("Status")) or "*"
+    if unit == PERCENT_POINT and status == "*":
+        raise ValueError("Unit 是「百分點」時 Status 要填（例 BlockRate）")
+    return FillRule(comp, _s(row.get("AddType")) or "*", field_, unit, pos, anchor, status)
 
 
 def _literal_len(w: Word) -> int:
@@ -806,8 +825,14 @@ def _placeholder_owner(t, phs, earlier: list[dict], made):
     return hit if hit is not None and any(m[1] is hit for m in made) else None
 
 
-def _set_value(comp, t, toks, made):
-    value = t.number
+def _is_percent_point(comp, t, pct) -> bool:
+    return (getattr(t, "word", None) is not None and t.kind == "百分比" and comp is not None
+            and comp.get("InfluenceStatus") in pct)
+
+
+def _set_value(comp, t, toks, made, pct=frozenset()):
+    point = _is_percent_point(comp, t, pct)
+    value = _num_out(t.number * 100) if point else t.number     # 格擋率「15%」＝資料 15、AddType Value
     if comp["SkillComponentID"] in _BUFFS:
         # 降低「自己的屬性」是負值；減傷率、縮短受控時間本身仍是正值。
         if comp.get("InfluenceStatus") not in {"ReduceDmg", "ReduceCCTime", "DisorderResistance", "DamageReduction"}:
@@ -818,9 +843,9 @@ def _set_value(comp, t, toks, made):
             if action and action.word.word in _LOWER:
                 value = -value
         if comp.get("InfluenceStatus") not in {"MagicImmune", "DisorderResistance", "ReduceDmg", "ReduceCCTime"}:
-            comp["AddType"] = "Value" if t.kind == "點數" else "Rate"
+            comp["AddType"] = "Value" if t.kind == "點數" or point else "Rate"
     elif comp["SkillComponentID"] == "Debuff":
-        comp["AddType"] = "Value" if t.kind == "點數" else "Rate"
+        comp["AddType"] = "Value" if t.kind == "點數" or point else "Rate"
     comp["EffectValue"] = value
 
 
@@ -975,7 +1000,7 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
     """→ (組出結果, 「升級」替換之前組出的組件 ID)。"""
     original, _phs = strip_placeholders(text or "")
     text, sentence_hits = _mask_sentences(original, rules.sentences)    # 補句範本的句子另外處理，不拆詞
-    c = Composed(text=text, placeholders=_phs)
+    c = Composed(text=text, placeholders=_phs, percent_points=rules.percent_points())
     pending: list[tuple[Token, dict | None, str]] = []      # (數字詞, 組件或 None＝技能, 欄位)
     skill_mods: list[Token] = []
     targets: list[tuple[int, Token]] = []                     # (第幾句, 目標詞)
@@ -1136,6 +1161,8 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                 if slot and slot in text[t.start:t.end]:
                     # 從 Data 補數字時插在詞中間（「…的技能會增加{30%}傷害」）
                     anchor = (t.start + text[t.start:t.end].index(slot) + len(slot), [])
+                if slot == "-":
+                    c.no_fill.add(id(comp))     # 數字放哪都不通順（「目標被視為死亡生物」）：留給人寫
                 if meta.get("_Host"):
                     # 「當格檔時」：觸發前面多一列沒有數值的組件（Praetorian_12、Berserker_16、Paladin_16）
                     host = _new_comp(str(meta["_Host"]))
@@ -1145,6 +1172,8 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                 for extra_part in parts[1:]:
                     x = _new_comp(extra_part)
                     meta_of[id(x)] = {}
+                    if slot == "-":
+                        c.no_fill.add(id(x))
                     made.append([(t.start, t.end), x, t.word.word, anchor])
             made.sort(key=lambda m: m[0])
             if made and real and real[0].kind == ENEMY and re.search(r"受到|所受", body):
@@ -1189,7 +1218,7 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                 elif t.kind in ("百分比", "點數", "秒") and near is None:
                     orphans.append(t)           # 數字沒有主人：這句若也沒組出東西，要列沒認出
                 elif t.kind in ("百分比", "點數") and near is not None:
-                    _set_value(near, t, toks, made)
+                    _set_value(near, t, toks, made, c.percent_points)
                     group = [m[1] for m in made]
                     if (len(group) > 1 and all(x["SkillComponentID"] == "Debuff" for x in group)
                             and sum(q.kind in ("百分比", "點數") for q in real) == 1
@@ -1197,12 +1226,12 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                             and any(q.word.word in _LOWER for q in real)
                             and not re.search("並|附加|附帶", body.lstrip("並"))):
                         for x in group:
-                            _set_value(x, t, toks, made)
+                            _set_value(x, t, toks, made, c.percent_points)
                         near = group[0]
                     elif len(group) > 1 and any(_meta(q.word).get("_Each") for q in toks):
                         # 「STR、DEX…各自提升20%」：同一句每個效果都拿這個數字（使用者 2026-12-14 決定）
                         for x in group:
-                            _set_value(x, t, toks, made)
+                            _set_value(x, t, toks, made, c.percent_points)
                     pending.append((t, near, "EffectValue"))
                 elif t.kind == "多段":
                     if t is not repeats[-1]:
@@ -1570,16 +1599,22 @@ def _apply_sentences(c: Composed, hits: list, pending: list):
 
 
 def _bare_placeholders(c: Composed, pending: list):
-    """只寫數字、沒有單位的佔位符（筆記寫法「附帶灼傷{12:Debuff.EffectValue}」「擊退{5.4:CrowdControl.EffectValue}」）：
+    """只寫數字（或「距離」）的佔位符（筆記寫法「附帶灼傷{12:Debuff.EffectValue}」「擊退{5.4距離:CrowdControl.EffectValue}」）：
     詞庫認不出光禿禿的數字，照佔位符指定的組件（第幾個同名組件）和欄位給。"""
     from types import SimpleNamespace
-    from .intro_placeholders import parse_ref, split_number
+    from .intro_placeholders import display_value, parse_ref, split_number
+    read = {t.nstart for t, _comp, _f in pending}
     for ph in c.placeholders:
         parts = split_number(ph.display)
         ref = parse_ref(ph.ref, ph.display)
-        if not parts or parts[2].strip() or ref is None or ref.is_skill or ref.key or not ref.field:
+        if not parts or ref is None or ref.is_skill or ref.is_external or ref.key or not ref.field:
             continue
-        num = parse_number(parts[1])
+        if parts[2].strip() in ("", "距離"):
+            num = parse_number(parts[1])
+        elif ph.plain_start + len(parts[0]) not in read:
+            num = display_value(ph.display)     # 夾在詞中間、詞把數字吞掉了（Paladin_16「降低{75%}接下來…」）
+        else:
+            continue
         same = [x for x in c.components if x["SkillComponentID"] == ref.target]
         if num is None or ref.index > len(same):
             continue
@@ -1606,11 +1641,15 @@ def _number_refs(c: Composed, pending) -> list[NumRef]:
                 v = keyed_value(comp.get(field_name), code)
                 ok = v is not None and abs(abs(v) - t.number) < 1e-9
             else:
-                ok = abs(comp.get(fname, 0)) == t.number
+                point = fname == "EffectValue" and _is_percent_point(comp, t, c.percent_points)
+                ok = abs(comp.get(fname, 0)) == (_num_out(t.number * 100) if point else t.number)
             key = (pos[id(comp)], fname)
         if not ok:
             continue
         unit = re.match(r"[ \t]*([%％點秒名人位個])", c.text[t.nend:])
+        if unit and comp is not None and getattr(t, "word", None) is not None and fname == "EffectValue" \
+                and _is_percent_point(comp, t, c.percent_points):
+            unit = None             # 格擋率「15%」：連動數字只包數字，% 留在括號外（遊戲照原值顯示）
         end = t.nend + (unit.end() if unit else 0)
         ref = NumRef(t.nstart, end, c.text[t.nstart:end], key[0], field_name, code)
         # 同一個值寫了兩次（「接下來3秒內…，3秒後造成」Prophet_16）兩個都算；值不同時後面的蓋掉前面的

@@ -112,16 +112,20 @@ def _rules_table_config() -> dict:
         "columns": {
             "Component": col(note="組件（SkillComponentID）；* ＝任何組件（例 機率條件）"),
             "AddType": col(note="這個組件的 AddType 是什麼時用這列；* 或空白＝不限（AddType 完全相同的列優先）"),
+            "Status": col(note="只給這個 InfluenceStatus 用；* 或空白＝不限（狀態完全相同的列最優先）。"
+                               "Unit 選「百分點」時一定要填，例 BlockRate"),
             "Field": col(note="要補的欄位，例 EffectValue、EffectDurationTime；清單欄位裡的代碼寫「欄位.代碼」，"
                               "例 ConditionOR.Random（Random_0.3）、Bonus.CDRefund（CDRefund_1）；"
                               "別的表的值寫「前綴.主鍵」，例 設定.TrapInstallTime（前綴在「外部數值」表設定）"),
             "Unit": col("enum", "% ＝資料×100（1.1→110%）；點＝原值（8→8點）；秒＝原值（2.5→2.5秒）；"
-                                "空白＝只寫數字（筆記寫法「灼傷x」「擊退x」：灼傷12）",
-                        options=["%", "點", "秒", ""]),
+                                "距離＝原值（擊退5.4距離）；百分點＝原值就是百分比（格擋率 15→15%，% 寫在連動數字括號外）；"
+                                "空白＝只寫數字（筆記寫法「灼傷x」：灼傷12）",
+                        options=["%", "點", "秒", "距離", "百分點", ""]),
             "Position": col("enum", "名稱前＝數值放在名稱前面（提升8點近距離物理命中）；句尾＝那一句最後加「，持續N秒」；"
                                     "名稱後＝數值緊接在名稱後面（附帶灼傷12）；指定字前＝插在 Anchor 那段字前面（有機率 → 有30%機率）",
                             options=["名稱前", "名稱後", "句尾", "指定字前"]),
-            "Anchor": col(note="Position 選「指定字前」時，插在同一句哪段字前面（例 機率）"),
+            "Anchor": col(note="Position 選「指定字前」時，插在同一句哪段字前面（例 機率）；"
+                              "選「名稱後」時可填：名稱後面緊接這段字就放它後面（例 目標 → 擊退目標5.4距離）"),
             "Note": col(note="備註"),
         },
         "sub_tables": {},

@@ -325,6 +325,114 @@ def test_external_lookup_reads_json_next_to_skilldata():
     assert errs and "Prefix" in errs[0], errs
 
 
+def RS_PLACE():
+    rules, errs = rules_from_tables(
+        WORDS + DEGREE + [W("被視為死亡生物", "效果", "Debuff:Lichform", "_Slot=-"), W("目標", "名詞"),
+                          W("暈眩", "效果", "CrowdControl:Stun")],
+        COMBOS, FILLS + [F("CrowdControl", "*", "EffectDurationTime", "秒", "句尾")])
+    assert errs == [], errs
+    return rules
+
+
+def test_slot_dash_word_gets_no_number_but_keeps_duration():
+    """詞的 _Slot=-：數字放哪都不通順（Priest_11「目標被視為死亡生物」），不補數字、留給人寫；句尾秒數照補。"""
+    r = fill_intro("目標被視為死亡生物", {},
+                   [C("Debuff", InfluenceStatus="Lichform", AddType="Rate", EffectValue=0.25, EffectDurationTime=10)],
+                   RS_PLACE())
+    assert r.text == "目標被視為死亡生物，持續{10秒:Debuff}", r.text
+    assert r.inserted == ["10秒"], r.inserted
+
+
+def test_number_inside_slotted_word_still_parses_back():
+    """_Slot 插在詞中間（Paladin_16「降低{75%}接下來…」）：補完再拆回，詞照樣認得、不會再補一次。"""
+    from hlo_skill_intro.intro_rules import compose
+    rules, errs = rules_from_tables(
+        WORDS + [W("降低接下來受到的控制時間", "效果", "PassiveBuff:ReduceCCTime", "_Slot=降低")], COMBOS,
+        FILLS + [F("PassiveBuff", "*", "EffectValue", "%", "名稱前")])
+    assert errs == [], errs
+    comps = [C("PassiveBuff", InfluenceStatus="ReduceCCTime", AddType="Rate", EffectValue=0.75)]
+    r = fill_intro("降低接下來受到的控制時間", {}, comps, rules)
+    assert r.text == "降低{75%:PassiveBuff}接下來受到的控制時間", r.text
+    again = compose(r.text, rules)
+    assert [x.get("InfluenceStatus") for x in again.components] == ["ReduceCCTime"], again.components
+    assert again.components[0].get("EffectValue") == 0.75, again.components      # 夾在詞裡的數字照佔位符給
+    assert fill_intro(r.text, {}, comps, rules).text == r.text
+
+
+def test_damage_number_replaces_degree_word_later_in_clause():
+    """傷害的名稱前不通順、同一句後面有「較高／小量＋傷害」（Rogue_2、Marksman_15）：數字換掉那個程度詞。"""
+    r = fill_intro("從背後使用砍擊的話會有較高傷害", {}, [C("Damage", EffectValue=0.35)], RS_PLACE())
+    assert r.text == "從背後使用砍擊的話會有{35%:Damage}傷害", r.text
+
+
+def test_duration_already_written_in_sentence_not_repeated():
+    """同一句已經寫了一樣的秒數（Swashbuckler_17 三個效果都 10 秒）：不再每個效果各補一次「持續N秒」。"""
+    r = fill_intro("並緩速目標，暈眩目標，持續3秒", {},
+                   [C("Debuff", InfluenceStatus="SpeedSlow", AddType="Rate", EffectValue=0.15, EffectDurationTime=3),
+                    C("CrowdControl", InfluenceStatus="Stun", EffectDurationTime=3)], RS_PLACE())
+    assert r.text.count("持續") == 1, r.text
+    assert "{15%:Debuff}緩速" in r.text, r.text
+
+
+def RS_PCT():
+    """格擋率：一個數字就是 1%（15＝15%，遊戲用 Random.value*100 < BlockRate 判定；使用者 2026-12-15）。"""
+    rows = FILLS + [dict(F("PassiveBuff", "Value", "EffectValue", "百分點", "名稱前"), Status="BlockRate")]
+    rules, errs = rules_from_tables(WORDS + [W("格擋", "屬性", "BlockRate")], COMBOS, rows)
+    assert errs == [], errs
+    return rules
+
+
+def test_percent_point_status_filled_as_number_then_percent_sign():
+    """百分點：佔位符只放數字、% 寫在括號外（遊戲照原值顯示 15，後面接 %），拆回仍是 Value 15。"""
+    from hlo_skill_intro.intro_rules import compose
+    from hlo_skill_intro.intro_placeholders import sync_text
+    comps = [C("PassiveBuff", InfluenceStatus="BlockRate", AddType="Value", EffectValue=15)]
+    r = fill_intro("提升格擋", {}, comps, RS_PCT())
+    assert r.text == "提升{15:PassiveBuff.EffectValue}%格擋", r.text
+    assert r.inserted == ["15%"], r.inserted
+    back = compose(r.text, RS_PCT()).components[0]
+    assert back.get("EffectValue") == 15 and back.get("AddType") == "Value", back
+    assert fill_intro(r.text, {}, comps, RS_PCT()).text == r.text
+    assert sync_text(r.text, {}, comps).text == r.text
+    r = fill_intro("提升格擋", {}, [C("PassiveBuff", InfluenceStatus="MeleeHit", AddType="Value", EffectValue=8)], RS_PCT())
+    assert "{15" not in r.text                                    # 別的狀態不受影響
+
+
+def test_percent_point_plain_text_parsed_and_converted():
+    """說明直接寫「提升15%格擋」：拆成 Value 15（不是 Rate 0.15），換成連動時 % 留在括號外。"""
+    from hlo_skill_intro.intro_rules import compose
+    back = compose("提升15%格擋", RS_PCT()).components[0]
+    assert back.get("EffectValue") == 15 and back.get("AddType") == "Value", back
+    comps = [C("PassiveBuff", InfluenceStatus="BlockRate", AddType="Value", EffectValue=15)]
+    r = fill_intro("提升15%格擋", {}, comps, RS_PCT())
+    assert r.text == "提升{15:PassiveBuff.EffectValue}%格擋", r.text
+
+
+def test_distance_unit_after_knockback():
+    """擊退寫成「擊退x距離」（使用者 2026-12-15）。"""
+    from hlo_skill_intro.intro_placeholders import display_value
+    rules, errs = rules_from_tables(WORDS + [W("擊退", "效果", "CrowdControl:Knockback")], COMBOS,
+                                    FILLS + [F("CrowdControl", "*", "EffectValue", "距離", "名稱後")])
+    assert errs == [], errs
+    r = fill_intro("並擊退目標", {}, [C("CrowdControl", InfluenceStatus="Knockback", EffectValue=5.4)], rules)
+    assert r.text.startswith("並擊退{5.4距離:CrowdControl"), r.text
+    kb = dict(F("CrowdControl", "*", "EffectValue", "距離", "名稱後"), Anchor="目標")
+    rules2, errs = rules_from_tables(WORDS + [W("擊退", "效果", "CrowdControl:Knockback")], COMBOS, FILLS + [kb])
+    assert errs == [], errs
+    r2 = fill_intro("並擊退目標", {}, [C("CrowdControl", InfluenceStatus="Knockback", EffectValue=5.4)], rules2)
+    assert r2.text == "並擊退目標{5.4距離:CrowdControl.EffectValue}", r2.text   # 名稱後緊接 Anchor 就放 Anchor 後面
+    r2 = fill_intro("並擊退", {}, [C("CrowdControl", InfluenceStatus="Knockback", EffectValue=5.4)], rules2)
+    assert r2.text == "並擊退{5.4距離:CrowdControl.EffectValue}", r2.text
+    assert r.inserted == ["5.4距離"] and display_value("5.4距離") == 5.4
+    from hlo_skill_intro.intro_rules import compose
+    assert compose(r.text, rules).components[0].get("EffectValue") == 5.4     # 拆回時讀得到距離
+    deg = WORDS + DEGREE + [W("擊退", "效果", "CrowdControl:Knockback"), W("一小段距離", "程度")]
+    rules, errs = rules_from_tables(deg, COMBOS, FILLS + [F("CrowdControl", "*", "EffectValue", "距離", "名稱後")])
+    assert errs == [], errs
+    r = fill_intro("並擊退一小段距離", {}, [C("CrowdControl", InfluenceStatus="Knockback", EffectValue=2.7)], rules)
+    assert r.text == "並擊退{2.7距離:CrowdControl.EffectValue}", r.text     # 數字換掉緊接在後面的程度詞（Mage_4）
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

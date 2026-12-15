@@ -610,6 +610,67 @@ def test_reconcile_send_drafts_opens_batch_and_windows_are_modeless():
     win.close()
 
 
+FILL_ROWS = [{"Component": "Damage", "AddType": "*", "Field": "EffectValue", "Unit": "%", "Position": "名稱前"}]
+
+
+def FILL_RULES():
+    rules, errs = rules_from_tables(UI_WORDS, UI_COMBOS, FILL_ROWS)
+    assert errs == [], errs
+    return rules
+
+
+def test_system_shows_and_fills_numbers_data_has_but_intro_lacks():
+    # 狂戰士之路：資料有數值、說明沒寫 → 系統視窗要看得到、能補（之前整窗「不用改」、套用 0 處）
+    ed, msgs = _editor([skill("A", [comp("A", "Damage", EffectValue=1.5)])], {"TM_A_Intro": "造成傷害"})
+    tm = _with_text_store(ed)
+    win = intro_ui.IntroSystemWindow(ed, FILL_RULES(), [])
+    assert win.current.fill.inserted == ["150%"]
+    assert win.count() == 1 and win.b_ok.isEnabled()
+    assert "150%" in win.tb.toPlainText()                      # 說明預覽看得到補完的樣子
+    texts = []
+    it = win.tree.invisibleRootItem()
+    stack = [it.child(i) for i in range(it.childCount())]
+    while stack:
+        x = stack.pop()
+        texts.append(x.text(0))
+        stack += [x.child(i) for i in range(x.childCount())]
+    assert any("③" in t for t in texts) and any("150%" in t for t in texts)
+    win.apply()
+    assert _text(tm, "TM_A_Intro") == "造成{150%:Damage}傷害"
+    assert any("補上 1 招說明沒寫的數字" in m for m in msgs)
+
+
+def test_system_unchecked_fill_keeps_intro():
+    ed, _ = _editor([skill("A", [comp("A", "Damage", EffectValue=1.5)])], {"TM_A_Intro": "造成傷害"})
+    tm = _with_text_store(ed)
+    win = intro_ui.IntroSystemWindow(ed, FILL_RULES(), [])
+    win.set_checked(win.current.fill_pick, False)
+    assert win.count() == 0
+    win.apply()
+    assert _text(tm, "TM_A_Intro") == "造成傷害" and not tm.dirty
+
+
+def test_system_batch_includes_skills_that_only_need_numbers():
+    ed, _ = _editor([skill("A", [comp("A", "Damage", EffectValue=1.5)]), skill("B", [comp("B", "Damage", EffectValue=2)])],
+                    {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成200%傷害"}, select=None)
+    tm = _with_text_store(ed)
+    win = intro_ui.IntroSystemWindow(ed, FILL_RULES(), [], targets=list(ed.df.index))
+    a = next(sp for sp in win.plans if sp.pk_value == "A")
+    assert a.checked and "補 150%" in intro_ui._summary(a)
+    win.apply()
+    assert _text(tm, "TM_A_Intro") == "造成{150%:Damage}傷害"
+
+
+def test_system_fill_skipped_when_data_changed_after_preview():
+    ed, msgs = _editor([skill("A", [comp("A", "Damage", EffectValue=1.5)])], {"TM_A_Intro": "造成傷害"})
+    tm = _with_text_store(ed)
+    win = intro_ui.IntroSystemWindow(ed, FILL_RULES(), [])
+    sdf = ed.manager.sub_tables[SUB]
+    sdf.loc[sdf["SkillID"].astype(str) == "A", "EffectValue"] = 2.0     # 視窗開著時改了數值
+    win.apply()
+    assert _text(tm, "TM_A_Intro") == "造成傷害" and any("略過 A" in m for m in msgs)
+
+
 def test_fill_skips_intro_changed_after_preview():
     ed, msgs = _editor([skill("A", [comp("A", "Damage", EffectValue=1.1)])], {"TM_A_Intro": "造成傷害"}, select=None)
     tm = _with_text_store(ed)

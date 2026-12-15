@@ -12,7 +12,7 @@ from .intro_apply import norm_cell, pair_components
 import re
 
 from .intro_placeholders import _fmt, edit_at, insert, keyed_value, make_ref, parse_ref
-from .intro_rules import FILL_UNITS, FillRule, RuleSet, compose
+from .intro_rules import DEGREE, FILL_UNITS, PERCENT_POINT, FillRule, RuleSet, compose
 
 CID = "SkillComponentID"
 
@@ -36,16 +36,16 @@ def _to_float(v):
 
 
 def _rules_for(row: dict, fills: list[FillRule]) -> list[FillRule]:
-    """每個欄位挑一條：AddType 完全相同的優先，再來「*」。"""
-    cid, add = norm_cell(row.get(CID)), norm_cell(row.get("AddType"))
+    """每個欄位挑一條：狀態完全相同的最優先，再來組件、AddType 完全相同的，最後「*」。"""
+    cid, add, st = norm_cell(row.get(CID)), norm_cell(row.get("AddType")), norm_cell(row.get("InfluenceStatus"))
     best: dict[str, FillRule] = {}
     rank = {}
     for fr in fills:
         if fr.component not in (cid, "*"):
             continue
-        r = (fr.component == cid) * 2 + (fr.addtype == add)       # 組件完全相同 > AddType 完全相同 > 「*」
-        if fr.addtype not in (add, "*"):
+        if fr.addtype not in (add, "*") or fr.status not in (st, "*"):
             continue
+        r = (fr.status == st) * 4 + (fr.component == cid) * 2 + (fr.addtype == add)   # 狀態 > 組件 > AddType > 「*」
         if r >= rank.get(fr.field, -1):
             best[fr.field], rank[fr.field] = fr, r
     return list(best.values())
@@ -58,6 +58,27 @@ def _value(v_holder: dict, fname: str):
 
 
 _CLAUSE_EDGE = re.compile(r"[，。；,;!！?？\n]")
+_SENTENCE_EDGE = re.compile(r"[。！？!?\n]")
+_DAMAGES = {"Damage", "ElementDamage", "DotDamage", "MultipleDamage"}
+
+
+def _said_in_sentence(text: str, at: int, display: str) -> bool:
+    """at 所在的那一整句（句號為界）已經寫了一樣的秒數（「持續10秒」）。「180秒內」那種另外算。"""
+    lo = max((m.end() for m in _SENTENCE_EDGE.finditer(text, 0, at)), default=0)
+    hi = next((m.start() for m in _SENTENCE_EDGE.finditer(text, at)), len(text))
+    return re.search(r"(?<![\d.])" + re.escape(display) + r"(?!內)", text[lo:hi]) is not None
+
+
+def _later_degree(text: str, start: int, end: int, degrees: list[str], others: list[int]):
+    """傷害名稱後面、同一句裡的「較高／小量…傷害」：回傳程度詞的 (起, 迄)；中間隔著別的組件名稱就不算。"""
+    stop = min([p for p in others if start < p < end], default=end)
+    for i in range(start, stop):
+        for d in degrees:
+            if text.startswith(d, i):
+                rest = text[i + len(d):min(i + len(d) + 6, end)]
+                if "傷害" in rest.split("、")[0]:
+                    return i, i + len(d)
+    return None
 
 
 def _anchor_pos(text: str, name_pos: int, clause_end: int, anchor: str):
@@ -82,6 +103,7 @@ def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet, extern
                   if (ref := parse_ref(ph.ref, ph.display)) and not ref.is_skill}
     durations = set()
     zone_times = {x.get("EffectDurationTime") for x in c.components if x[CID] == "PersistentZone"}
+    degrees = sorted((w.word for w in rules.words if w.kind == DEGREE), key=len, reverse=True)
     for k, idx in enumerate(pairs):
         if idx is None or k >= len(c.anchors):
             continue
@@ -89,7 +111,10 @@ def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet, extern
         cid = norm_cell(row.get(CID))
         nth = sum(1 for r in comps[:idx + 1] if norm_cell(r.get(CID)) == cid)
         name_pos, clause_end, degree, name_end = c.anchors[k]
+        beside = id(c.components[k]) not in c.no_fill     # _Slot=-：名稱旁不插數字
         for fr in _rules_for(row, rules.fills):
+            if fr.position != "句尾" and not beside:
+                continue
             ext = _EXT_FIELD.fullmatch(fr.field)
             if ext:
                 _fill_external(c, fr, ext.group(1), ext.group(2), externals, name_pos, items, deletes, shown)
@@ -103,17 +128,33 @@ def fill_intro(raw: str, master: dict, comps: list[dict], rules: RuleSet, extern
                 if v < 0 or (clause_end, v) in durations or (cid in {"DotDamage", "HealthOverTime", "Debuff"} and v in zone_times):
                     continue  # -1 不是一秒；同句同時間只補一次
                 durations.add((clause_end, v))
-            display = _fmt(abs(v) * FILL_UNITS[fr.unit]) + fr.unit      # 絕對值：增減由「提升／降低」表達
+            num = _fmt(abs(v) * FILL_UNITS[fr.unit])                    # 絕對值：增減由「提升／降低」表達
+            point = fr.unit == PERCENT_POINT                             # 格擋率：{15:…}% ，% 在括號外
+            display = num + ("%" if point else fr.unit)
+            if fr.field == "EffectDurationTime" and _said_in_sentence(c.text, clause_end, display):
+                continue    # 同一句已經寫了「持續10秒」：不再每個效果各補一次（Swashbuckler_17）
             fname, _, key = fr.field.partition(".")
-            ph = f"{{{display}:{make_ref(cid, nth, fname, display, key)}}}"
+            inner = num if point else display
+            ph = f"{{{inner}:{make_ref(cid, nth, fname, inner, key)}}}" + ("%" if point else "")
             if fr.position == "指定字前":
                 at = _anchor_pos(c.text, name_pos, clause_end, fr.anchor)
                 if at is None:
                     continue                # 這句沒寫「機率」這類字：不補，留給 not_mentioned／人工
                 items.append((at, ph))
             elif fr.position == "名稱後":
-                items.append((name_end, ph))   # 筆記寫法「灼傷x x秒」「擊退x」
+                at = name_end + len(fr.anchor) if fr.anchor and c.text.startswith(fr.anchor, name_end) else name_end
+                items.append((at, ph))         # 筆記寫法「灼傷x x秒」；Anchor 緊接在後就放它後面（擊退目標x距離）
+                after = next((d for d in degrees if c.text.startswith(d, at)), None)
+                if after:                       # 「擊退一小段距離」→ 數字換掉程度詞（Mage_4）
+                    deletes.append((at, at + len(after)))
             elif fr.position == "名稱前":
+                later = None if degree or cid not in _DAMAGES else _later_degree(
+                    c.text, name_pos, clause_end, degrees, [a[0] for j, a in enumerate(c.anchors) if j != k])
+                if later:                   # 「使用突刺的話會有較高傷害」→ 數字換掉「較高」（Rogue_2）
+                    items.append((later[0], ph))
+                    deletes.append(later)
+                    shown.append(display)
+                    continue
                 items.append((name_pos, ph))
                 deletes += degree           # 數字取代程度詞（較高的、大量、稍微…）
             else:

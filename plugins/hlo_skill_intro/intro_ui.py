@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import html
+import re
 import sys
 from dataclasses import dataclass, field
 
@@ -24,8 +25,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayou
 from .intro_apply import (ApplyPlan, IntroNum, apply_plan, convert_intro, intro_refs, norm_cell,
                           compose_skill, plan_apply, review_notes, skill_catalog, skill_data, skill_shape,
                           table_attack_types, with_attack)
+from .intro_fill import FillResult, fill_intro
 from .intro_placeholders import sync_text
-from .intro_sync import edit_count, write_intro
+from .intro_sync import edit_count, external_lookup, write_intro
 from .intro_rules import load_rules
 from .settings import ensure_rules_path
 
@@ -137,6 +139,18 @@ def highlight_html(text: str, composed) -> str:
     return "".join(out)
 
 
+_PH_RX = re.compile(r"\{([^{}:]+):[^{}]+\}")
+
+
+def filled_html(raw: str) -> str:
+    """補完的說明：{顯示:參照} 只顯示數字，用綠色標出（和遊戲裡看到的一樣）。"""
+    out, pos = [], 0
+    for m in _PH_RX.finditer(raw):
+        out += [html.escape(raw[pos:m.start()]), f"<b style='color:{GREEN}'>{html.escape(m.group(1))}</b>"]
+        pos = m.end()
+    return "".join(out) + html.escape(raw[pos:])
+
+
 def breakdown_html(composed, C, notes=()) -> str:
     """每一句：句子 → 拆出的詞〔詞類〕 → 組出的組件。"""
     miss = {(s, e) for s, e, _t in composed.unmatched}
@@ -159,6 +173,13 @@ def breakdown_html(composed, C, notes=()) -> str:
 
 # ── 一招的計畫（批次就是很多招）──────────────────────────────────────────
 @dataclass
+class FillPick:
+    """③ 資料 → 說明：補上說明沒寫的數字（勾選用）。"""
+    inserted: list
+    checked: bool = True
+
+
+@dataclass
 class SkillPlan:
     idx: int
     pk_value: str
@@ -171,6 +192,12 @@ class SkillPlan:
     breakdown_html: str
     notes: list = field(default_factory=list)
     checked: bool = True
+    fill: FillResult | None = None          # 資料有、說明沒寫的數字（已有組件的招才算）
+    fill_pick: FillPick | None = None
+
+    def todo(self) -> int:
+        """勾選的要改處數：① ② 的格子／組件／數字，加 ③ 補數字（算一處）。"""
+        return self.plan.count() + (1 if self.fill_pick is not None and self.fill_pick.checked else 0)
 
 
 def build_skill_plan(editor, idx, rules, C, cache: dict | None = None) -> SkillPlan | None:
@@ -203,9 +230,17 @@ def build_skill_plan(editor, idx, rules, C, cache: dict | None = None) -> SkillP
     notes = review_notes(composed, [cp.row_idx for cp in plan.comps])
     name_key = norm_cell(master.get("Name"))
     name = editor._resolve_textref("Name", name_key) if name_key else ""
-    return SkillPlan(idx, pk_value, name or "", key, text, plan, comp_rows,
-                     highlight_html(composed.text, composed), breakdown_html(composed, C, notes), notes,
-                     checked=plan.count() > 0)
+    fill = None
+    if comp_rows:
+        if "ext" not in cache:
+            cache["ext"] = external_lookup(m, rules)
+        fr = fill_intro(text, master, [r for _i, r in comp_rows], rules, cache["ext"])
+        fill = fr if fr.inserted else None
+    sp = SkillPlan(idx, pk_value, name or "", key, text, plan, comp_rows,
+                   highlight_html(composed.text, composed), breakdown_html(composed, C, notes), notes,
+                   fill=fill, fill_pick=FillPick(list(fill.inserted)) if fill else None)
+    sp.checked = sp.todo() > 0
+    return sp
 
 
 def _leaves(plan: ApplyPlan):
@@ -256,6 +291,8 @@ def _summary(sp: SkillPlan) -> str:
         parts.append(f"填 {n_cells} 格")
     if n_ph:
         parts.append(f"{n_ph} 個數字改成連動")
+    if sp.fill_pick is not None and sp.fill_pick.checked:
+        parts.append(f"補 {'、'.join(sp.fill_pick.inserted)}")
     return "、".join(parts) or "沒有要改的"
 
 
@@ -358,7 +395,8 @@ class IntroSystemWindow(QDialog):
                              f"<b style='color:{BLUE}'>只填空格</b>：已有的值不覆蓋、組件不刪。"))
         lo.addWidget(_banner(C, GREEN, GREEN_BG, "說明數字 → 連動數字",
                              "例：135% 改成 {135%:Damage}。之後改資料，說明裡的數字會"
-                             f"<b style='color:{GREEN}'>自動跟著變</b>。"))
+                             f"<b style='color:{GREEN}'>自動跟著變</b>。"
+                             f"資料有、說明沒寫的數字（例：每秒提高攻擊力 → 每秒提高 10點 攻擊力）也會在 ③ 補上。"))
         top = QHBoxLayout()
         self.target_lbl = QLabel()
         self.target_lbl.setTextFormat(Qt.RichText)
@@ -375,7 +413,7 @@ class IntroSystemWindow(QDialog):
         self.cap = _caption(C, "")
         lo.addWidget(self.cap)
         self.tb = QTextBrowser()
-        self.tb.setMaximumHeight(84)
+        self.tb.setMaximumHeight(112)
         self.tb.setStyleSheet(f"QTextBrowser{{background:{C['input']}; border:1px solid {C['border']};"
                               f" border-radius:6px; padding:4px;}}")
         lo.addWidget(self.tb)
@@ -573,7 +611,7 @@ class IntroSystemWindow(QDialog):
         self.tree.blockSignals(True)
         for sp in self.plans:
             head = self._skill_items.get(id(sp))
-            if head is not None and sp.plan.count():
+            if head is not None and sp.todo():
                 head.setCheckState(0, Qt.Checked if on else Qt.Unchecked)
         self.tree.blockSignals(False)
         self._update_count()
@@ -600,7 +638,11 @@ class IntroSystemWindow(QDialog):
         self.cap.setText("說明文字　<span style='color:#22C55E'>■</span> 認得的詞　"
                          "<span style='color:#F59E0B'>■</span> 看不懂／要改寫"
                          + (f"　<b style='color:{C['txt']}'>{html.escape(sp.pk_value)}</b>" if sp and self.batch else ""))
-        self.tb.setHtml(f"<div style='font-size:14px; color:{C['txt']}'>{sp.intro_html if sp else ''}</div>")
+        after = ""
+        if sp and sp.fill is not None:
+            after = (f"<div style='font-size:13px; color:{C['txt2']}; margin-top:6px'>"
+                     f"<b style='color:{GREEN}'>③ 補數字後：</b>{filled_html(sp.fill.text)}</div>")
+        self.tb.setHtml(f"<div style='font-size:14px; color:{C['txt']}'>{sp.intro_html if sp else ''}</div>{after}")
         self.cap2.setText("逐句拆解" + (f"　<span style='color:{AMBER}'>待確認 {len(sp.notes)} 項</span>"
                                     if sp and sp.notes else ""))
         self.bd.setHtml(f"<div style='font-size:12px; color:{C['txt']}'>{sp.breakdown_html if sp else ''}</div>")
@@ -667,6 +709,12 @@ class IntroSystemWindow(QDialog):
             for n in p.intro:
                 it = self._check_item(sec2, n, [n.display, "", self.intro_preview(n), "數字"], sp)
                 it.setForeground(2, QColor(GREEN))
+        if sp.fill_pick is not None:
+            sec3 = self._section(parent, "③ 資料 → 說明：補上沒寫的數字", GREEN)
+            it = self._check_item(sec3, sp.fill_pick, [f"補上 {'、'.join(sp.fill_pick.inserted)}", "",
+                                                       "說明上方看補完的樣子", "資料"], sp)
+            it.setForeground(0, QColor(GREEN))
+            it.setForeground(2, QColor(C["txt3"]))
 
     def _build_tree(self):
         C = self.H._C
@@ -683,7 +731,7 @@ class IntroSystemWindow(QDialog):
             for sp in self.plans:
                 head = QTreeWidgetItem(t, [f"{sp.pk_value}　{sp.name}", "", _summary(sp), ""])
                 head.setFlags(head.flags() | Qt.ItemIsUserCheckable)
-                nothing = sp.plan.count() == 0
+                nothing = sp.todo() == 0
                 head.setCheckState(0, Qt.Checked if sp.checked and not nothing else Qt.Unchecked)
                 head.setForeground(0, QColor(C["txt3"] if nothing else C["txt"]))
                 head.setForeground(2, QColor(C["txt3"] if nothing else BLUE))
@@ -719,7 +767,7 @@ class IntroSystemWindow(QDialog):
                 sp.checked = head.checkState(0) == Qt.Checked
 
     def count(self) -> int:
-        return sum(sp.plan.count() for sp in self.plans if sp.checked or not self.batch)
+        return sum(sp.todo() for sp in self.plans if sp.checked or not self.batch)
 
     def _update_count(self):
         self._sync()
@@ -733,7 +781,7 @@ class IntroSystemWindow(QDialog):
                 head.setText(2, _summary(sp))
         self.tree.blockSignals(False)
         n = self.count()
-        k = sum(1 for sp in self.plans if (sp.checked or not self.batch) and sp.plan.count())
+        k = sum(1 for sp in self.plans if (sp.checked or not self.batch) and sp.todo())
         self.b_ok.setText(f"套用（{k} 招、{n} 處）" if self.batch else f"套用（{n} 處）")
         self.b_ok.setEnabled(n > 0)
 
@@ -758,10 +806,10 @@ class IntroSystemWindow(QDialog):
         self._reload_rules()
         pk = skill_shape(ed.manager, ed.table_name)[0]
         tot = [0, 0, 0]
-        done, stale, unwritten = 0, [], []
+        done, stale, unwritten, n_fill = 0, [], [], 0
         cache = {}
         for sp in self.plans:
-            if (self.batch and not sp.checked) or not sp.plan.count():
+            if (self.batch and not sp.checked) or not sp.todo():
                 continue
             hits = ed.df.index[ed.df[pk].astype(str) == sp.pk_value]
             fresh = build_skill_plan(ed, hits[0], self.rules, C, cache) if len(hits) else None
@@ -770,16 +818,34 @@ class IntroSystemWindow(QDialog):
                 continue
             for a, b in zip(_leaves(sp.plan), _leaves(fresh.plan)):
                 b.checked = a.checked
-            n_cells, n_new, n_ph, wrote = apply_skill_plan(ed, fresh)
-            tot[0] += n_cells
-            tot[1] += n_new
-            tot[2] += n_ph
-            done += 1
-            if not wrote:
-                unwritten.append(sp.pk_value)
-        msg = (f"已處理 {done} 招：" if self.batch else "") + f"已填 {tot[0]} 格、新增 {tot[1]} 個組件"
+            did = False
+            if fresh.plan.count():
+                did = True
+                n_cells, n_new, n_ph, wrote = apply_skill_plan(ed, fresh)
+                tot[0] += n_cells
+                tot[1] += n_new
+                tot[2] += n_ph
+                if not wrote:
+                    unwritten.append(sp.pk_value)
+            if sp.fill_pick is not None and sp.fill_pick.checked:
+                # ① ② 寫完後用「現在的」說明和資料再算一次；補的數字和預覽不同（資料被改過）就略過
+                after = build_skill_plan(ed, hits[0], self.rules, C, {})
+                if after is None or after.fill is None or after.fill.inserted != sp.fill_pick.inserted:
+                    stale.append(sp.pk_value)
+                elif write_intro(ed.manager, ed.table_name, after.intro_key, after.fill.text):
+                    n_fill += 1
+                    did = True
+                else:
+                    unwritten.append(sp.pk_value)
+            done += did
+        parts = []
+        if tot[0] or tot[1] or not n_fill:
+            parts.append(f"已填 {tot[0]} 格、新增 {tot[1]} 個組件")
         if tot[2]:
-            msg += f"、{tot[2]} 個說明數字改成連動數字"
+            parts.append(f"{tot[2]} 個說明數字改成連動數字")
+        if n_fill:
+            parts.append(f"補上 {n_fill} 招說明沒寫的數字")
+        msg = (f"已處理 {done} 招：" if self.batch else "") + "、".join(parts)
         if unwritten:
             msg += f"；說明沒寫回（找不到文字檔）：{'、'.join(unwritten)}"
         if stale:

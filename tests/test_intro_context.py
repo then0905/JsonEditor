@@ -403,7 +403,7 @@ class ContextTests(unittest.TestCase):
         self.assertNotIn("-1", [ch.new for ch in p.comps[0].changes if ch.field == "EffectReceive"])
 
     def test_numbers_after_name_follow_notes(self):
-        """筆記寫法「灼傷x x秒」「擊退x」：每秒傷害、擊退距離緊接在名稱後（使用者 12-15 確認）。"""
+        """筆記寫法「灼傷x x秒」緊接在名稱後；擊退寫「擊退目標x距離」（使用者 12-15 確認）。"""
         comps = [{"SkillComponentID": "ElementDamage", "InfluenceStatus": "FireDamage", "EffectValue": 1.4},
                  {"SkillComponentID": "Debuff", "InfluenceStatus": "Scorched", "EffectValue": 12,
                   "EffectDurationTime": 5, "ConditionOR": ["Random_0.15"]}]
@@ -413,7 +413,7 @@ class ContextTests(unittest.TestCase):
         comps = [{"SkillComponentID": "Damage", "EffectValue": 1.4},
                  {"SkillComponentID": "CrowdControl", "InfluenceStatus": "Knockback", "EffectValue": 5.4}]
         r = fill_intro("造成{140%:Damage}傷害並擊退目標", {}, comps, RULES)
-        self.assertEqual(r.text, "造成{140%:Damage}傷害並擊退{5.4:CrowdControl.EffectValue}目標")
+        self.assertEqual(r.text, "造成{140%:Damage}傷害並擊退目標{5.4距離:CrowdControl.EffectValue}")
         self.assertEqual(parse(r.text).components[1].get("EffectValue"), 5.4)
 
     def test_threat_and_trail_speed_get_numbers(self):

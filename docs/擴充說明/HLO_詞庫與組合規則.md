@@ -83,7 +83,6 @@
 | ComboID | 名稱（顯示在預覽的「來源」） |
 | Needs | 同一句要有哪些詞，用 `;` 分隔、順序不拘。每段寫 `a\|b`（其中一個詞）或 `@詞類`（該詞類任一個詞） |
 | Component | 組出的組件 |
-| Status | InfluenceStatus；寫 `@詞類` 就取那個詞的 Value；寫 `@詞類.Key` 就取那個詞 Extra 的 Key（例 `@屬性.Debuff`：防禦力的 Extra `Debuff=ArmorBreak`） |
 | OncePerClause | 打勾＝同一句只組一次 |
 | OnlyIfNone | 打勾＝**備胎**：整段說明沒有別的組合組出同一種組件時才算 |
 
@@ -140,7 +139,7 @@
 | `_Become=DotDamage` | 效果（配 `_OnDamage`） | 順便把前一個傷害換成這種組件（例「依照攻擊速度給予攻擊頻率」→ 傷害變 DotDamage、Bonus 加 `AS`，Praetorian_14） |
 | `_Host=PassiveBuff` | 觸發效果 | 觸發前面先放一列空的這種組件（Data 的被動觸發都有這一列：Praetorian_12、Berserker_16、Paladin_16）。這一列不拿說明的數字、秒數，也不算進佔位符的第幾個 |
 | `_Repeat=1` | 效果 | 把同一句前面的增益複製一份放在這裡，改成 ContinuanceBuff（例「戰鬥狀態中再稍微提升」，Berserker_8）。數值沿用原本那幾列，Data 不一樣時要改 Data |
-| `_Slot=會增加` | 效果 | 補數字時插在詞裡這段字的後面（例「使用指令出現的技能會增加{30%}傷害」，Swashbuckler_12） |
+| `_Slot=會增加` | 效果 | 補數字時插在詞裡這段字的後面（例「使用指令出現的技能會增加{30%}傷害」，Swashbuckler_12）；寫 `_Slot=-`＝不補數字（放哪都不通順，例「目標被視為死亡生物」） |
 | `_TargetTo=Bonus` | 效果 | 「最多N名」碰到這個效果時寫進這個欄位，不是 TargetCount（例「位移到最遠距離」→ Lunge 的 Bonus，Ranger_8） |
 | `_Echo=1` | 忽略 | 詞裡的數字是同一句另一個同值數字的重複，補佔位符時兩個都跟著 Data（Prophet_16「接下來{N}秒內承受的傷害累積」） |
 | `_To=EffectValue` | 條件（`_Scope=Effect`） | 條件裡的數字也寫進後面效果的這個欄位（例「血量低於其最大生命值10%，直接擊殺」→ Execute 的 EffectValue 0.1，Magister_15） |
@@ -218,21 +217,23 @@
 |---|---|
 | Component | 組件，例 `Damage`、`PassiveBuff`；`*`＝任何組件（組件完全相同的列優先） |
 | AddType | 這個組件的 AddType 是什麼時用這列；`*` 或空白＝不限。AddType 完全相同的列優先 |
+| Status | 只給這個 InfluenceStatus 用；`*` 或空白＝不限。狀態完全相同的列最優先。Unit 選 `百分點` 時一定要填，例 `BlockRate` |
 | Field | 要補的欄位，例 `EffectValue`、`EffectDurationTime`；清單欄位裡的代碼寫 `欄位.代碼`，例 `ConditionOR.Random` |
-| Unit | `%`＝資料 ×100（1.1 → 110%）；`點`＝原值（8 → 8點）；`秒`＝原值（2.5 → 2.5秒）；空白＝只寫數字（筆記寫法「灼傷x」「擊退x」） |
+| Unit | `%`＝資料 ×100（1.1 → 110%）；`點`＝原值（8 → 8點）；`秒`＝原值（2.5 → 2.5秒）；`距離`＝原值（擊退5.4距離）；`百分點`＝原值就是百分比（格擋率 15 → 15%），寫成 `{15:…EffectValue}%`，% 在括號外，遊戲照原值顯示；拆說明時「15%」也讀成 15、AddType Value；空白＝只寫數字（筆記寫法「灼傷x」） |
 | Position | `名稱前`＝數值放在名稱前面；`名稱後`＝緊接在名稱後面；`句尾`＝那一句最後加「，持續N秒」；`指定字前`＝插在同一句 Anchor 那段字前面 |
-| Anchor | Position 是 `指定字前` 時填，例 `機率` |
+| Anchor | Position 是 `指定字前` 時填，例 `機率`；`名稱後` 也可以填：名稱後面緊接這段字就放它後面，例 `目標`（擊退目標5.4距離） |
 
 | Component | AddType | Field | Unit | Position | 結果 |
 |---|---|---|---|---|---|
 | Damage | * | EffectValue | % | 名稱前 | 造成`{110%:Damage}`近距離物理傷害 |
 | PassiveBuff | Rate | EffectValue | % | 名稱前 | 提升`{25%:PassiveBuff}`最大生命值 |
 | PassiveBuff | Value | EffectValue | 點 | 名稱前 | 提升`{8點:PassiveBuff}`近距離命中 |
+| PassiveBuff | Value（Status＝BlockRate） | EffectValue | 百分點 | 名稱前 | 提升`{15:PassiveBuff#2.EffectValue}%`格擋（格擋率一個數字就是 1%；ContinuanceBuff 也有一列） |
 | Debuff | * | EffectDurationTime | 秒 | 句尾 | …並附帶出血，持續`{5秒:Debuff}` |
 | PersistentZone | * | EffectDurationTime | 秒 | 句尾 | 對指定區域射出大批的箭矢，持續`{5秒:PersistentZone}` |
 | * | * | ConditionOR.Random | % | 指定字前（機率） | 並有`{30%:Debuff.ConditionOR.Random}`機率造成致盲 |
 | Debuff | *（出血、中毒、灼傷的 AddType 空白） | EffectValue | 空白 | 名稱後 | 附帶灼傷`{12:Debuff.EffectValue}`，持續5秒（每秒傷害） |
-| CrowdControl | * | EffectValue | 空白 | 名稱後 | 並擊退`{5.4:CrowdControl.EffectValue}`目標（只有擊退讀這個值） |
+| CrowdControl | * | EffectValue | 距離 | 名稱後（Anchor 目標） | 並擊退目標`{5.4距離:CrowdControl.EffectValue}`（只有擊退讀這個值；名稱後緊接 Anchor 就放它後面；緊接的「一小段距離」會被數字換掉） |
 | Utility | Value | EffectValue | 點 | 名稱前 | 提升怪物的`{10點:Utility}`仇恨值（「小量」這類程度詞換成數字） |
 | Accelerate | * | EffectValue | % | 名稱後 | 攻擊動畫更迅速`{20%:Accelerate}`（0.2＝快 20%） |
 
@@ -240,6 +241,9 @@
 - 只寫數字、沒有單位的佔位符（`{12:Debuff.EffectValue}`）拆回資料時照佔位符指定的組件和欄位給，因為詞庫認不出光禿禿的數字。
 - **這張表也決定「誰用秒數」**：有 `EffectDurationTime` 列的組件才算會用秒數（目前：Debuff、CrowdControl、ContinuanceBuff、PersistentZone、DotDamage、HealthOverTime、AdditiveBuff）。拆說明時，整句只有「持續N秒」、上一句的效果又不用秒數（例如傷害），秒數就往前給還沒有秒數、會用秒數的組件。例：「對指定區域射出箭矢，造成持續物理傷害，持續5秒」的 5 秒算區域的。陷阱（PlaceTrap）沒有列，補數字時不會加陷阱存在秒數。
 - **名稱前**怎麼找：名稱前一個詞（程度詞不算）是動作詞 → 放動作詞後面；否則放名稱前面。所以「提升近距離物理攻擊以及近距離命中」第二個數字會放在「近距離命中」前面。
+- **整段片語的詞**（例「若對方有任何負面狀態的話傷害再提升」）放名稱前會變成「{25%}若對方…」，要在詞庫的 Extra 寫 `_Slot=字` 指定插在哪段字後面；數字放哪都不通順（例「目標被視為死亡生物」）就寫 `_Slot=-`，不補數字、留給人寫（句尾的「持續N秒」照補）。插在詞中間時，那個詞拆說明時允許中間夾一個數字，所以補完再拆回照樣認得。
+- **傷害後面還有程度詞**：傷害類組件（Damage、ElementDamage、DotDamage、MultipleDamage）名稱前沒有程度詞、同一句後面卻有「較高／小量…傷害」，數字換掉那個程度詞（「從背後使用突刺的話會有{35%}傷害」「附帶{80%}傷害」）。
+- **秒數不重複**：同一整句（句號為界）已經寫了一樣的秒數（例「持續10秒」），其他效果的「持續N秒」就不再補（Swashbuckler_17）。
 
 <a id="補詞流程"></a>
 ## 補詞庫：讓它認得更多寫法
