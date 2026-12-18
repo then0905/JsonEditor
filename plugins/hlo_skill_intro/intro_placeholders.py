@@ -9,8 +9,10 @@
   ``Debuff#2``          第 2 個 Debuff
   ``Damage.Bonus``      指定欄位
   ``技能.ChantTime``    技能本身的欄位
+  ``技能.ExtraCostList.Arrow``  技能的清單欄位裡，有值等於代碼（Arrow）那一筆的數字（CostQty：消耗幾支箭）
   ``Debuff.ConditionOR.Random``  清單欄位裡「代碼_數字」的數字（Random_0.3 → 30%）
   ``ComboSystem.Bonus.CDRefund`` 同上（CDRefund_1 → 1秒）
+  ``組件數.Damage+MultipleDamage``  這招有幾個指定的組件（「最多{3次:…}」：1 個 Damage＋2 個 MultipleDamage）
   ``設定.TrapInstallTime``      別的表的值（前綴在規則檔「外部數值」表設定：設定 → GameSetting.json）
 """
 from __future__ import annotations
@@ -20,6 +22,7 @@ from dataclasses import dataclass, field
 
 PH_RX = re.compile(r"\{([^{}:]+):([^{}]+)\}")
 SKILL_PREFIX = "技能."
+COUNT_PREFIX = "組件數."
 UNIT_FIELD = {"％": "EffectValue", "%": "EffectValue", "點": "EffectValue", "秒": "EffectDurationTime",
               "名": "TargetCount", "人": "TargetCount", "位": "TargetCount", "個": "TargetCount"}
 _NUM_RX = re.compile(r"\d+(?:[.．]\d+)?|[零一二兩三四五六七八九十]+")
@@ -34,6 +37,7 @@ class Ref:
     is_skill: bool = False
     key: str = ""               # 清單欄位裡的代碼（Random、CDRefund）；空白＝整格就是數字
     is_external: bool = False   # 別的表的值：target＝前綴（設定），field＝那張表的主鍵值（TrapInstallTime）
+    count_of: tuple = ()        # 組件數：要數的組件 ID（Damage、MultipleDamage）
 
 
 @dataclass
@@ -75,8 +79,13 @@ def default_field(display: str) -> str:
 def parse_ref(ref: str, display: str) -> Ref | None:
     ref = (ref or "").strip()
     if ref.startswith(SKILL_PREFIX):
-        f = ref[len(SKILL_PREFIX):].strip()
-        return Ref("", 0, f, True) if re.fullmatch(r"[A-Za-z_]\w*", f) else None
+        m = re.fullmatch(r"([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?", ref[len(SKILL_PREFIX):].strip())
+        return Ref("", 0, m.group(1), True, key=m.group(2) or "") if m else None
+    if ref.startswith(COUNT_PREFIX):
+        ids = tuple(x.strip() for x in ref[len(COUNT_PREFIX):].split("+"))
+        if not all(re.fullmatch(r"[A-Za-z_]\w*", x) for x in ids):
+            return None
+        return Ref("+".join(ids), 0, "", count_of=ids)
     ext = re.fullmatch(r"([^\x00-\x7f.#]+)\.([A-Za-z_]\w*)", ref)
     if ext:
         return Ref(ext.group(1), 0, ext.group(2), is_external=True)
@@ -164,10 +173,14 @@ def resolve(ref: Ref | None, master: dict, comps: list[dict], externals=None):
     externals(前綴, 主鍵) → 別的表的值（見 intro_sync.external_lookup）。"""
     if ref is None:
         return None
-    if ref.is_external:
+    if ref.count_of:
+        n = sum(1 for c in comps or [] if str(c.get("SkillComponentID", "")).strip() in ref.count_of)
+        v = float(n) if n else None
+    elif ref.is_external:
         v = _to_float(externals(ref.target, ref.field)) if externals else None
     elif ref.is_skill:
-        v = _to_float((master or {}).get(ref.field))
+        raw = (master or {}).get(ref.field)
+        v = list_item_value(raw, ref.key) if ref.key else _to_float(raw)
     else:
         same = [c for c in comps or [] if str(c.get("SkillComponentID", "")).strip() == ref.target]
         if ref.index < 1 or ref.index > len(same):
@@ -177,6 +190,18 @@ def resolve(ref: Ref | None, master: dict, comps: list[dict], externals=None):
     if v is None:
         return None
     return int(v) if v.is_integer() else v
+
+
+def list_item_value(raw, code: str):
+    """清單欄位（技能的 ExtraCostList）裡，有值等於代碼的那一筆的數字；那一筆要剛好一個數字欄位，否則回 None。"""
+    if not isinstance(raw, (list, tuple)):
+        return None
+    for item in raw:
+        if not isinstance(item, dict) or not any(isinstance(v, str) and v.strip() == code for v in item.values()):
+            continue
+        nums = [x for x in (_to_float(v) for v in item.values()) if x is not None]
+        return nums[0] if len(nums) == 1 else None
+    return None
 
 
 def sync_text(raw: str, master: dict, comps: list[dict], externals=None) -> SyncResult:

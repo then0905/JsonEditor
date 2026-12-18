@@ -1635,15 +1635,15 @@
       "Word": "留下痕跡",
       "Kind": "效果",
       "Value": "PersistentZone",
-      "Extra": "TargetCount=0",
-      "Note": "作用在自己／區域本身：目標數 0"
+      "Extra": "TargetCount=0,_Area=痕跡",
+      "Note": "作用在自己／區域本身：目標數 0（2026-12-17：_Area＝區域名稱，給「在{區域}上」用）"
     },
     {
       "Word": "施放煙霧",
       "Kind": "效果",
       "Value": "PersistentZone",
-      "Extra": "TargetCount=0",
-      "Note": "作用在自己／區域本身：目標數 0"
+      "Extra": "TargetCount=0,_Area=煙霧",
+      "Note": "作用在自己／區域本身：目標數 0（2026-12-17：_Area＝區域名稱）"
     },
     {
       "Word": "對指定區域射出",
@@ -1676,9 +1676,93 @@
     {
       "Word": "烙上印記",
       "Kind": "效果",
-      "Value": "Debuff:Marked",
+      "Value": "Debuff:Vulnerable",
       "Extra": "",
-      "Note": ""
+      "Note": "Assassin_15：說明寫「對其造成的傷害增加」＝易傷（2026-12-16 使用者：以原始說明為主，不是累積爆發的印記）"
+    },
+    {
+      "Word": "有額外傷害",
+      "Kind": "效果",
+      "Value": "PassiveBuff:IncreaseDmg",
+      "Extra": "_Slot=有",
+      "Note": "Berserker_5「有80%額外傷害」（使用者 2026-12-16：不要程度詞，原本寫「更多傷害」）"
+    },
+    {
+      "Word": "若是觸發背刺必定造成額外傷害",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=FaceTarget_Back,_OnField=ConditionOR",
+      "Note": "Rogue_3（使用者 2026-12-16：不要程度詞，原本寫「更高傷害」）"
+    },
+    {
+      "Word": "效果再提升{x}%",
+      "Kind": "效果",
+      "Value": "PassiveBuff:FaithPower",
+      "Extra": "_Requires=信仰技能,_NumberTo=EffectValue,AddType=Rate",
+      "Note": "Chaser_1（2026-12-16 原文錯字「在」改「再」）"
+    },
+    {
+      "Word": "每層中毒增加{x}%傷害",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=PerStack_Poisoned_{x}",
+      "Note": "Assassin_13（使用者 2026-12-16：數字放「增加」後）"
+    },
+    {
+      "Word": "增加{x}%此傷害",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_Bonus=RatioPrev_{x}",
+      "Note": "Assassin_14（使用者 2026-12-16：數字放「增加」後）"
+    },
+    {
+      "Word": "之後每一段是前一段的{x}%",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=RatioPrev_{x},_Hosts=MultipleDamage",
+      "Note": "使用者 2026-12-16：每段傷害增加一律改 RatioPrev，每段 MultipleDamage 都是前一段打出來的傷害 × x（Praetorian_3、Swashbuckler_9；取代原本的 Step）"
+    },
+    {
+      "Word": "之後每一次是前一次的{x}%",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=RatioPrev_{x},_Hosts=MultipleDamage",
+      "Note": "使用者 2026-12-16：每段傷害增加一律改 RatioPrev，每段 MultipleDamage 都是前一段打出來的傷害 × x（Praetorian_3、Swashbuckler_9；取代原本的 Step）"
+    },
+    {
+      "Word": "自身降低從擊中目標受到的傷害",
+      "Kind": "效果",
+      "Value": "Debuff:ReduceTargetDmg",
+      "Extra": "_Slot=自身降低",
+      "Note": "Priest_5「接下來2秒內自身降低25%從擊中目標受到的傷害」（使用者 2026-12-16 寫法）"
+    },
+    {
+      "Word": "強化{技能}",
+      "Kind": "效果",
+      "Value": "EnhanceSkill",
+      "Extra": "Bonus={技能}",
+      "Note": "Rogue_2（使用者 2026-12-16：資料是 EnhanceSkill，說明「升級」改「強化」）"
+    },
+    {
+      "Word": "從背後對敵對目標使用突刺時",
+      "Kind": "條件",
+      "Value": "FaceTarget_Back",
+      "Extra": "_Scope=Effect",
+      "Note": "Rogue_2：條件給後面的額外傷害，不給強化突刺（「使用突刺時」單獨出現是強化）"
+    },
+    {
+      "Word": "所有傷害附帶神聖屬性傷害",
+      "Kind": "效果",
+      "Value": "PassiveBuff:HolyDamage",
+      "Extra": "_Slot=附帶",
+      "Note": "Paladin_8「自身所有傷害附帶3點神聖屬性傷害」（使用者 2026-12-16）"
+    },
+    {
+      "Word": "安裝陷阱的時間縮短{N}秒",
+      "Kind": "效果",
+      "Value": "PassiveBuff:ReducePlaceTrapTime",
+      "Extra": "AddType=Value,_NumberTo=EffectValue",
+      "Note": "秒數是縮短多少（EffectValue），不是持續時間（使用者 2026-12-16：Hunter_9、Chaser_9）"
     },
     {
       "Word": "安裝陷阱的時間縮短",
@@ -1691,8 +1775,8 @@
       "Word": "無須吟唱",
       "Kind": "效果",
       "Value": "PassiveBuff:ChantReduce",
-      "Extra": "",
-      "Note": ""
+      "Extra": "AddType=Value,EffectValue=1,_Slot=-",
+      "Note": "Magister_11：1＝吟唱時間減 100%（遊戲算法：吟唱秒數 ×(1−1)＝0），說明不寫數字（使用者 2026-12-16）"
     },
     {
       "Word": "攻擊動畫更迅速",
@@ -1740,7 +1824,7 @@
       "Word": "加快攻擊技能的動畫",
       "Kind": "效果",
       "Value": "PassiveBuff:AccelerateSkillAnim",
-      "Extra": "",
+      "Extra": "_Slot=加快",
       "Note": ""
     },
     {
@@ -1758,17 +1842,17 @@
       "Note": "作用在自己／區域本身：目標數 0"
     },
     {
-      "Word": "提升刺擊的傷害",
+      "Word": "提升{技能}的傷害",
       "Kind": "效果",
       "Value": "EnhanceSkill+PassiveBuff:EffectValue",
-      "Extra": "Bonus=Praetorian_1,EffectReceive=-1,_Slot=提升刺擊的傷害",
+      "Extra": "Bonus={技能},EffectReceive=-1",
       "Note": "照標準職業 Data（2026-12-14）：Praetorian_8（強化刺擊＋傷害加成）；補數字時插在「提升刺擊的傷害」後面（2026-12-15）"
     },
     {
-      "Word": "提升刺擊的距離",
+      "Word": "提升{技能}的距離",
       "Kind": "效果",
       "Value": "EnhanceSkill+PassiveBuff:Distance",
-      "Extra": "Bonus=Praetorian_1,_Slot=提升刺擊的距離",
+      "Extra": "Bonus={技能}",
       "Note": "照標準職業 Data（2026-12-14）：Praetorian_13（強化刺擊＋距離）；補數字時插在「提升刺擊的距離」後面（2026-12-15）"
     },
     {
@@ -1779,10 +1863,10 @@
       "Note": ""
     },
     {
-      "Word": "直接造成一次刺擊",
+      "Word": "直接造成一次{技能}",
       "Kind": "效果",
       "Value": "InheritDamage",
-      "Extra": "Bonus=Praetorian_1",
+      "Extra": "Bonus={技能}",
       "Note": "照標準職業 Data（2026-12-14）：Praetorian_12"
     },
     {
@@ -1800,10 +1884,10 @@
       "Note": ""
     },
     {
-      "Word": "使用突刺時",
+      "Word": "使用{技能}時",
       "Kind": "效果",
       "Value": "EnhanceSkill",
-      "Extra": "Bonus=Rogue_1",
+      "Extra": "Bonus={技能}",
       "Note": "照標準職業 Data（2026-12-14）：Rogue_3"
     },
     {
@@ -2745,6 +2829,20 @@
       "Note": "補數字時不插（放哪都不通順，留給人寫）（2026-12-15）"
     },
     {
+      "Word": "有機率格擋傷害",
+      "Kind": "效果",
+      "Value": "PassiveBuff:BlockRate",
+      "Extra": "_Slot=-",
+      "Note": "補數字時不插（放哪都不通順，留給人寫）（2026-12-15）；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留"
+    },
+    {
+      "Word": "有{x}%機率格擋傷害",
+      "Kind": "效果",
+      "Value": "PassiveBuff:BlockRate",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "Ranger_7／Swashbuckler_7 說明補上格擋機率（2026-12-17）"
+    },
+    {
       "Word": "選擇{N}項信仰技能",
       "Kind": "效果",
       "Value": "PassiveBuff:FaithSlot",
@@ -2778,6 +2876,13 @@
       "Value": "Debuff:Blackout",
       "Extra": "Bonus=self,_Slot=-",
       "Note": "補數字時不插（放哪都不通順，留給人寫）（2026-12-15）"
+    },
+    {
+      "Word": "對方只看得見自己",
+      "Kind": "效果",
+      "Value": "Debuff:Blackout",
+      "Extra": "Bonus=self,_Slot=-",
+      "Note": "補數字時不插（放哪都不通順，留給人寫）（2026-12-15）；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留"
     },
     {
       "Word": "恢復自己的生命",
@@ -2843,11 +2948,18 @@
       "Note": ""
     },
     {
-      "Word": "消耗所有怒氣",
+      "Word": "消耗所有{技能}",
       "Kind": "效果",
       "Value": "Utility:RemoveAdditive",
-      "Extra": "Bonus=Berserker_6,ConditionOR+=Stack_Berserker_6",
-      "Note": "照標準職業 Data（2026-12-14）：Berserker_9（怒氣＝Berserker_6 的疊層）"
+      "Extra": "Bonus={技能},ConditionOR+=Stack_{技能}",
+      "Note": "Berserker_9「消耗所有怒氣」：{技能}＝同職業技能名稱（Berserker_6 的名稱就是「怒氣」），換成那招的 ID（2026-12-17 使用者：從技能資料判斷，不寫死）"
+    },
+    {
+      "Word": "消耗所有",
+      "Kind": "待補",
+      "Value": "後面接的名稱找不到同職業的技能（或同名有好幾招），請確認消耗的是哪一招的疊層",
+      "Extra": "",
+      "Note": "「消耗所有{技能}」對不到時的提醒（2026-12-17）"
     },
     {
       "Word": "若造成的是暴擊傷害則為{x}%",
@@ -3168,8 +3280,15 @@
       "Word": "當格檔時",
       "Kind": "效果",
       "Value": "EventTrigger",
-      "Extra": "ConditionOR+=OnBlock,_Host=PassiveBuff",
-      "Note": "照標準職業 Data（2026-12-14）：Praetorian_12（觸發前有一列空的 PassiveBuff）"
+      "Extra": "ConditionOR+=OnBlock",
+      "Note": "格擋觸發，舊錯字寫法（2026-12-17 通用化：拿掉 _Host）"
+    },
+    {
+      "Word": "當格擋時",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=OnBlock",
+      "Note": "格擋觸發（2026-12-17 通用化：拿掉 _Host）"
     },
     {
       "Word": "進行格檔時",
@@ -3179,6 +3298,13 @@
       "Note": "Data 已有代碼（2026-12-13 補）"
     },
     {
+      "Word": "進行格擋時",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=OnBlock",
+      "Note": "Data 已有代碼（2026-12-13 補）；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留"
+    },
+    {
       "Word": "格檔後",
       "Kind": "效果",
       "Value": "EventTrigger",
@@ -3186,11 +3312,18 @@
       "Note": "Data 已有代碼（2026-12-13 補）"
     },
     {
+      "Word": "格擋後",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=OnBlock",
+      "Note": "Data 已有代碼（2026-12-13 補）；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留"
+    },
+    {
       "Word": "等控制狀態時",
       "Kind": "效果",
       "Value": "EventTrigger",
       "Extra": "ConditionOR+=InCrowdControl_True,_Host=PassiveBuff",
-      "Note": "照標準職業 Data（2026-12-14）：Paladin_16"
+      "Note": "受到暈眩、緩速…等控制狀態時；觸發前多一列空的 PassiveBuff 放「裝備X時」，是整招的開關（使用者 2026-12-18：照原本設計，遊戲已支援；Data：Paladin_16）"
     },
     {
       "Word": "受到硬控制狀態時",
@@ -3312,6 +3445,13 @@
       "Note": "給組合「對敵易傷」用"
     },
     {
+      "Word": "對敵方目標的傷害",
+      "Kind": "名詞",
+      "Value": "",
+      "Extra": "",
+      "Note": "給組合「對敵易傷」用；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留"
+    },
+    {
       "Word": "效果持續時間內對其造成的傷害增加{x}%",
       "Kind": "忽略",
       "Value": "",
@@ -3324,6 +3464,13 @@
       "Value": "CrowdControl:Duel",
       "Extra": "",
       "Note": "Data 已有代碼（2026-12-13 補）"
+    },
+    {
+      "Word": "將自身與一個敵方目標包圍在其中",
+      "Kind": "效果",
+      "Value": "CrowdControl:Duel",
+      "Extra": "",
+      "Note": "Data 已有代碼（2026-12-13 補）；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留"
     },
     {
       "Word": "只有自己與指定的敵方玩家可以在其中活動",
@@ -3406,8 +3553,8 @@
       "Word": "反擊",
       "Kind": "名詞",
       "Value": "",
-      "Extra": "",
-      "Note": "給組合「傷害」用：造成反擊、進行反擊"
+      "Extra": "_FillAs=，造成{x}{攻擊類型}傷害,_Drop=造成|進行|給予",
+      "Note": "給組合「傷害」用：造成反擊、進行反擊。補數字寫成「反擊，造成100%近距離物理傷害」（反擊＝一次攻擊，類型照技能／職業；使用者 2026-12-16）"
     },
     {
       "Word": "最多疊加{N}次",
@@ -3459,6 +3606,13 @@
       "Note": "照標準職業 Data（2026-12-14 補）：Marksman_19"
     },
     {
+      "Word": "此傷害無視{x}%防禦、格擋",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=IgnoreDEF_{x}|IgnoreBlock_{x}",
+      "Note": "照標準職業 Data（2026-12-14 補）：Marksman_19；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留"
+    },
+    {
       "Word": "此傷害無視目標{x}%的防禦力",
       "Kind": "效果",
       "Value": "Damage",
@@ -3469,15 +3623,8 @@
       "Word": "兩倍傷害",
       "Kind": "效果",
       "Value": "Damage",
-      "Extra": "Bonus=DoubleDamage",
-      "Note": "照標準職業 Data（2026-12-14 補）：Swashbuckler_13、Assassin_8"
-    },
-    {
-      "Word": "每層中毒增加傷害{x}%",
-      "Kind": "效果",
-      "Value": "Damage",
-      "Extra": "_OnDamage=PerStack_Poisoned_{x}",
-      "Note": "照標準職業 Data（2026-12-14 補）：Assassin_13"
+      "Extra": "Bonus=RatioPrev_1",
+      "Note": "Swashbuckler_13、Assassin_8：再加一份這一下的傷害（含暴擊），比照 Assassin_14「增加50%此傷害」＝RatioPrev_0.5；EffectValue 0，說明不寫數字（使用者 2026-12-16，原本 DoubleDamage）"
     },
     {
       "Word": "增加此傷害{x}%",
@@ -3487,18 +3634,25 @@
       "Note": "照標準職業 Data（2026-12-14 補）：Assassin_14"
     },
     {
-      "Word": "高機率造成暴擊",
+      "Word": "{x}%機率造成暴擊",
       "Kind": "效果",
       "Value": "Damage",
-      "Extra": "_OnDamage=Crt_0.65",
-      "Note": "照標準職業 Data（2026-12-14 補）：Shooter_5（高機率＝65%）"
+      "Extra": "_OnDamage=Crt_{x}",
+      "Note": "暴擊機率寫進傷害的 Bonus（Crt_0.65）；數字一律寫在說明（2026-12-17 取代寫死 65% 的「高機率造成暴擊」）"
+    },
+    {
+      "Word": "高機率造成暴擊",
+      "Kind": "要改寫",
+      "Value": "請寫明機率，例如「有65%機率造成暴擊」",
+      "Extra": "",
+      "Note": "2026-12-17：機率不寫死在詞裡"
     },
     {
       "Word": "位移到最遠距離",
       "Kind": "效果",
       "Value": "Lunge",
-      "Extra": "_TargetTo=Bonus",
-      "Note": "照標準職業 Data（2026-12-14）：Ranger_8、Swashbuckler_8（最多幾名寫進 Lunge 的 Bonus）"
+      "Extra": "_TargetTo=-",
+      "Note": "照標準職業 Data（2026-12-14）：Ranger_8、Swashbuckler_8（2026-12-18：Bonus 是跳躍時間，不再放目標數）"
     },
     {
       "Word": "若目標為怪物提高仇恨值",
@@ -3522,20 +3676,6 @@
       "Note": "照標準職業 Data（2026-12-14）：Marksman_16（壓制本身的說明）"
     },
     {
-      "Word": "自身從擊中目標受到的傷害",
-      "Kind": "效果",
-      "Value": "Debuff:ReduceTargetDmg",
-      "Extra": "",
-      "Note": "照標準職業 Data（2026-12-14）：Priest_5（掛在被打中的敵人身上）"
-    },
-    {
-      "Word": "更多傷害",
-      "Kind": "效果",
-      "Value": "PassiveBuff:IncreaseDmg",
-      "Extra": "",
-      "Note": "照標準職業 Data（2026-12-14）：Berserker_5"
-    },
-    {
       "Word": "獲得所有信仰的增益效果",
       "Kind": "效果",
       "Value": "PassiveBuff:FaithSlot",
@@ -3550,18 +3690,18 @@
       "Note": "照標準職業 Data（2026-12-14）：Marksman_4"
     },
     {
-      "Word": "路過的友軍在痕跡上增加移動速度",
-      "Kind": "效果",
-      "Value": "Utility:Speed",
-      "Extra": "TargetCount=-5,_Slot=增加",
-      "Note": "照標準職業 Data（2026-12-14）：Prophet_4"
+      "Word": "在{區域}上",
+      "Kind": "區域內",
+      "Value": "Utility",
+      "Extra": "",
+      "Note": "站在區域上才有效的增益（沒自己的秒數）→ Utility，區域每次刷新（2026-12-17：取代 Prophet_4 整句「路過的友軍在痕跡上增加移動速度」）"
     },
     {
-      "Word": "路過的友軍在痕跡上增加{N}點移動速度",
-      "Kind": "效果",
-      "Value": "Utility:Speed",
-      "Extra": "TargetCount=-5,_NumberTo=EffectValue",
-      "Note": "補上數字後的寫法（2026-12-15）：Prophet_4"
+      "Word": "在{區域}中",
+      "Kind": "區域內",
+      "Value": "Utility",
+      "Extra": "",
+      "Note": "同上（「在煙霧中」）（2026-12-17）"
     },
     {
       "Word": "任何負面狀態的目標造成額外傷害",
@@ -3571,32 +3711,32 @@
       "Note": "照標準職業 Data（2026-12-14）：Assassin_4；補數字時插在「造成」後面（2026-12-15）"
     },
     {
-      "Word": "降低在煙霧中友軍受到的攻擊命中率",
+      "Word": "受到的攻擊命中率",
       "Kind": "效果",
       "Value": "PassiveBuff:AbsoluteAvoid",
-      "Extra": "TargetCount=-5",
-      "Note": "照標準職業 Data（2026-12-14）：Chaser_12"
+      "Extra": "_Requires=降低,_LowerIsBuff=1",
+      "Note": "降低受到的攻擊命中率＝迴避提高（正值）（2026-12-17 通用化：原本整句「降低在煙霧中友軍受到的攻擊命中率」）"
     },
     {
-      "Word": "圍成一個競技場",
+      "Word": "圍成",
       "Kind": "效果",
       "Value": "PersistentZone",
       "Extra": "TargetCount=0",
-      "Note": "照標準職業 Data（2026-12-14）：Swashbuckler_17"
+      "Note": "圍成一個區域＝PersistentZone（2026-12-17 通用化：原本整句「圍成一個競技場」）"
     },
     {
-      "Word": "向敵方目標(玩家)移動時",
+      "Word": "移動時",
       "Kind": "條件",
       "Value": "Close_Enemy",
-      "Extra": "",
-      "Note": "照標準職業 Data（2026-12-14）：Berserker_13"
+      "Extra": "_Requires=向敵",
+      "Note": "向敵人移動（接近敵人）時；同一句前面要有「向敵」（2026-12-17 通用化：原本整句「向敵方目標(玩家)移動時」）"
     },
     {
       "Word": "以一定百分比",
-      "Kind": "條件",
-      "Value": "Random_0.25",
-      "Extra": "_Scope=Effect",
-      "Note": "照標準職業 Data（2026-12-14）：Paladin_15（一定百分比＝25%機率）"
+      "Kind": "要改寫",
+      "Value": "請寫明機率，例如「有25%機率」",
+      "Extra": "",
+      "Note": "2026-12-17：原本寫死 25%（Paladin_15 舊寫法），機率不寫死在詞裡"
     },
     {
       "Word": "獲得其一半的攻擊力",
@@ -3620,24 +3760,38 @@
       "Note": "使用者決定（2026-12-14）：同一句每個效果都拿到數字（LoneExile_07「STR、DEX…各自提升20%」）"
     },
     {
-      "Word": "若使用衝鋒刺擊",
+      "Word": "若使用{技能}",
       "Kind": "效果",
       "Value": "EnhanceSkill",
-      "Extra": "Bonus=Praetorian_7",
-      "Note": "照標準職業 Data（2026-12-14）：Praetorian_8"
+      "Extra": "Bonus={技能}",
+      "Note": "Praetorian_8「若使用衝鋒刺擊」：{技能}＝同職業技能名稱，換成那招的 ID（2026-12-17 原本寫死 Praetorian_7）"
     },
     {
-      "Word": "每擊中{N}名目標",
+      "Word": "每擊中一名目標",
       "Kind": "忽略",
       "Value": "",
       "Extra": "",
-      "Note": "照標準職業 Data（2026-12-14）：Praetorian_8（每擊中一名的「一名」不是資料）"
+      "Note": "Praetorian_8：每一名都算是預設（HitReduceEvery 不填），不另組"
+    },
+    {
+      "Word": "每擊中1名目標",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "同上"
+    },
+    {
+      "Word": "每擊中{N}名目標",
+      "Kind": "效果",
+      "Value": "PassiveBuff:HitReduceEvery",
+      "Extra": "AddType=Value,_NumberTo=EffectValue",
+      "Note": "每擊中兩名以上才算一次命中減冷卻：名數寫進 HitReduceEvery（2026-12-17 遊戲程式同步支援）"
     },
     {
       "Word": "減少{N}秒冷卻時間",
       "Kind": "效果",
       "Value": "PassiveBuff:HitReduceSec",
-      "Extra": "AddType=Value,_NumberTo=EffectValue",
+      "Extra": "AddType=Value,_NumberTo=EffectValue,_Requires=擊中",
       "Note": "照標準職業 Data（2026-12-14）：Praetorian_8"
     },
     {
@@ -3648,25 +3802,11 @@
       "Note": "照標準職業 Data（2026-12-14）：Praetorian_8（同一句前面要有「冷卻」）"
     },
     {
-      "Word": "升級突刺",
-      "Kind": "效果",
-      "Value": "EnhanceSkill",
-      "Extra": "Bonus=Rogue_1",
-      "Note": "照標準職業 Data（2026-12-14）：Rogue_2（升級後還多一段條件傷害 → EnhanceSkill，不是 UpgradeSkill）"
-    },
-    {
       "Word": "從背後",
       "Kind": "條件",
       "Value": "FaceTarget_Back",
       "Extra": "_Scope=Effect",
       "Note": "照標準職業 Data（2026-12-14）：Rogue_2"
-    },
-    {
-      "Word": "若是觸發背刺必定造成更高傷害",
-      "Kind": "效果",
-      "Value": "Damage",
-      "Extra": "_OnDamage=FaceTarget_Back,_OnField=ConditionOR",
-      "Note": "照標準職業 Data（2026-12-14）：Rogue_3（前面那個傷害多一個條件，不是另一段傷害）"
     },
     {
       "Word": "每{N}點怒氣",
@@ -3711,13 +3851,6 @@
       "Note": "照標準職業 Data（2026-12-14）：Prophet_16（印記的持續時間）"
     },
     {
-      "Word": "持續戰鬥狀態中",
-      "Kind": "效果",
-      "Value": "EventTrigger",
-      "Extra": "ConditionOR+=InCombatStatus_True,_Host=PassiveBuff",
-      "Note": "照標準職業 Data（2026-12-14）：Berserker_16"
-    },
-    {
       "Word": "轉移",
       "Kind": "忽略",
       "Value": "",
@@ -3725,11 +3858,11 @@
       "Note": "照標準職業 Data（2026-12-14）：Paladin_5"
     },
     {
-      "Word": "依照攻擊速度給予攻擊頻率",
+      "Word": "依照攻擊速度",
       "Kind": "效果",
       "Value": "Damage",
       "Extra": "_OnDamage=AS,_Become=DotDamage",
-      "Note": "照標準職業 Data（2026-12-14）：Praetorian_14（前面的傷害改成持續傷害，Bonus=AS）"
+      "Note": "前面的傷害改成持續傷害、頻率照攻擊速度（Bonus=AS）（2026-12-17 通用化：原本整句「依照攻擊速度給予攻擊頻率」）"
     },
     {
       "Word": "擊向",
@@ -3739,11 +3872,25 @@
       "Note": "照標準職業 Data（2026-12-14）：Praetorian_15（投擲單手劍擊向…）；補數字時不插（放哪都不通順，留給人寫）（2026-12-15）"
     },
     {
-      "Word": "若隊友受到重傷(一個傷害量大於其最大生命值{x}%的傷害)",
+      "Word": "隊友受到重傷",
       "Kind": "效果",
       "Value": "EventTrigger",
-      "Extra": "ConditionOR+=HeavyDamage_true,EffectReceive=-2,_NumberTo=EffectValue",
-      "Note": "照標準職業 Data（2026-12-14）：Prophet_9（施放時掛在隊友身上；門檻寫進觸發的 EffectValue）"
+      "Extra": "ConditionOR+=HeavyDamage_true,EffectReceive=-2",
+      "Note": "隊友受到重傷時觸發（掛在隊友身上）（2026-12-17 通用化：原本整句含門檻）"
+    },
+    {
+      "Word": "受到重傷",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=HeavyDamage_true",
+      "Note": "受到重傷時觸發（2026-12-17 通用化）"
+    },
+    {
+      "Word": "傷害量大於其最大生命值{x}%",
+      "Kind": "條件",
+      "Value": "HeavyDamage_true",
+      "Extra": "_Scope=Effect,_To=EffectValue",
+      "Note": "重傷門檻：數字寫進觸發的 EffectValue（2026-12-17 通用化）"
     },
     {
       "Word": "位移到自身旁",
@@ -3774,13 +3921,6 @@
       "Note": "照標準職業 Data（2026-12-14）：Berserker_6（最高層數寫進 Bonus）"
     },
     {
-      "Word": "再稍微提升",
-      "Kind": "效果",
-      "Value": "ContinuanceBuff",
-      "Extra": "_Repeat=1",
-      "Note": "照標準職業 Data（2026-12-14）：Berserker_8（觸發後把同一句前面的增益再加一次）"
-    },
-    {
       "Word": "再提升",
       "Kind": "效果",
       "Value": "ContinuanceBuff",
@@ -3788,25 +3928,25 @@
       "Note": "同「再稍微提升」"
     },
     {
-      "Word": "使用技能會出現指令",
+      "Word": "會出現指令",
       "Kind": "效果",
       "Value": "EventTrigger",
       "Extra": "ConditionOR+=OnCastSkill_Attack",
-      "Note": "照標準職業 Data（2026-12-14）：Swashbuckler_12"
+      "Note": "指令連段：使用技能時出現指令（2026-12-17 通用化：原本整句「使用技能會出現指令」）"
     },
     {
-      "Word": "使用指令出現的技能會增加傷害",
+      "Word": "指令出現的技能會增加",
       "Kind": "效果",
       "Value": "ComboSystem",
       "Extra": "_Slot=會增加",
-      "Note": "照標準職業 Data（2026-12-14）：Swashbuckler_12（補數字時插在「會增加」後面）"
+      "Note": "指令連段的增傷；補數字插在「會增加」後面（2026-12-17 通用化：原本整句含「傷害」）"
     },
     {
-      "Word": "並回復上一個使用的技能的{N}秒冷卻時間",
+      "Word": "上一個使用的技能的{N}秒冷卻時間",
       "Kind": "效果",
       "Value": "ComboSystem",
       "Extra": "_OnDamage=CDRefund_{N},_Hosts=ComboSystem",
-      "Note": "照標準職業 Data（2026-12-14）：Swashbuckler_12（寫進 ComboSystem 的 Bonus）"
+      "Note": "指令連段回復上一招冷卻，寫進 ComboSystem 的 Bonus（2026-12-17 通用化：拿掉「並回復」）"
     },
     {
       "Word": "裝備重盾時",
@@ -3814,6 +3954,160 @@
       "Value": "EquipWeapon_HeavyShield",
       "Extra": "_Scope=Equipment",
       "Note": "照標準職業 Data（2026-12-14）：Paladin_16（2026-12-14 說明補上裝備重盾）"
+    },
+    {
+      "Word": "每{N}秒累積一層怒氣",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Berserker_6；間隔是 GameSetting AdditiveBuffTime，不寫進技能資料"
+    },
+    {
+      "Word": "每層增加{x}點近戰攻擊距離",
+      "Kind": "效果",
+      "Value": "AdditiveBuff:IncreaseMeleeDistance",
+      "Extra": "AddType=Value,_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Berserker_6"
+    },
+    {
+      "Word": "最多{N}層",
+      "Kind": "疊加",
+      "Value": "AdditiveBuff>AdditiveBuff",
+      "Extra": "_NumberTo=Bonus",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Berserker_6（最高層數寫進 Bonus）"
+    },
+    {
+      "Word": "每層持續{N}秒",
+      "Kind": "秒",
+      "Value": "",
+      "Extra": "",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Berserker_6"
+    },
+    {
+      "Word": "受到的控制狀態時間減少{x}%",
+      "Kind": "效果",
+      "Value": "PassiveBuff:ReduceCCTime",
+      "Extra": "_NumberTo=EffectValue,AddType=Rate",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Paladin_16"
+    },
+    {
+      "Word": "切換成弓後",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=WeaponSwitchCast_LongBow",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Marksman_15"
+    },
+    {
+      "Word": "切換成弩後",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=WeaponSwitchCast_Crossbow",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Marksman_15"
+    },
+    {
+      "Word": "切換動畫速度增加{x}%",
+      "Kind": "效果",
+      "Value": "Accelerate",
+      "Extra": "TargetCount=0,_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Marksman_15"
+    },
+    {
+      "Word": "下一次攻擊追加{x}%傷害",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Marksman_15"
+    },
+    {
+      "Word": "效果保留到攻擊為止，只保留最後切換的那一種",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Marksman_15"
+    },
+    {
+      "Word": "攻擊生命值低於一半的目標時",
+      "Kind": "條件",
+      "Value": "TargetHpLess_0.5",
+      "Extra": "",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Berserker_5"
+    },
+    {
+      "Word": "額外造成{x}%傷害並",
+      "Kind": "效果",
+      "Value": "PassiveBuff:IncreaseDmg",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Berserker_5（要連「並」：Rogue_2 的「額外造成35%傷害」是一般傷害 Damage）"
+    },
+    {
+      "Word": "隊友受到傷害時",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Paladin_5"
+    },
+    {
+      "Word": "其中{x}%改由自身承受",
+      "Kind": "效果",
+      "Value": "PassiveBuff:TransferDmg+PassiveBuff:BeTransferDmg",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Paladin_5（轉移方＋被轉移方兩列）"
+    },
+    {
+      "Word": "受到的控制狀態及緩速",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Praetorian_5（效果在後面「效果與持續時間減少」）"
+    },
+    {
+      "Word": "效果與持續時間減少{x}%",
+      "Kind": "效果",
+      "Value": "PassiveBuff:ReduceCCTime",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Praetorian_5"
+    },
+    {
+      "Word": "未裝備重型鎧甲時",
+      "Kind": "條件",
+      "Value": "EquipArmor_LightArmor,EquipArmor_ClothArmor",
+      "Extra": "_Scope=Equipment",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Praetorian_11"
+    },
+    {
+      "Word": "使其受到的負面狀態效果降低{x}%",
+      "Kind": "效果",
+      "Value": "PassiveBuff:DisorderResistance",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Priest_3（異常抗性是百分點：15%＝資料 15）"
+    },
+    {
+      "Word": "自身受到被擊中目標的傷害降低{x}%",
+      "Kind": "效果",
+      "Value": "Debuff:ReduceTargetDmg",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Priest_5（掛在被打中的敵人身上）"
+    },
+    {
+      "Word": "目標被視為死亡生物：受到的神聖屬性傷害提高、闇屬性傷害降低",
+      "Kind": "效果",
+      "Value": "Debuff:Lichform",
+      "Extra": "_Slot=-",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Priest_11"
+    },
+    {
+      "Word": "且無法回復生命值",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Priest_11（已包含在 Lichform）"
+    },
+    {
+      "Word": "每次指令結束後{N}秒內使用技能不會再出現指令",
+      "Kind": "效果",
+      "Value": "ComboSystem",
+      "Extra": "_OnDamage=Interval_{N},_Hosts=ComboSystem",
+      "Note": "Swashbuckler_12 指令間隔（寫進 ComboSystem 的 Bonus；使用者 2026-12-17：間隔內使用技能不出指令）"
     }
   ],
   "組合": [
@@ -3936,7 +4230,7 @@
     },
     {
       "ComboID": "對敵易傷",
-      "Needs": "提升|增加|提高;對敵軍的傷害",
+      "Needs": "提升|增加|提高;對敵軍的傷害|對敵方目標的傷害",
       "Component": "Debuff",
       "Status": "Vulnerable",
       "OncePerClause": true,
@@ -4234,9 +4528,27 @@
       "Component": "Debuff",
       "AddType": "*",
       "Field": "EffectValue",
-      "Unit": "",
+      "Unit": "點",
+      "Position": "名稱前",
+      "Note": "出血、中毒、灼傷的每秒傷害（AddType 空白）：附帶12點灼傷，持續5秒（使用者 2026-12-16：跟「15點出血」同一種寫法，數字放動作詞後；原本筆記寫法「灼傷12」）"
+    },
+    {
+      "Component": "PassiveBuff",
+      "AddType": "Value",
+      "Status": "ReducePlaceTrapTime",
+      "Field": "EffectValue",
+      "Unit": "秒",
       "Position": "名稱後",
-      "Note": "出血、中毒、灼傷的每秒傷害（AddType 空白）：筆記寫法「灼傷x x秒」→ 附帶灼傷12，持續5秒"
+      "Note": "安裝陷阱的時間縮短0.25秒（使用者 2026-12-16：單位是秒，放「縮短」後）"
+    },
+    {
+      "Component": "ContinuanceBuff",
+      "AddType": "Value",
+      "Status": "ReducePlaceTrapTime",
+      "Field": "EffectValue",
+      "Unit": "秒",
+      "Position": "名稱後",
+      "Note": "信仰技能的安裝陷阱時間縮短（Hunter_9、Chaser_9）：安裝陷阱的時間縮短0.25秒"
     },
     {
       "Component": "CrowdControl",
@@ -4417,6 +4729,11 @@
       "Component": "Damage",
       "Sentence": "此傷害無視{Bonus.IgnoreDEF:%}防禦、{Bonus.IgnoreBlock:%}格檔",
       "Note": "Marksman_18；寫法照另一招「此傷害無視30%防禦、格檔」，兩個值分開寫"
+    },
+    {
+      "Component": "Damage",
+      "Sentence": "此傷害無視{Bonus.IgnoreDEF:%}防禦、{Bonus.IgnoreBlock:%}格擋",
+      "Note": "Marksman_18；寫法照另一招「此傷害無視30%防禦、格檔」，兩個值分開寫；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留"
     },
     {
       "Component": "PlaceTrap",

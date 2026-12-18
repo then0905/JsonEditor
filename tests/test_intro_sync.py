@@ -57,6 +57,17 @@ def test_editing_effect_value_updates_intro():
     assert "持續{3秒:Debuff}" in text_of(tm, "TM_A_Intro") and tm.dirty
 
 
+def test_editing_cost_sub_table_updates_intro():
+    """技能的其他子表（ExtraCostList）也接進技能資料：改箭矢數量，說明的「消耗N支箭」跟著變。"""
+    skills = [skill("C", [comp("C", "Damage", EffectValue=1.0)],
+                    ExtraCostList=[{"CostType": "Arrow", "CostID": "Arrow", "CostQty": 1}])]
+    mgr, tm = env(skills, {"TM_C_Intro": "造成{100%:Damage}傷害(消耗{1支:技能.ExtraCostList.Arrow}箭)"})
+    cost = "SkillData.ExtraCostList"
+    assert cost in mgr.sub_tables, list(mgr.sub_tables)
+    mgr.update_cell(cost, mgr.sub_tables[cost].index[0], "CostQty", "3")
+    assert text_of(tm, "TM_C_Intro").endswith("(消耗{3支:技能.ExtraCostList.Arrow}箭)"), text_of(tm, "TM_C_Intro")
+
+
 def test_editing_skill_field_updates_intro():
     mgr, tm = env(SKILLS, TEXTS)
     mgr.update_cell("SkillData", master_idx(mgr, "A"), "ChantTime", "1.5")

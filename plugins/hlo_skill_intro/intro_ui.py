@@ -26,10 +26,16 @@ from .intro_apply import (ApplyPlan, IntroNum, apply_plan, convert_intro, intro_
                           compose_skill, plan_apply, review_notes, skill_catalog, skill_data, skill_shape,
                           table_attack_types, with_attack)
 from .intro_fill import FillResult, fill_intro
-from .intro_placeholders import sync_text
+from .intro_placeholders import display_value, format_display, parse_ref, strip, sync_text
+from .intro_snapshot import (DEFAULT_PATH, NumberDiff, Remap, SnapshotStore, number_diffs, remap_refs, rename_refs,
+                             snapshot_entries)
 from .intro_sync import edit_count, external_lookup, write_intro
+from .intro_write import AppendResult, WriteResult, append_missing, learn_required, word_usage, write_from_data
 from .intro_rules import load_rules
 from .settings import ensure_rules_path
+
+SNAPSHOT_PATH = DEFAULT_PATH      # 同步快照檔（測試會換掉，不寫進擴充資料夾）
+NO_KEY = "沒有說明 key，請用編輯器的複製／從範本新增建立（會自動換成新 ID 的說明 key）"
 
 HIT_BG = "#14532D"      # 認得的詞
 MISS_BG = "#713F12"     # 沒認出的句段
@@ -180,6 +186,29 @@ class FillPick:
 
 
 @dataclass
+class TextPick:
+    """④ 寫出說明（只有資料）／⑤ 句尾補效果句（兩邊都有）：寫進 SkillText 的完整說明。"""
+    text: str
+    label: str
+    checked: bool = True
+
+
+@dataclass
+class NumberPick:
+    """⑥ 說明和資料的數字不一樣：to_data＝用說明的數字寫回資料，否則＝照資料改說明。"""
+    diff: NumberDiff
+    to_data: bool
+    checked: bool
+
+
+@dataclass
+class RemapPick:
+    """⑦ 資料插／刪了列，佔位符的「第幾個」重新對位。"""
+    remap: Remap
+    checked: bool = True
+
+
+@dataclass
 class SkillPlan:
     idx: int
     pk_value: str
@@ -194,38 +223,117 @@ class SkillPlan:
     checked: bool = True
     fill: FillResult | None = None          # 資料有、說明沒寫的數字（已有組件的招才算）
     fill_pick: FillPick | None = None
+    mode: str = "to_data"                   # to_data＝只有說明、to_text＝只有資料、both＝兩邊都有
+    written: WriteResult | None = None      # 只有資料：從資料寫出的說明
+    appended: AppendResult | None = None    # 兩邊都有：句尾補的效果句
+    numbers: list = field(default_factory=list)          # NumberDiff
+    remap: Remap | None = None
+    write_pick: TextPick | None = None
+    append_pick: TextPick | None = None
+    number_picks: list = field(default_factory=list)     # NumberPick
+    remap_pick: RemapPick | None = None
+
+    def moved_refs(self) -> set:
+        """快照記的列和現在指到的列不同（要重新對位、或對不回去）的參照。"""
+        if self.remap is None:
+            return set()
+        return {a for a, _b in self.remap.changed} | set(self.remap.broken)
+
+    def row_no(self, row_idx) -> int | str:
+        return next((n + 1 for n, (i, _r) in enumerate(self.comp_rows) if i == row_idx), "?")
+
+    def number_todo(self) -> list:
+        """勾了、而且同一個數字沒有兩個方向都勾的。"""
+        on = [p for p in self.number_picks if p.checked]
+        both = {id(p.diff) for p in on if any(q is not p and q.diff is p.diff for q in on)}
+        return [p for p in on if id(p.diff) not in both]
 
     def todo(self) -> int:
-        """勾選的要改處數：① ② 的格子／組件／數字，加 ③ 補數字（算一處）。"""
-        return self.plan.count() + (1 if self.fill_pick is not None and self.fill_pick.checked else 0)
+        """勾選的要改處數：① ② 的格子／組件／數字，加 ③ 補數字、④ 寫說明、⑤ 補句、⑦ 對位（各算一處）、⑥ 每個數字。"""
+        picks = (self.fill_pick, self.write_pick, self.append_pick, self.remap_pick)
+        return (self.plan.count() + sum(1 for p in picks if p is not None and p.checked)
+                + len(self.number_todo()))
+
+
+def _table_texts(editor) -> list[str]:
+    """整張表的說明文字（算人最常用哪種說法用）。"""
+    out = []
+    if "Intro" not in editor.df.columns:
+        return out
+    for key in editor.df["Intro"]:
+        k = norm_cell(key)
+        t = editor._resolve_textref("Intro", k) if k else ""
+        if t and t != k:
+            out.append(t)
+    return out
+
+
+def _snap_key(editor) -> str:
+    from text_store import norm_path
+    return norm_path(editor.manager.json_path or editor.table_name)
+
+
+def _catalog(editor, master: dict, pk: str, cache: dict) -> dict:
+    """同職業技能名單：強化／升級找目標、詞庫的「消耗所有{技能}」找 ID。"""
+    if "Job" not in editor.df:
+        return {}
+    job = master.get("Job")
+    if ("catalog", job) not in cache:
+        same_job = editor.df[editor.df["Job"] == job]
+        cache[("catalog", job)] = skill_catalog(
+            (norm_cell(row.get("Job")), editor._resolve_textref("Name", norm_cell(row.get("Name"))),
+             norm_cell(row.get(pk))) for _, row in same_job.iterrows() if norm_cell(row.get("Name")))
+    return cache[("catalog", job)]
+
+
+def _table_required(editor, rules, cache: dict) -> set:
+    """整張表人寫的說明（說明和資料都有的招）→ 資料有填就一定要寫到的 (組件, 欄位)。"""
+    m = editor.manager
+    pk, sub, fk = skill_shape(m, editor.table_name)
+    sdf = m.sub_tables[f"{editor.table_name}.{sub}"]
+    by_skill: dict[str, list] = {}
+    for i, r in sdf.iterrows():
+        by_skill.setdefault(norm_cell(r.get(fk)), []).append((int(i), dict(r)))
+    items = []
+    for idx in editor.df.index:
+        comps = by_skill.get(norm_cell(editor.df.at[idx, pk]))
+        if not comps:
+            continue
+        _key, text = intro_for(editor, idx)
+        if not text:
+            continue
+        master = with_attack(dict(editor.df.loc[idx]), cache["types"])
+        items.append((idx, master, comps, text))
+    jobs = {}
+    for _i, master, _c, _t in items:
+        jobs.setdefault(master.get("Job"), _catalog(editor, master, pk, cache))
+    merged = {}
+    for cat in jobs.values():
+        merged.update(cat)
+    return learn_required(items, rules, merged)
 
 
 def build_skill_plan(editor, idx, rules, C, cache: dict | None = None) -> SkillPlan | None:
-    """讀這一招現在的資料與說明，算出「會填什麼」；讀不到說明文字回 None。
-    cache 給批次共用（攻擊類型、同職業技能名單），省得每招重算整張表。"""
+    """讀這一招現在的資料與說明，算出「會填什麼」；說明和資料都沒有回 None。
+    只有說明 → 說明寫進資料（①②）；只有資料 → 從資料寫出說明（④）；
+    兩邊都有 → 原本的 ①②③，加上句尾補句（⑤）、數字方向（⑥）、佔位符對位（⑦）。
+    cache 給批次共用（攻擊類型、同職業技能名單、用字統計、快照），省得每招重算整張表。"""
     cache = {} if cache is None else cache
     m = editor.manager
     pk, sub, fk = skill_shape(m, editor.table_name)
     key, text = intro_for(editor, idx)
-    if not text:
-        return None
-    if "types" not in cache:
-        cache["types"] = table_attack_types(m, editor.table_name)
-    master = with_attack(dict(editor.df.loc[idx]), cache["types"])
-    catalog = {}
-    if any(word in text for word in ("強化", "升級", "提升")) and "Job" in editor.df:
-        job = master.get("Job")
-        if ("catalog", job) not in cache:
-            same_job = editor.df[editor.df["Job"] == job]
-            cache[("catalog", job)] = skill_catalog(
-                (norm_cell(row.get("Job")), editor._resolve_textref("Name", norm_cell(row.get("Name"))),
-                 norm_cell(row.get(pk))) for _, row in same_job.iterrows() if norm_cell(row.get("Name")))
-        catalog = cache[("catalog", job)]
-    composed = compose_skill(text, rules, master, catalog)
     pk_value = norm_cell(editor.df.at[idx, pk])
     sdf = m.sub_tables[f"{editor.table_name}.{sub}"]
     mine = sdf[sdf[fk].astype(str) == pk_value]
     comp_rows = [(int(i), dict(r)) for i, r in mine.iterrows()]
+    if not text and not comp_rows:
+        return None
+    mode = "to_data" if not comp_rows else ("to_text" if not text else "both")
+    if "types" not in cache:
+        cache["types"] = table_attack_types(m, editor.table_name)
+    master = with_attack(dict(editor.df.loc[idx]), cache["types"])
+    catalog = _catalog(editor, master, pk, cache)
+    composed = compose_skill(text, rules, master, catalog)
     plan = plan_apply(master, comp_rows, composed, set(editor.df.columns), set(sdf.columns))
     notes = review_notes(composed, [cp.row_idx for cp in plan.comps])
     name_key = norm_cell(master.get("Name"))
@@ -234,11 +342,43 @@ def build_skill_plan(editor, idx, rules, C, cache: dict | None = None) -> SkillP
     if comp_rows:
         if "ext" not in cache:
             cache["ext"] = external_lookup(m, rules)
-        fr = fill_intro(text, master, [r for _i, r in comp_rows], rules, cache["ext"])
-        fill = fr if fr.inserted else None
-    sp = SkillPlan(idx, pk_value, name or "", key, text, plan, comp_rows,
-                   highlight_html(composed.text, composed), breakdown_html(composed, C, notes), notes,
-                   fill=fill, fill_pick=FillPick(list(fill.inserted)) if fill else None)
+        if mode == "both":
+            fr = fill_intro(text, master, [r for _i, r in comp_rows], rules, cache["ext"])
+            fill = fr if fr.inserted else None
+        if "usage" not in cache:
+            cache["usage"] = word_usage(_table_texts(editor), rules)
+        if "snaps" not in cache:
+            cache["snaps"] = SnapshotStore(SNAPSHOT_PATH)
+        if "required" not in cache:
+            cache["required"] = _table_required(editor, rules, cache)
+    sp = SkillPlan(idx, pk_value, name or "", key, text, plan, comp_rows, "", "", notes,
+                   fill=fill, fill_pick=FillPick(list(fill.inserted)) if fill else None, mode=mode)
+    if mode == "to_text":
+        sp.written = write_from_data(master, comp_rows, rules, catalog, cache["usage"], cache["ext"],
+                                     cache["required"])
+        sp.notes += sp.written.unwritten
+        if not key:
+            sp.notes.append(NO_KEY)
+        elif sp.written.text:       # 有寫不出的列＝說明不完整：預設不勾，看過再寫
+            sp.write_pick = TextPick(sp.written.text, "寫出說明", checked=not sp.written.unwritten)
+    elif mode == "both":
+        snap = cache["snaps"].get(_snap_key(editor), pk_value)
+        sp.appended = append_missing(text, master, comp_rows, rules, catalog, cache["usage"], cache["ext"],
+                                     cache["required"])
+        sp.notes += sp.appended.unwritten
+        if sp.appended.added:
+            sp.append_pick = TextPick(sp.appended.text, "補上 " + "、".join(sp.appended.added))
+        sp.remap = remap_refs(text, [r for _i, r in comp_rows], snap)
+        moved = sp.moved_refs()
+        sp.numbers = [d for d in number_diffs(text, master, comp_rows, snap, rules, cache["ext"])
+                      if d.data_val is not None]
+        for d in sp.numbers:
+            sp.number_picks += number_choices(d, wrong_row=d.ref in moved)
+        sp.notes += [f"「{r}」對不回快照記的組件（資料插或刪了同種組件），請確認" for r in sp.remap.broken]
+        if sp.remap.changed:
+            sp.remap_pick = RemapPick(sp.remap)
+    sp.intro_html = highlight_html(composed.text, composed)
+    sp.breakdown_html = breakdown_html(composed, C, sp.notes)
     sp.checked = sp.todo() > 0
     return sp
 
@@ -273,7 +413,8 @@ def apply_skill_plan(editor, sp: SkillPlan) -> tuple[int, int, int, bool]:
         master, comps = skill_data(m, editor.table_name, sp.pk_value)
         new_raw = convert_intro(sp.raw_intro, sp.plan, sp.comp_rows)
         from .intro_sync import external_lookup
-        new_raw = sync_text(new_raw, master or {}, comps, external_lookup(m)).text   # 沒勾的數值以 Data 為準
+        if sp.mode != "both":       # 兩邊都有的招：原本就在的連動數字交給 ⑥ 依方向處理，不可順手改
+            new_raw = sync_text(new_raw, master or {}, comps, external_lookup(m)).text   # 沒勾的數值以 Data 為準
         wrote = write_intro(m, editor.table_name, sp.intro_key, new_raw)
     return n_cells, n_new, (n_ph if wrote else 0), wrote
 
@@ -293,8 +434,117 @@ def _summary(sp: SkillPlan) -> str:
         parts.append(f"{n_ph} 個數字改成連動")
     if sp.fill_pick is not None and sp.fill_pick.checked:
         parts.append(f"補 {'、'.join(sp.fill_pick.inserted)}")
+    if sp.write_pick is not None and sp.write_pick.checked:
+        parts.append("寫出說明")
+    if sp.append_pick is not None and sp.append_pick.checked:
+        parts.append(f"句尾補 {len(sp.appended.added)} 個效果")
+    if sp.number_todo():
+        parts.append(f"{len(sp.number_todo())} 個數字對齊")
+    if sp.remap_pick is not None and sp.remap_pick.checked:
+        parts.append("佔位符重新對位")
     return "、".join(parts) or "沒有要改的"
 
+
+def number_choices(d: NumberDiff, wrong_row: bool = False) -> list[NumberPick]:
+    """⑥ 一個數字給哪些選項、預設勾哪個。
+    寫回資料要有列可寫、原值不是 0（0 看不出正負）；只有「只有一邊變了、而且確定指對列」才預設勾。"""
+    can_data = bool(d.rows) and not _is_zero(d.data_val)
+    sure = not wrong_row
+    if d.direction == "to_data":
+        return [NumberPick(d, True, sure)] if can_data else [NumberPick(d, False, False)]
+    if d.direction == "to_text":
+        return [NumberPick(d, False, sure)]
+    return ([NumberPick(d, True, False)] if can_data else []) + [NumberPick(d, False, False)]
+
+
+def _is_zero(v) -> bool:
+    try:
+        return float(norm_cell(v) or 0) == 0
+    except ValueError:
+        return False
+
+
+def _number_cols(sp: SkillPlan, p: NumberPick) -> list[str]:
+    d = p.diff
+    if p.to_data:
+        where = "、".join("技能." + f if i < 0 else f"第 {sp.row_no(i)} 列 {f}" for i, f in d.rows)
+        return [f"{d.display}（{d.ref}）", _fmt_val(d.data_val), f"寫回資料 {where} ＝ 說明的 {d.display}", "說明"]
+    return [f"{d.display}（{d.ref}）", d.display, f"改說明成 {format_display(d.display, d.data_val)}", "資料"]
+
+
+def _fmt_val(v) -> str:
+    return norm_cell(v)
+
+
+def set_display(raw: str, ref: str, old_display: str, new_display: str) -> str:
+    """把 {old_display:ref} 那個佔位符的顯示數字換掉（其他字不動）。"""
+    out, pos = [], 0
+    for ph in strip(raw)[1]:
+        if ph.ref == ref and ph.display == old_display:
+            out += [raw[pos:ph.raw_start], f"{{{new_display}:{ref}}}"]
+            pos = ph.raw_end
+    out.append(raw[pos:])
+    return "".join(out)
+
+
+def _plan_number(manager, table: str, pk_value: str, row_idx: int, fname: str, value: float):
+    """算出「說明的數字寫回資料」要改哪一格 → (表, 列, 欄, 新值)；寫不了回 None。
+    row_idx -1＝技能欄位；「ConditionOR.Random」改清單裡 Random_x 那一項；
+    「ExtraCostList.Arrow」改技能清單子表裡代碼是 Arrow 那一筆的數字欄。正負照原值。"""
+    from .intro_placeholders import _fmt, _to_float
+    pk, sub_name, fk = skill_shape(manager, table)
+    col, _, key = fname.partition(".")
+    if row_idx < 0:
+        df = manager.tables[table]
+        hits = df.index[df[pk].astype(str) == str(pk_value)]
+        if hits.empty:
+            return None
+        tbl, idx = table, hits[0]
+        lst = f"{table}.{col}"
+        if col not in df.columns and key and lst in manager.sub_tables:
+            sdf = manager.sub_tables[lst]
+            fkc = fk if fk in sdf.columns else pk
+            mine = [i for i in sdf.index if norm_cell(sdf.at[i, fkc]) == str(pk_value)
+                    and any(norm_cell(sdf.at[i, c]) == key for c in sdf.columns if c != fkc)]
+            if len(mine) != 1:
+                return None
+            nums = [c for c in sdf.columns if c != fkc and _to_float(sdf.at[mine[0], c]) is not None]
+            return (lst, mine[0], nums[0], _fmt(abs(value))) if len(nums) == 1 else None
+    else:
+        tbl, idx = f"{table}.{sub_name}", row_idx
+        df = manager.sub_tables[tbl]
+        if idx not in df.index:
+            return None
+    if col not in df.columns:
+        return None
+    old = df.at[idx, col]
+    if key:
+        is_list = isinstance(old, (list, tuple))
+        text = "" if is_list else norm_cell(old)
+        parts = list(old) if is_list else re.split(r"(\s*[,;，；]\s*)", text)   # 分隔符留在清單裡，接回去照原樣
+        hit = False
+        for n, it in enumerate(parts):
+            head, sep, num = str(it).strip().rpartition("_")
+            if head == key and sep and _to_float(num) is not None:
+                parts[n] = f"{head}_{'-' if num.strip().startswith('-') else ''}{_fmt(abs(value))}"
+                hit = True
+        if not hit:
+            return None
+        return tbl, idx, col, (parts if is_list else "".join(parts))
+    f = _to_float(old)
+    if f is None and norm_cell(old):
+        return None
+    return tbl, idx, col, (-abs(value) if f is not None and f < 0 else abs(value))
+
+
+def write_numbers(manager, table: str, pk_value: str, rows, value: float) -> bool:
+    """共用同一個數字的每一列一起寫；有任何一列寫不了就一列都不寫。"""
+    plans = [_plan_number(manager, table, pk_value, i, fn, value) for i, fn in rows]
+    if not plans or any(p is None for p in plans):
+        return False
+    for tbl, idx, col, new in plans:
+        manager.update_cell(tbl, idx, col, new)
+    return True
 
 def selected_targets(editor) -> list:
     """清單目前選的技能（多選＝批次）。"""
@@ -503,11 +753,34 @@ class IntroSystemWindow(QDialog):
             else:
                 self.plans.append(sp)
         self.current = self.plans[0] if self.plans else None
+        self._record_snapshots(cache)
+        self._cache = cache
         self._seen_edits = edit_count()
         self._build_tree()
         self._show_current()
         self._update_count()
         self._update_scope_btns()
+
+    def _record_snapshots(self, cache: dict) -> None:
+        """說明和資料一致的數字記進快照（下次誰改了才分得出方向）；還不一致的保留舊紀錄。"""
+        store = cache.get("snaps")
+        if store is None:
+            return
+        key = _snap_key(self.ed)
+        dirty = False
+        for sp in self.plans:
+            if sp.mode != "both":
+                continue
+            old = store.get(key, sp.pk_value)
+            master, _comps = skill_data(self.ed.manager, self.ed.table_name, sp.pk_value)
+            now = snapshot_entries(sp.raw_intro, master or {}, sp.comp_rows, cache.get("ext"))
+            differ = {d.ref for d in sp.numbers} | sp.moved_refs()     # 不一致或指錯列的：保留舊紀錄
+            new = {r: (old[r] if r in differ and r in old else v) for r, v in now.items() if r not in differ or r in old}
+            if new != old:
+                store.put(key, sp.pk_value, new)
+                dirty = True
+        if dirty:
+            store.save()
 
     # ── 處理範圍 ──
     def _default_scope(self) -> str:
@@ -639,16 +912,20 @@ class IntroSystemWindow(QDialog):
                          "<span style='color:#F59E0B'>■</span> 看不懂／要改寫"
                          + (f"　<b style='color:{C['txt']}'>{html.escape(sp.pk_value)}</b>" if sp and self.batch else ""))
         after = ""
-        if sp and sp.fill is not None:
-            after = (f"<div style='font-size:13px; color:{C['txt2']}; margin-top:6px'>"
-                     f"<b style='color:{GREEN}'>③ 補數字後：</b>{filled_html(sp.fill.text)}</div>")
+        for label, pick in ((("③ 補數字後：", sp.fill) if sp else ("", None)),
+                            (("④ 寫出的說明：", sp.write_pick) if sp else ("", None)),
+                            (("⑤ 補句後：", sp.append_pick) if sp else ("", None))):
+            if pick is not None:
+                after += (f"<div style='font-size:13px; color:{C['txt2']}; margin-top:6px'>"
+                          f"<b style='color:{GREEN}'>{label}</b>{filled_html(pick.text)}</div>")
         self.tb.setHtml(f"<div style='font-size:14px; color:{C['txt']}'>{sp.intro_html if sp else ''}</div>{after}")
         self.cap2.setText("逐句拆解" + (f"　<span style='color:{AMBER}'>待確認 {len(sp.notes)} 項</span>"
                                     if sp and sp.notes else ""))
         self.bd.setHtml(f"<div style='font-size:12px; color:{C['txt']}'>{sp.breakdown_html if sp else ''}</div>")
-        errs = list(self.rule_errors) + (sp.plan.errors if sp else [])
+        snaps = (getattr(self, "_cache", None) or {}).get("snaps")
+        errs = list(self.rule_errors) + (sp.plan.errors if sp else []) + ([snaps.error] if snaps and snaps.error else [])
         if self.no_intro and not self.batch:
-            errs.append(f"讀不到說明文字（{self.no_intro[0]}）")
+            errs.append(f"說明和資料都沒有（{self.no_intro[0]}）")
         self.err.setText("⚠ " + "\n⚠ ".join(errs) if errs else "")
         self.err.setVisible(bool(errs))
 
@@ -702,7 +979,7 @@ class IntroSystemWindow(QDialog):
                 self._check_item(top, ch, [ch.field, ch.old, ch.new, ""], sp)
             top.setExpanded(True)
         if not (p.skill or p.comps):
-            it = QTreeWidgetItem(sec, ["這段說明沒有組出任何東西"])
+            it = QTreeWidgetItem(sec, ["這段說明沒有組出任何東西" if sp.raw_intro else "沒有說明，從資料寫（看 ④）"])
             it.setForeground(0, QColor(C["txt3"]))
         if p.intro:
             sec2 = self._section(parent, "② 說明數字 → 連動數字：寫回 SkillText", GREEN)
@@ -715,6 +992,28 @@ class IntroSystemWindow(QDialog):
                                                        "說明上方看補完的樣子", "資料"], sp)
             it.setForeground(0, QColor(GREEN))
             it.setForeground(2, QColor(C["txt3"]))
+        if sp.mode == "to_text":
+            sec4 = self._section(parent, "④ 資料 → 說明：寫出說明（寫進 SkillText）", GREEN)
+            if sp.write_pick is not None:
+                it = self._check_item(sec4, sp.write_pick, [f"Intro：{sp.intro_key}", "（沒有說明）",
+                                                            "說明上方看寫出的樣子", "資料"], sp)
+                it.setForeground(0, QColor(GREEN))
+            for n in sp.notes:
+                QTreeWidgetItem(sec4, [n]).setForeground(0, QColor(AMBER))
+        if sp.append_pick is not None:
+            sec5 = self._section(parent, "⑤ 資料 → 說明：句尾補效果句（原文不動）", GREEN)
+            it = self._check_item(sec5, sp.append_pick, [sp.append_pick.label, "", "說明上方看補完的樣子", "資料"], sp)
+            it.setForeground(0, QColor(GREEN))
+        if sp.number_picks:
+            sec6 = self._section(parent, "⑥ 說明和資料的數字不一樣", AMBER)
+            for p in sp.number_picks:
+                it = self._check_item(sec6, p, _number_cols(sp, p), sp)
+                if p.diff.direction == "ask":
+                    it.setToolTip(0, "兩邊都改過（或還沒有同步紀錄）：選一個方向勾，兩個都勾就都不做")
+        if sp.remap_pick is not None:
+            sec7 = self._section(parent, "⑦ 佔位符重新對位（資料插／刪了列）", GREEN)
+            self._check_item(sec7, sp.remap_pick, ["、".join(f"{a} → {b}" for a, b in sp.remap.changed),
+                                                   "", "", "快照"], sp)
 
     def _build_tree(self):
         C = self.H._C
@@ -742,7 +1041,7 @@ class IntroSystemWindow(QDialog):
                 self._add_plan(head, sp)
                 head.setExpanded(False)
             for sid in self.no_intro:
-                it = QTreeWidgetItem(t, [sid, "", "讀不到說明文字", ""])
+                it = QTreeWidgetItem(t, [sid, "", "說明和資料都沒有", ""])
                 it.setForeground(0, QColor(C["txt3"]))
                 it.setForeground(2, QColor(AMBER))
         t.setColumnWidth(0, 300)
@@ -797,6 +1096,9 @@ class IntroSystemWindow(QDialog):
             head.setCheckState(0, Qt.Checked if on else Qt.Unchecked)
         self._sync()
 
+    def _apply_both_ways(self, sp, idx, stale, unwritten) -> list[int]:
+        return _apply_both_ways_impl(self, sp, idx, stale, unwritten)
+
     # ── 套用 ──
     def apply(self) -> tuple[int, int]:
         """套用勾選的；每招先用現在的資料重算，和預覽不一樣的略過。→ (填幾格, 新增幾個組件)。"""
@@ -806,8 +1108,9 @@ class IntroSystemWindow(QDialog):
         self._reload_rules()
         pk = skill_shape(ed.manager, ed.table_name)[0]
         tot = [0, 0, 0]
+        tot2 = [0, 0, 0, 0]                 # 寫出說明、補句、數字對齊、重新對位
         done, stale, unwritten, n_fill = 0, [], [], 0
-        cache = {}
+        cache = {k: v for k, v in (getattr(self, "_cache", None) or {}).items() if k != "snaps"}
         for sp in self.plans:
             if (self.batch and not sp.checked) or not sp.todo():
                 continue
@@ -829,7 +1132,8 @@ class IntroSystemWindow(QDialog):
                     unwritten.append(sp.pk_value)
             if sp.fill_pick is not None and sp.fill_pick.checked:
                 # ① ② 寫完後用「現在的」說明和資料再算一次；補的數字和預覽不同（資料被改過）就略過
-                after = build_skill_plan(ed, hits[0], self.rules, C, {})
+                after = build_skill_plan(ed, hits[0], self.rules, C,
+                                         {k: v for k, v in (getattr(self, "_cache", None) or {}).items() if k != "snaps"})
                 if after is None or after.fill is None or after.fill.inserted != sp.fill_pick.inserted:
                     stale.append(sp.pk_value)
                 elif write_intro(ed.manager, ed.table_name, after.intro_key, after.fill.text):
@@ -837,14 +1141,20 @@ class IntroSystemWindow(QDialog):
                     did = True
                 else:
                     unwritten.append(sp.pk_value)
+            n2 = self._apply_both_ways(sp, hits[0], stale, unwritten)
+            tot2 = [a + b for a, b in zip(tot2, n2)]
+            did = did or any(n2)
             done += did
         parts = []
-        if tot[0] or tot[1] or not n_fill:
+        if tot[0] or tot[1] or not (n_fill or any(tot2)):
             parts.append(f"已填 {tot[0]} 格、新增 {tot[1]} 個組件")
         if tot[2]:
             parts.append(f"{tot[2]} 個說明數字改成連動數字")
         if n_fill:
             parts.append(f"補上 {n_fill} 招說明沒寫的數字")
+        for n, what in zip(tot2, ("招從資料寫出說明", "招句尾補了效果句", "個數字對齊", "招佔位符重新對位")):
+            if n:
+                parts.append(f"{n} {what}")
         msg = (f"已處理 {done} 招：" if self.batch else "") + "、".join(parts)
         if unwritten:
             msg += f"；說明沒寫回（找不到文字檔）：{'、'.join(unwritten)}"
@@ -865,6 +1175,77 @@ class IntroSystemWindow(QDialog):
         if rec is not None and rec.isVisible():
             rec.rerun()
         return tot[0], tot[1]
+
+
+def _apply_both_ways_impl(win, sp: SkillPlan, idx, stale: list, unwritten: list) -> list[int]:
+    """④⑤⑥⑦：每一步都用「現在的」說明和資料重算，和預覽對不上的略過。→ [寫說明, 補句, 數字, 對位] 各做了幾個。"""
+    ed, C, m = win.ed, win.H._C, win.ed.manager
+    out = [0, 0, 0, 0]
+    store = SnapshotStore(SNAPSHOT_PATH)
+    base = {k: v for k, v in (getattr(win, "_cache", None) or {}).items() if k != "snaps"}
+
+    def fresh():        # 用字統計、外部表沿用預覽那份：批次中途寫了別招的說明，也不會換說法
+        return build_skill_plan(ed, idx, win.rules, C, dict(base, snaps=store))
+
+    def write(key, text) -> bool:
+        if write_intro(m, ed.table_name, key, text):
+            return True
+        unwritten.append(sp.pk_value)
+        return False
+
+    mapping = {}
+    if sp.remap_pick is not None and sp.remap_pick.checked:
+        f = fresh()
+        if f is None or f.remap is None or f.remap.changed != sp.remap.changed:
+            stale.append(sp.pk_value)
+        elif write(f.intro_key, f.remap.text):
+            out[3] += 1
+            mapping = dict(f.remap.changed)
+            store.put(_snap_key(ed), sp.pk_value, rename_refs(store.get(_snap_key(ed), sp.pk_value), f.remap.changed))
+            store.save()
+    picks = sp.number_todo()
+    if picks:
+        f = fresh()
+        text = f.raw_intro if f else ""
+        changed_text = False
+        for p in picks:
+            ref = mapping.get(p.diff.ref, p.diff.ref)
+            d = next((x for x in (f.numbers if f else []) if x.ref == ref and x.display == p.diff.display), None)
+            if d is None or d.direction != p.diff.direction or not _same_val(d.data_val, p.diff.data_val):
+                stale.append(sp.pk_value)
+                continue
+            if p.to_data:
+                val = display_value(d.display)
+                if val is not None and write_numbers(m, ed.table_name, sp.pk_value, d.rows, val):
+                    out[2] += 1
+            else:
+                text = set_display(text, ref, d.display, format_display(d.display, d.data_val))
+                changed_text = True
+                out[2] += 1
+        if changed_text:
+            write(f.intro_key, text)
+    if sp.append_pick is not None and sp.append_pick.checked:
+        f = fresh()
+        if f is None or f.appended is None or _tail(f) != _tail(sp):
+            stale.append(sp.pk_value)
+        elif write(f.intro_key, f.appended.text):
+            out[1] += 1
+    if sp.write_pick is not None and sp.write_pick.checked:
+        f = fresh()
+        if f is None or f.write_pick is None or f.written.text != sp.written.text:
+            stale.append(sp.pk_value)
+        elif write(f.intro_key, f.written.text):
+            out[0] += 1
+    return out
+
+
+def _tail(sp: SkillPlan) -> str:
+    """⑤ 補在原文後面的那一段（比這段，資料改了數值也看得出來）。"""
+    return sp.appended.text[len(sp.raw_intro):] if sp.appended else ""
+
+
+def _same_val(a, b) -> bool:
+    return norm_cell(a) == norm_cell(b)
 
 
 def open_compose(editor, targets=None, source: str = "") -> "IntroSystemWindow | None":
@@ -989,10 +1370,12 @@ class ReconcileDialog(QDialog):
         row = QHBoxLayout()
         b_batch = _color_btn(H, "說明 → 資料：批次填「還沒有資料的技能」", BTN_BLUE,
                              tip="把目前職業篩選下、還沒有資料的技能全部送進「說明公式化系統」，預覽勾選後套用")
-        b_fill = _color_btn(H, "資料 → 說明：補上沒寫的數字", BTN_GREEN,
-                            tip="說明裡沒寫數字的（例：造成傷害），照資料補成連動數字（例：造成{110%:Damage}傷害）。套用前可逐筆勾選")
+        b_fill = _color_btn(H, "資料 → 說明：補數字、寫說明", BTN_GREEN,
+                            tip="目前職業篩選下有資料的技能全部送進「說明公式化系統」：補沒寫的數字、"
+                                "沒說明的從資料寫出、句尾補效果句。預覽勾選後套用")
         b_sync = _color_btn(H, "資料 → 說明：更新過期的數字", BTN_GREEN,
-                            tip="把說明裡的連動數字全部改成資料現在的值（對不到資料的不動）")
+                            tip="連動數字和資料不同的技能送進「說明公式化系統」，逐個數字選方向後套用")
+        self.b_fill, self.b_sync = b_fill, b_sync
         b_rerun = _plain_btn(H, "重新檢查", tip="規則檔或資料改過後，重新檢查一次")
         b_open = _plain_btn(H, "開規則檔", tip="在編輯器開啟詞庫與組合規則（SkillIntroRules.json）")
         b_close = _plain_btn(H, "關閉")
@@ -1002,8 +1385,8 @@ class ReconcileDialog(QDialog):
         for b in (b_rerun, b_open, b_close):
             row.addWidget(b)
         b_batch.clicked.connect(lambda: self.send_drafts())
-        b_fill.clicked.connect(lambda: self.open_fill())
-        b_sync.clicked.connect(lambda: self.sync_all())
+        b_fill.clicked.connect(lambda: self.send_with_data())
+        b_sync.clicked.connect(lambda: self.send_stale())
         b_rerun.clicked.connect(self.rerun)
         b_open.clicked.connect(self._open_rules)
         b_close.clicked.connect(self.close)
@@ -1137,36 +1520,28 @@ class ReconcileDialog(QDialog):
         job = self.job.currentText()
         return open_compose(ed, idxs, f"健檢：還沒有資料的技能（{job}）")
 
-    def make_fill_dialog(self):
-        from .intro_fill import plan_fill_all
-        rules, errs = load_rules(self.rules_path)
-        items, missing = plan_fill_all(self.ed.manager, self.ed.table_name, rules)
-        return FillDialog(self, items, missing, errs)
+    def _job_idxs(self, idxs) -> list:
+        ok = {r.row_idx for r in self._reps()}
+        return [i for i in idxs if i in ok and i in self.ed.df.index]
 
-    def open_fill(self):
-        dlg = self.make_fill_dialog()
-        dlg.show()
-        self._fill_dlg = dlg                 # 保住參照（非模態）
-        return dlg
+    def send_with_data(self):
+        """目前職業篩選下有組件的技能 → 說明公式化系統（批次）。"""
+        ed = self.ed
+        pk, sub, fk = skill_shape(ed.manager, ed.table_name)
+        has = set(ed.manager.sub_tables[f"{ed.table_name}.{sub}"][fk].astype(str))
+        idxs = self._job_idxs([i for i in ed.df.index if norm_cell(ed.df.at[i, pk]) in has])
+        if not idxs:
+            ed.status_message.emit("沒有已經有資料的技能", self.H._C["green"])
+            return None
+        return open_compose(ed, idxs, f"健檢：資料 → 說明（{self.job.currentText()}）")
 
-    def sync_all(self, confirm: bool = True) -> int:
-        """把說明裡過期的連動數字全部改成 Data 的值。"""
-        from .intro_sync import sync_all
-        n = sum(1 for st in self.stale if st.result.changes)
-        if not n:
+    def send_stale(self):
+        """連動數字過期的技能 → 說明公式化系統（批次）。"""
+        idxs = self._job_idxs([st.row_idx for st in self.stale if st.result.changes])
+        if not idxs:
             self.ed.status_message.emit("沒有過期的連動數字", self.H._C["green"])
-            return 0
-        if confirm:
-            from PySide6.QtWidgets import QMessageBox
-            ans = QMessageBox.question(self, "資料 → 說明：更新過期的數字",
-                                       f"要把 {n} 招說明裡的連動數字改成資料現在的值嗎？\n"
-                                       "（只改 {數字:參照} 裡的數字；改完要存 SkillText）")
-            if ans != QMessageBox.Yes:
-                return 0
-        done = sync_all(self.ed.manager, self.ed.table_name)
-        self.ed.status_message.emit(f"已更新 {done} 招說明的連動數字", self.H._C["green"])
-        self.rerun()
-        return done
+            return None
+        return open_compose(self.ed, idxs, f"健檢：過期的連動數字（{self.job.currentText()}）")
 
     def _goto(self, t, r):
         it = t.item(r, 0)
@@ -1211,128 +1586,3 @@ def open_reconcile(editor) -> None:
     dlg.show()
 
 
-# ── 資料 → 說明：補上沒寫的數字 ───────────────────────────────────────────
-class FillDialog(QDialog):
-    """整張表的補數字預覽：每筆一列、可勾選；另一頁列 Data 有、說明沒提到的組件。不擋編輯器。"""
-
-    def __init__(self, rec: "ReconcileDialog", items, missing, rule_errors=()):
-        super().__init__(rec)
-        self.rec, self.ed, self.H = rec, rec.ed, rec.H
-        self.items, self.missing, self.applied = items, missing, 0
-        C = self.H._C
-        self.setWindowTitle("資料 → 說明：補上沒寫的數字")
-        self.setStyleSheet(self.H.APP_QSS)
-        self.setMinimumSize(1000, 600)
-        self.setModal(False)
-        self.setWindowFlag(Qt.WindowMinMaxButtonsHint, True)
-        lo = QVBoxLayout(self)
-        lo.setSpacing(8)
-        lo.addWidget(_banner(C, GREEN, GREEN_BG, "資料 → 說明",
-                             "說明裡沒寫數字的，照資料補成連動數字（數字取代「較高的、大量…」這類程度詞）。"
-                             f"會改 <b style='color:{GREEN}'>{len(items)}</b> 招說明；判斷錯的取消勾選。"
-                             "不會改 SkillData。"))
-        if rule_errors:
-            lo.addWidget(_warn_label(C, rule_errors))
-        tabs = _tabs(C)
-        self.table = rec._mk_table(["補", "技能ID", "名稱", "補之前", "補之後"])
-        self.table.setWordWrap(True)
-        self.missing_table = rec._mk_table(["技能ID", "名稱", "說明沒提到的組件"])
-        i = tabs.addTab(self.table, f"會補的說明（{len(items)}）")
-        tabs.tabBar().setTabTextColor(i, QColor(GREEN))
-        i = tabs.addTab(self.missing_table, f"說明沒提到、要手動補（{len(missing)}）")
-        tabs.tabBar().setTabTextColor(i, QColor(AMBER))
-        lo.addWidget(tabs, 1)
-        self._fill_tables()
-        row = QHBoxLayout()
-        b_all = _plain_btn(self.H, "全選")
-        b_none = _plain_btn(self.H, "全不選")
-        b_cancel = _plain_btn(self.H, "取消")
-        self.b_ok = _color_btn(self.H, "套用", BTN_GREEN)
-        row.addWidget(b_all); row.addWidget(b_none); row.addStretch(1)
-        row.addWidget(b_cancel); row.addWidget(self.b_ok)
-        lo.addLayout(row)
-        b_all.clicked.connect(lambda: self._check_all(True))
-        b_none.clicked.connect(lambda: self._check_all(False))
-        b_cancel.clicked.connect(self.reject)
-        self.b_ok.clicked.connect(self._ok)
-        self.table.itemChanged.connect(lambda *_: self._update_count())
-        self._update_count()
-
-    def _fill_tables(self):
-        t = self.table
-        t.blockSignals(True)
-        t.setRowCount(len(self.items))
-        for r, it in enumerate(self.items):
-            chk = QTableWidgetItem()
-            chk.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
-            chk.setCheckState(Qt.Checked if it.checked else Qt.Unchecked)
-            t.setItem(r, 0, chk)
-            sid = QTableWidgetItem(it.skill_id)
-            sid.setData(Qt.UserRole, it.row_idx)
-            t.setItem(r, 1, sid)
-            t.setItem(r, 2, QTableWidgetItem(self.rec._names.get(it.row_idx, "")))
-            t.setItem(r, 3, QTableWidgetItem(it.before))
-            after = QTableWidgetItem(it.after)
-            after.setForeground(QColor(GREEN))
-            tips = [("補上：" + "、".join(it.inserted)) if it.inserted else "",
-                    ("改成連動數字：" + "、".join(it.converted)) if it.converted else ""]
-            after.setToolTip("\n".join(x for x in tips if x))
-            t.setItem(r, 4, after)
-        t.resizeColumnsToContents()
-        t.setColumnWidth(3, 420)
-        t.blockSignals(False)
-        mt = self.missing_table
-        mt.setRowCount(len(self.missing))
-        for r, m in enumerate(self.missing):
-            sid = QTableWidgetItem(m.skill_id)
-            sid.setData(Qt.UserRole, m.row_idx)
-            mt.setItem(r, 0, sid)
-            mt.setItem(r, 1, QTableWidgetItem(self.rec._names.get(m.row_idx, "")))
-            mt.setItem(r, 2, QTableWidgetItem(f"{m.component}({m.status})" if m.status else m.component))
-        mt.resizeColumnsToContents()
-
-    def showEvent(self, ev):
-        super().showEvent(ev)
-        self.table.resizeRowsToContents()       # 顯示後欄寬才確定，這時再算換行後的列高
-
-    def _sync(self):
-        for r, it in enumerate(self.items):
-            cell = self.table.item(r, 0)
-            it.checked = cell is not None and cell.checkState() == Qt.Checked
-
-    def _check_all(self, on: bool):
-        self.table.blockSignals(True)
-        for r in range(self.table.rowCount()):
-            self.table.item(r, 0).setCheckState(Qt.Checked if on else Qt.Unchecked)
-        self.table.blockSignals(False)
-        self._update_count()
-
-    def _update_count(self):
-        self._sync()
-        n = sum(1 for it in self.items if it.checked)
-        self.b_ok.setText(f"套用（{n} 招）")
-        self.b_ok.setEnabled(n > 0)
-
-    def apply(self) -> int:
-        """寫回勾選的；說明在視窗開著時被改過的略過（不拿舊預覽蓋掉）。"""
-        from .intro_fill import apply_fill
-        from .intro_sync import read_intro
-        self._sync()
-        self.ed.flush_pending_edits()
-        m, table = self.ed.manager, self.ed.table_name
-        changed = [it for it in self.items if it.checked and read_intro(m, table, it.intro_key) != it.before]
-        for it in changed:
-            it.checked = False
-        n = apply_fill(m, table, self.items)
-        self.applied = n
-        msg = f"已補 {n} 招說明的數字（記得存檔）"
-        if changed:
-            msg += f"；說明在視窗開著時被改過，略過 {'、'.join(it.skill_id for it in changed)}"
-        self.ed.status_message.emit(msg, self.H._C["yellow"] if changed else self.H._C["green"])
-        return n
-
-    def _ok(self):
-        self.apply()
-        self.accept()
-        if self.applied:
-            self.rec.rerun()

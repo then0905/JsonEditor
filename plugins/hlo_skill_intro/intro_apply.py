@@ -15,7 +15,7 @@ import pandas as pd
 from json_data_manager import new_row_defaults
 
 from .intro_placeholders import insert, make_ref, parse_ref
-from .intro_rules import ATTACK_KEY, Composed, NumRef, compose
+from .intro_rules import ATTACK_KEY, SKILLS_KEY, TRIGGER, Composed, NumRef, compose
 
 SUB_NAME = "SkillOperationDataList"
 CID = "SkillComponentID"
@@ -126,23 +126,25 @@ def skill_shape(manager, table: str) -> tuple[str, str, str] | None:
     return pk, SUB_NAME, fk
 
 
-def pair_components(composed_comps: list[dict], comp_rows: list[tuple[int, dict]]) -> list[int | None]:
-    """依序一對一配對；先配有寫 InfluenceStatus 的（要完全相同），再配沒寫的，避免沒寫的先搶走。"""
+def pair_components(composed_comps: list[dict], comp_rows: list[tuple[int, dict]], alt=None) -> list[int | None]:
+    """依序一對一配對；先配有寫 InfluenceStatus 的（要完全相同），再配沒寫的，避免沒寫的先搶走。
+    alt＝Composed.zone_alt：「在痕跡上提升…」沒寫秒數組成區域效果（Utility），資料卻是原本那種增益時，
+    照資料改回原本的組件再配（說明沒寫秒數、資料有：補數字時會補上「持續N秒」）。"""
     used, out = set(), [None] * len(composed_comps)
     for specific in (True, False):
         for i, c in enumerate(composed_comps):
-            want_id = norm_cell(c.get(CID))
             want_is = norm_cell(c.get(IST))
             if bool(want_is) != specific:
                 continue
-            for idx, row in comp_rows:
-                if idx in used or norm_cell(row.get(CID)) != want_id:
-                    continue
-                if want_is and norm_cell(row.get(IST)) != want_is:
-                    continue
-                out[i] = idx
-                used.add(idx)
-                break
+            ids = [norm_cell(c.get(CID))] + ([norm_cell(alt[id(c)])] if alt and id(c) in alt else [])
+            for want_id in ids:
+                idx = next((idx for idx, row in comp_rows if idx not in used and norm_cell(row.get(CID)) == want_id
+                            and (not want_is or norm_cell(row.get(IST)) == want_is)), None)
+                if idx is not None:
+                    out[i] = idx
+                    used.add(idx)
+                    c[CID] = want_id
+                    break
     return out
 
 
@@ -196,7 +198,7 @@ def _receiver(c, index, comp):
 def plan_apply(master: dict, comp_rows: list[tuple[int, dict]], composed: Composed,
                master_cols: set, sub_cols: set) -> ApplyPlan:
     p = ApplyPlan()
-    pairs = pair_components(composed.components, comp_rows)
+    pairs = pair_components(composed.components, comp_rows, composed.zone_alt)
     conflicts = ref_conflicts(composed, pairs, comp_rows)
     p.errors.extend(conflicts.values())
     for fname, val in composed.skill_fields.items():
@@ -277,6 +279,27 @@ def convert_intro(raw: str, plan: ApplyPlan, comp_rows: list[tuple[int, dict]]) 
     return insert(raw, [(n.start, n.end, r) for n, r in zip(plan.intro, refs) if r])
 
 
+def other_sub_lists(manager, table: str) -> dict[str, dict[str, list[dict]]]:
+    """技能的其他子表（ExtraCostList…）→ {技能主鍵: {欄位: [列 dict…]}}。
+    說明的「(消耗{3支:技能.ExtraCostList.Arrow}箭)」要讀消耗子表（2026-12-17）。"""
+    shape = skill_shape(manager, table)
+    if shape is None:
+        return {}
+    pk, sub_name, _fk = shape
+    subs_cfg = (manager.config.get(table, {}) or {}).get("sub_tables", {}) or {}
+    out: dict[str, dict[str, list[dict]]] = {}
+    for full, sdf in manager.sub_tables.items():
+        if not full.startswith(table + ".") or full == f"{table}.{sub_name}":
+            continue
+        name = full[len(table) + 1:]
+        fk = (subs_cfg.get(name, {}) or {}).get("foreign_key") or pk
+        if fk not in sdf.columns:
+            continue
+        for _i, r in sdf.iterrows():
+            out.setdefault(str(r.get(fk)), {}).setdefault(name, []).append(dict(r))
+    return out
+
+
 def skill_data(manager, table: str, pk_value: str) -> tuple[dict | None, list[dict]]:
     """→ (母列 dict, 這筆技能的組件 dict 清單（資料順序）)；找不到技能回 (None, [])。"""
     shape = skill_shape(manager, table)
@@ -289,7 +312,9 @@ def skill_data(manager, table: str, pk_value: str) -> tuple[dict | None, list[di
         return None, []
     sdf = manager.sub_tables[f"{table}.{sub_name}"]
     mine = sdf[sdf[fk].astype(str) == str(pk_value)]
-    return dict(df.loc[hits[0]]), [dict(r) for _i, r in mine.iterrows()]
+    master = dict(df.loc[hits[0]])
+    master.update(other_sub_lists(manager, table).get(str(pk_value), {}))
+    return master, [dict(r) for _i, r in mine.iterrows()]
 
 
 def apply_plan(manager, table: str, pk_value: str, plan: ApplyPlan) -> tuple[int, int]:
@@ -360,6 +385,7 @@ class SkillReport:
     status: str                          # "ok" / "partial" / "none" / "empty"（還沒填組件）
     review: list[str] = field(default_factory=list)
     narrative: list[str] = field(default_factory=list)   # 敘述句：整句沒有認得的詞，不算落差
+    silent: list[tuple[str, str]] = field(default_factory=list)   # 資料有填、required 裡的欄位，說明沒寫到
 
 
 def job_attack_types(rows) -> dict[str, str]:
@@ -464,8 +490,11 @@ def skill_catalog(records):
 
 
 def compose_skill(intro, rules, master, catalog):
-    c = compose(intro, rules, master)
     job = norm_cell(master.get("Job"))
+    if catalog and job in catalog:
+        # 詞庫的「消耗所有{技能}」靠同職業技能名稱找 ID；放在母列上，之後補數字（fill_intro）也用得到
+        master[SKILLS_KEY] = catalog[job]
+    c = compose(intro, rules, master)
     if not catalog or job not in catalog or not re.search("強化|升級|提升.+的傷害", c.text):
         return c
 
@@ -518,15 +547,47 @@ def compose_skill(intro, rules, master, catalog):
     return c
 
 
-def reconcile(items, rules, catalog=None) -> list[SkillReport]:
+def _inert_rows(comp_rows) -> set:
+    """遊戲用不到的列：第一個觸發前、沒屬性也沒數值的 PassiveBuff。
+    被動只套用觸發前有屬性的增益（遊戲 PassiveSkillManager.LearnPassive），這種空列說明不用寫，比對也不算多出來。"""
+    inert = set()
+    for idx, r in comp_rows:
+        cid = norm_cell(r.get(CID))
+        if cid == TRIGGER:
+            break
+        if cid == "PassiveBuff" and not norm_cell(r.get(IST)) and norm_cell(r.get("EffectValue")) in ("", "0", "0.0"):
+            inert.add(idx)
+    return inert
+
+
+class Required(set):
+    """必寫欄位：集合裡是 (組件, 欄位)；by_status 記每個 (組件, 狀態, 欄位) 學到的結果，狀態看過就照它。
+    targets 記人寫的說明裡，每種作用對象的列用了哪些目標詞（目標詞只有人數、沒標敵我）。"""
+    def __init__(self, items=(), by_status=None, targets=None):
+        super().__init__(items)
+        self.by_status = dict(by_status or {})
+        self.targets = dict(targets or {})      # 作用對象（EffectReceive）→ {目標詞寫法: 人用了幾次}
+        self.target_comps: dict[str, list[int]] = {}    # 組件 → [有目標數的列數, 其中人寫了目標詞的列數]
+
+
+def is_required(required, cid: str, st: str, f: str) -> bool:
+    by = getattr(required, "by_status", {})
+    if (cid, st, f) in by:
+        return by[cid, st, f]
+    return (cid, f) in required
+
+
+def reconcile(items, rules, catalog=None, required=None) -> list[SkillReport]:
+    """required＝{(組件, 欄位)}：資料有填、這段說明卻沒寫到的這些欄位列進 silent（從資料寫說明時用）。"""
     reports = []
     for row_idx, master, comp_rows, intro in items:
         c = compose_skill(intro, rules, master, catalog)
-        pairs = pair_components(c.components, comp_rows)
+        pairs = pair_components(c.components, comp_rows, c.zone_alt)
         rows = dict(comp_rows)
         missing = [_ckey(comp) for comp, idx in zip(c.components, pairs) if idx is None]
         used = {idx for idx in pairs if idx is not None}
-        extra = [_ckey(r) for idx, r in comp_rows if idx not in used]
+        inert = _inert_rows(comp_rows)
+        extra = [_ckey(r) for idx, r in comp_rows if idx not in used and idx not in inert]
         conflicts = ref_conflicts(c, pairs, comp_rows)
         diffs = []
         for fname, val in c.skill_fields.items():
@@ -548,6 +609,15 @@ def reconcile(items, rules, catalog=None) -> list[SkillReport]:
                     continue
                 if _field_change(fname, val, rows[idx].get(fname)) is not None:
                     diffs.append((_clabel(comp), fname, norm_cell(val), norm_cell(rows[idx].get(fname))))
+        silent = []
+        if required:
+            for comp, idx in zip(c.components, pairs):
+                if idx is None:
+                    continue
+                cid = norm_cell(rows[idx].get(CID))
+                st = norm_cell(rows[idx].get(IST))
+                silent += [(_clabel(rows[idx]), f) for f, v in rows[idx].items()
+                           if is_required(required, cid, st, f) and f not in comp and not _is_unset(v)]
         unmatched = [u[2] for u in c.unmatched] + list(conflicts.values())
         if not comp_rows:
             status = "empty"             # 資料還沒填組件：不算規則對不上
@@ -560,7 +630,8 @@ def reconcile(items, rules, catalog=None) -> list[SkillReport]:
         pk_val = master.get("__pk__") or norm_cell(master.get("SkillID")) or str(row_idx)
         reports.append(SkillReport(pk_val, norm_cell(master.get("Job")), row_idx, intro,
                                    unmatched, missing, extra, diffs, status,
-                                   review_notes(c, pairs) + list(conflicts.values()), [n[2] for n in c.narrative]))
+                                   review_notes(c, pairs) + list(conflicts.values()), [n[2] for n in c.narrative],
+                                   silent))
     return reports
 
 

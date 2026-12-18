@@ -348,6 +348,19 @@ def test_job_attack_types_from_addition_mode():
                                       "Scythe": "MeleeATK、RemoteATK", "Empty": ""}
 
 
+def test_reconcile_ignores_empty_passive_before_trigger():
+    # 遊戲只套用觸發前「有屬性」的被動增益（PassiveSkillManager.LearnPassive）；
+    # 觸發前一列沒屬性、沒數值的 PassiveBuff 沒有作用，說明不用寫、比對也不算多出來（Berserker_16、Praetorian_12）
+    words = [W("當格擋時", "效果", "EventTrigger", "ConditionOR+=OnBlock"), W("刺擊", "效果", "InheritDamage")]
+    skills = [skill("A", [comp("A", "PassiveBuff"), comp("A", "EventTrigger", ConditionOR=["OnBlock"]),
+                          comp("A", "InheritDamage")]),
+              skill("B", [comp("B", "PassiveBuff", InfluenceStatus="DEF", EffectValue=10),
+                          comp("B", "EventTrigger", ConditionOR=["OnBlock"]), comp("B", "InheritDamage")])]
+    rep = _rep_with(words, [], skills, {"TM_A_Intro": "當格擋時，造成刺擊", "TM_B_Intro": "當格擋時，造成刺擊"})
+    assert rep["A"].extra == [] and rep["A"].status == "ok"
+    assert rep["B"].extra == [("PassiveBuff", "DEF")]          # 有屬性的照樣要說明寫出來
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0
@@ -360,3 +373,4 @@ if __name__ == "__main__":
             print(f"  FAIL  {fn.__name__}: {e!r}"); traceback.print_exc()
     print(f"\n{len(tests) - failed}/{len(tests)} passed")
     sys.exit(1 if failed else 0)
+

@@ -104,7 +104,8 @@ def test_convert_and_insert_together_keep_positions():
     r = fill_intro(raw, {}, [C("Damage", EffectValue=1.5),
                              C("Debuff", InfluenceStatus="SpeedSlow", AddType="Rate", EffectValue=0.3,
                                EffectDurationTime=2)], RS())
-    assert r.text == "對一個敵對目標造成{150%:Damage}傷害，並{30%:Debuff}緩速{2秒:Debuff}"
+    # 有數值的效果秒數緊接名稱 → 「，持續2秒」（使用者 12-16，Prophet_8 同款）
+    assert r.text == "對一個敵對目標造成{150%:Damage}傷害，並{30%:Debuff}緩速，持續{2秒:Debuff}"
     assert r.inserted == ["30%"] and r.converted == ["2秒"]
 
 
@@ -287,6 +288,16 @@ def test_missing_sentence_appended_from_template():
     assert fill_intro("造成傷害", {}, [C("Damage", EffectValue=2.0)], RS_SENTENCE()).text == "造成{200%:Damage}傷害"
 
 
+def test_sentence_templates_same_field_only_newest_appended():
+    """同一個組件、同一個數字有新舊兩種寫法（格檔→格擋，舊的留著認舊說明）：只補最後一條（新的），不補兩句。"""
+    rows = [{"Component": "Damage", "Sentence": "此傷害無視{Bonus.IgnoreDEF:%}防禦、{Bonus.IgnoreBlock:%}格檔"},
+            {"Component": "Damage", "Sentence": "此傷害無視{Bonus.IgnoreDEF:%}防禦、{Bonus.IgnoreBlock:%}格擋"}]
+    rules, errs = rules_from_tables(WORDS, COMBOS, FILLS, sentence_rows=rows)
+    assert errs == [], errs
+    r = fill_intro("造成傷害", {}, [C("Damage", EffectValue=2.0, Bonus="IgnoreDEF_0.3,IgnoreBlock_0.3")], rules)
+    assert r.text.count("此傷害無視") == 1 and r.text.endswith("格擋。"), r.text
+
+
 def test_sentence_template_needs_number_slot():
     _rules, errs = rules_from_tables(WORDS, COMBOS, FILLS, sentence_rows=[{"Component": "Damage", "Sentence": "無視防禦"}])
     assert errs and "{欄位:單位}" in errs[0], errs
@@ -431,6 +442,68 @@ def test_distance_unit_after_knockback():
     assert errs == [], errs
     r = fill_intro("並擊退一小段距離", {}, [C("CrowdControl", InfluenceStatus="Knockback", EffectValue=2.7)], rules)
     assert r.text == "並擊退{2.7距離:CrowdControl.EffectValue}", r.text     # 數字換掉緊接在後面的程度詞（Mage_4）
+
+
+
+def test_repeat_count_becomes_component_count_placeholder():
+    """「最多3次」：次數＝這招 Damage＋MultipleDamage 的數量 → 寫成 {3次:組件數.Damage+MultipleDamage}（2026-12-17）。"""
+    words = WORDS + [W("最多{N}次", "多段")]
+    rs, errs = rules_from_tables(words, COMBOS, FILLS)
+    assert not errs, errs
+    comps = [{"SkillComponentID": "Damage", "EffectValue": 1.25}] + \
+            [{"SkillComponentID": "MultipleDamage", "EffectValue": 1.25} for _ in range(2)]
+    r = fill_intro("造成125%傷害，最多3次", {}, comps, rs)
+    assert "最多{3次:組件數.Damage+MultipleDamage}" in r.text, r.text
+    r = fill_intro("造成125%傷害，最多5次", {}, comps, rs)      # 說明和資料不一樣：不包（留給健檢）
+    assert "組件數" not in r.text, r.text
+
+
+def test_area_buff_follows_data_when_data_has_its_own_duration():
+    """「在痕跡上提升攻擊」沒寫秒數：說明看起來是只在區域上有效（Utility），但資料是有秒數的增益 → 照資料補數字與秒數。"""
+    words = WORDS + [W("留下痕跡", "效果", "PersistentZone", "_Area=痕跡"), W("在{區域}上", "區域內", "Utility"),
+                     W("持續{N}秒", "秒")]
+    fills = FILLS + [F("PassiveBuff", "*", "EffectDurationTime", "秒", "句尾"),
+                     F("PersistentZone", "*", "EffectDurationTime", "秒", "句尾"),
+                     F("Utility", "Value", "EffectValue", "點", "名稱前")]
+    rules, errs = rules_from_tables(words, COMBOS, fills)
+    assert errs == [], errs
+    buff = [C("PersistentZone", EffectDurationTime=3),
+            C("PassiveBuff", InfluenceStatus="MeleeATK", AddType="Value", EffectValue=5, EffectDurationTime=2)]
+    r = fill_intro("留下痕跡，持續3秒，在痕跡上提升近距離物理攻擊", {}, buff, rules)
+    assert r.text == "留下痕跡，持續{3秒:PersistentZone}，在痕跡上提升{5點:PassiveBuff}近距離物理攻擊，持續{2秒:PassiveBuff}", r.text
+    zone = [C("PersistentZone", EffectDurationTime=3), C("Utility", InfluenceStatus="MeleeATK", AddType="Value", EffectValue=5)]
+    r = fill_intro("留下痕跡，持續3秒，在痕跡上提升近距離物理攻擊", {}, zone, rules)
+    assert r.text == "留下痕跡，持續{3秒:PersistentZone}，在痕跡上提升{5點:Utility}近距離物理攻擊", r.text
+
+
+
+def test_chant_seconds_do_not_count_as_effect_duration():
+    """「吟唱{2秒:技能.ChantTime}」是吟唱時間，不是效果的持續時間：同一句的禁錮 2 秒還是要補。"""
+    from hlo_skill_intro.intro_fill import _said_in_sentence
+    text = "吟唱{2秒:技能.ChantTime}，造成傷害，禁錮"
+    assert not _said_in_sentence(text, len(text), "2秒")
+    text2 = "造成傷害，持續{2秒:Debuff}，禁錮"
+    assert _said_in_sentence(text2, len(text2), "2秒")
+
+
+def test_plain_chant_seconds_do_not_block_effect_duration():
+    """說明裡的「吟唱2秒」（技能欄位，還沒包成佔位符）不算效果秒數：同一句的緩速 2 秒還是要補。"""
+    rules, errs = rules_from_tables(WORDS + [W("吟唱{N}秒", "技能欄位", "ChantTime")], COMBOS, FILLS)
+    assert errs == [], errs
+    out = fill_intro("吟唱2秒，造成傷害，緩速", {"ChantTime": 2},
+                     [C("Damage", EffectValue=1.2), C("Debuff", InfluenceStatus="SpeedSlow", AddType="Rate",
+                                                       EffectValue=0.2, EffectDurationTime=2)], rules).text
+    assert "持續{2秒:Debuff}" in out, out
+
+
+def test_block_chance_number_gets_placeholder():
+    """「當格擋時，有35%機率…」合成觸發條件 Block_0.35：35% 要包成 EventTrigger.ConditionOR.Block 的佔位符。"""
+    rules, errs = rules_from_tables(WORDS + [W("當格擋時", "效果", "EventTrigger", "ConditionOR+=OnBlock"),
+                                             W("{x}%機率", "條件", "Random_{x}", "_Scope=Effect")], COMBOS, FILLS)
+    assert errs == [], errs
+    out = fill_intro("當格擋時，有35%機率造成傷害", {},
+                     [C("EventTrigger", ConditionOR="Block_0.35"), C("Damage", EffectValue=1)], rules).text
+    assert "{35%:EventTrigger.ConditionOR.Block}" in out, out
 
 
 if __name__ == "__main__":

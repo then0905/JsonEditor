@@ -15,7 +15,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 from json_data_manager import JsonDataManager  # noqa: E402
 from hlo_skill_intro.intro_rules import load_rules  # noqa: E402
-from hlo_skill_intro.intro_apply import collect_skills, reconcile, unmatched_ranking  # noqa: E402
+from hlo_skill_intro.intro_apply import collect_skills, norm_cell, reconcile, skill_catalog, unmatched_ranking  # noqa: E402
 
 GAMES = [r"D:\HLO\HolyLand\engine\HLO\Assets\AddressablesAssets\Json",   # 3D（開發目標）
          r"D:\HLO\HLO_IdleGame\Assets\Resources\Json"]                    # 舊版（只讀規格來源）
@@ -40,7 +40,10 @@ def main(top=20):
     t0 = time.perf_counter()
     items = collect_skills(mgr, "SkillData",
                            lambda k: mgr.get_ref_text(tp, "TextID", k, "TextContent"))
-    reps = reconcile(items, rules)
+    # 同職業技能名單（和健檢視窗一樣）：「消耗所有{技能}」「若使用{技能}」靠它找 ID
+    catalog = skill_catalog((norm_cell(m.get("Job")), mgr.get_ref_text(tp, "TextID", norm_cell(m.get("Name")), "TextContent") or "",
+                             m["__pk__"]) for _r, m, _c, _t in items)
+    reps = reconcile(items, rules, catalog)
     dt = time.perf_counter() - t0
     assert len(reps) == 581, len(reps)
     assert dt < 5, dt

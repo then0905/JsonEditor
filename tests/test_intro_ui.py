@@ -22,7 +22,7 @@ import main as M  # noqa: E402
 import plugin_host  # noqa: E402
 from hlo_skill_intro import settings  # noqa: E402
 from json_data_manager import JsonDataManager  # noqa: E402
-from test_intro_apply import make_env, skill, comp  # noqa: E402
+from test_intro_apply import make_env, skill, comp, rows_of  # noqa: E402
 
 
 def _btn_texts(ed):
@@ -386,33 +386,9 @@ def test_reconcile_stale_tab_and_sync_all():
     rows = [[dlg.t_stale.item(r, c).text() for c in (0, 2, 3)] for r in range(dlg.t_stale.rowCount())]
     assert ["A", "135%", "150%"] in rows
     assert any(r[0] == "B" and "Health" in dlg.t_stale.item(i, 4).text() for i, r in enumerate(rows))
-    assert dlg.sync_all(confirm=False) == 1
-    assert _text(tm, "TM_A_Intro") == "造成{150%:Damage}傷害"
-    left = [dlg.t_stale.item(r, 0).text() for r in range(dlg.t_stale.rowCount())]
-    assert left == ["B"]                  # 對不到資料的仍列出，不會被改
 
 
-def test_reconcile_fill_dialog_lists_and_applies_checked():
-    ed, _ = _editor([skill("A", [comp("A", "Damage", EffectValue=1.1)]),
-                     skill("B", [comp("B", "Damage", EffectValue=1.2),
-                                 comp("B", "Debuff", InfluenceStatus="SpeedSlow", EffectValue=0.1)])],
-                    {"TM_A_Intro": "造成傷害", "TM_B_Intro": "造成傷害"}, select=None)
-    tm = _with_text_store(ed)
-    rp = os.path.join(tempfile.mkdtemp(), "r.json")
-    rules = dict(REC_RULES, 數值寫法=[{"Component": "Damage", "AddType": "*", "Field": "EffectValue",
-                                     "Unit": "%", "Position": "名稱前"}])
-    with open(rp, "w", encoding="utf-8") as f:
-        json.dump(rules, f, ensure_ascii=False)
-    dlg = intro_ui.ReconcileDialog(ed, rp, lambda *a: None)
-    fd = dlg.make_fill_dialog()
-    t = fd.table
-    assert t.rowCount() == 2
-    assert [t.item(r, 1).text() for r in range(2)] == ["A", "B"]
-    assert t.item(0, 3).text() == "造成傷害" and t.item(0, 4).text() == "造成{110%:Damage}傷害"
-    assert fd.missing_table.rowCount() == 1 and fd.missing_table.item(0, 2).text() == "Debuff(SpeedSlow)"
-    t.item(1, 0).setCheckState(Qt.Unchecked)
-    assert fd.apply() == 1
-    assert _text(tm, "TM_A_Intro") == "造成{110%:Damage}傷害" and _text(tm, "TM_B_Intro") == "造成傷害"
+
 
 
 def test_reconcile_job_filter_and_rerun():
@@ -605,8 +581,6 @@ def test_reconcile_send_drafts_opens_batch_and_windows_are_modeless():
     assert "還沒有資料的技能（2）" in [rec.tabs.tabText(i) for i in range(rec.tabs.count())]
     win = rec.send_drafts()
     assert win.batch and [sp.pk_value for sp in win.plans] == ["B", "C"] and "健檢" in win.source
-    fd = rec.make_fill_dialog()
-    assert not fd.isModal()
     win.close()
 
 
@@ -671,19 +645,264 @@ def test_system_fill_skipped_when_data_changed_after_preview():
     assert _text(tm, "TM_A_Intro") == "造成傷害" and any("略過 A" in m for m in msgs)
 
 
-def test_fill_skips_intro_changed_after_preview():
-    ed, msgs = _editor([skill("A", [comp("A", "Damage", EffectValue=1.1)])], {"TM_A_Intro": "造成傷害"}, select=None)
+
+
+
+# ── 一鍵雙向（從資料寫說明、補句、數字方向）────────────────────────────
+intro_ui.SNAPSHOT_PATH = os.path.join(tempfile.mkdtemp(prefix="snap_"), "intro_snapshot.json")   # 不寫進擴充資料夾
+BOTH_FILLS = FILL_ROWS + [{"Component": "Debuff", "AddType": "Rate", "Field": "EffectValue", "Unit": "%", "Position": "名稱前"},
+                          {"Component": "Debuff", "AddType": "*", "Field": "EffectDurationTime", "Unit": "秒", "Position": "句尾"}]
+
+
+def BOTH_RULES():
+    rules, errs = rules_from_tables(UI_WORDS, UI_COMBOS, BOTH_FILLS)
+    assert errs == [], errs
+    return rules
+
+
+def _plan_of(win, sid):
+    return next(sp for sp in win.plans if sp.pk_value == sid)
+
+
+def _fresh_snap():
+    intro_ui.SNAPSHOT_PATH = os.path.join(tempfile.mkdtemp(prefix="snap_"), "intro_snapshot.json")
+
+
+def test_one_click_three_modes():
+    _fresh_snap()
+    slow = comp("C", "Debuff", InfluenceStatus="SpeedSlow", AddType="Rate", EffectValue=0.15, EffectDurationTime=3)
+    ed, msgs = _editor([skill("A", []), skill("B", [comp("B", "Damage", EffectValue=1.5)]),
+                        skill("C", [comp("C", "Damage", EffectValue=1.2), slow])],
+                       {"TM_A_Intro": "造成傷害", "TM_C_Intro": "揮劍，造成{120%:Damage}傷害"}, select=None)
     tm = _with_text_store(ed)
-    rp = os.path.join(tempfile.mkdtemp(), "r.json")
-    rules = dict(REC_RULES, 數值寫法=[{"Component": "Damage", "AddType": "*", "Field": "EffectValue",
-                                     "Unit": "%", "Position": "名稱前"}])
-    with open(rp, "w", encoding="utf-8") as f:
-        json.dump(rules, f, ensure_ascii=False)
-    fd = intro_ui.ReconcileDialog(ed, rp, lambda *a: None).make_fill_dialog()
-    from hlo_skill_intro.intro_sync import write_intro
-    write_intro(ed.manager, "SkillData", "TM_A_Intro", "造成很多傷害")
-    assert fd.apply() == 0
-    assert _text(tm, "TM_A_Intro") == "造成很多傷害" and any("略過 A" in m for m in msgs)
+    win = intro_ui.IntroSystemWindow(ed, BOTH_RULES(), [], targets=list(ed.df.index))
+    assert [(sp.pk_value, sp.mode) for sp in win.plans] == [("A", "to_data"), ("B", "to_text"), ("C", "both")]
+    b = _plan_of(win, "B")
+    assert b.written is not None and "{150%:Damage}" in b.written.text and b.write_pick.checked
+    c = _plan_of(win, "C")
+    assert c.appended is not None and c.appended.added == ["Debuff(SpeedSlow)"]
+    win.apply()
+    assert "{150%:Damage}" in _text(tm, "TM_B_Intro")
+    after_c = _text(tm, "TM_C_Intro")
+    assert after_c.startswith("揮劍，造成{120%:Damage}傷害。") and "緩速" in after_c, after_c
+    assert list(ed.manager.sub_tables[SUB][lambda d: d["SkillID"].astype(str) == "A"]["SkillComponentID"]) == ["Damage"]
+
+
+def test_blank_intro_key_listed():
+    _fresh_snap()
+    ed, msgs = _editor([skill("A", [comp("A", "Damage", EffectValue=1.5)], intro_key="")], {})
+    tm = _with_text_store(ed)
+    win = intro_ui.IntroSystemWindow(ed, BOTH_RULES(), [])
+    sp = win.current
+    assert sp.mode == "to_text" and sp.write_pick is None
+    assert any("沒有說明 key" in n for n in sp.notes), sp.notes
+    assert win.count() == 0
+    win.apply()
+    assert not tm.dirty
+
+
+def test_ask_numbers_default_unchecked():
+    _fresh_snap()
+    ed, _ = _editor([skill("A", [comp("A", "Damage", EffectValue=1.4)])], {"TM_A_Intro": "造成{130%:Damage}傷害"})
+    tm = _with_text_store(ed)
+    win = intro_ui.IntroSystemWindow(ed, BOTH_RULES(), [])
+    picks = win.current.number_picks
+    assert [(p.diff.direction, p.to_data, p.checked) for p in picks] == [("ask", True, False), ("ask", False, False)]
+    assert win.count() == 0
+    win.set_checked(picks[0], True)                     # 寫回資料：用說明的 130%
+    win.apply()
+    rows = rows_of(ed.manager, "A")
+    assert abs(float(rows[0][1]["EffectValue"]) - 1.3) < 1e-9, rows
+    assert _text(tm, "TM_A_Intro") == "造成{130%:Damage}傷害"
+
+
+def test_snapshot_decides_direction_and_is_saved():
+    _fresh_snap()
+    ed, _ = _editor([skill("A", [comp("A", "Damage", EffectValue=1.25)])], {"TM_A_Intro": "造成{125%:Damage}傷害"})
+    tm = _with_text_store(ed)
+    win = intro_ui.IntroSystemWindow(ed, BOTH_RULES(), [])
+    win.apply()                                         # 兩邊一致：記下快照
+    from hlo_skill_intro.intro_snapshot import SnapshotStore
+    from text_store import norm_path
+    snap = SnapshotStore(intro_ui.SNAPSHOT_PATH).get(norm_path(ed.manager.json_path), "A")
+    assert snap.get("Damage", (None,))[0] == 1.25, snap
+    sdf = ed.manager.sub_tables[SUB]
+    sdf.loc[sdf["SkillID"].astype(str) == "A", "EffectValue"] = 1.3     # 之後只改了資料
+    win.refresh(win.targets)
+    picks = win.current.number_picks
+    assert [(p.diff.direction, p.to_data, p.checked) for p in picks] == [("to_text", False, True)]
+    win.apply()
+    assert _text(tm, "TM_A_Intro") == "造成{130%:Damage}傷害"
+
+
+def test_health_buttons_open_system_window():
+    _fresh_snap()
+    ed, _ = _editor([skill("A", [comp("A", "Damage", EffectValue=1.5)]), skill("B", []),
+                     skill("C", [comp("C", "Damage", EffectValue=1.0)])],
+                    {"TM_A_Intro": "造成{135%:Damage}傷害", "TM_B_Intro": "造成傷害", "TM_C_Intro": "造成傷害"},
+                    select=None)
+    _with_text_store(ed)
+    rec = intro_ui.ReconcileDialog(ed, _sys_rules_path(), lambda *a: None)
+    rec.b_fill.click()
+    win = ed._hlo_system
+    assert win.isVisible() and win.batch and [sp.pk_value for sp in win.plans] == ["A", "C"]
+    rec.b_sync.click()
+    assert ed._hlo_system is win and [sp.pk_value for sp in win.plans] == ["A"]
+    assert not any(isinstance(v, type) and k == "FillDialog" for k, v in vars(intro_ui).items())
+    win.close()
+
+
+def _snap_put(ed, sid, entries):
+    from hlo_skill_intro.intro_snapshot import SnapshotStore
+    st = SnapshotStore(intro_ui.SNAPSHOT_PATH)
+    st.put(intro_ui._snap_key(ed), sid, entries)
+    st.save()
+
+
+def _snap_get(ed, sid):
+    from hlo_skill_intro.intro_snapshot import SnapshotStore
+    return SnapshotStore(intro_ui.SNAPSHOT_PATH).get(intro_ui._snap_key(ed), sid)
+
+
+def test_convert_numbers_does_not_sync_ask_placeholders():
+    # ② 把 15% 轉成連動數字時，不可順手把「兩邊都變／沒快照」的 130% 改成資料的 140%
+    _fresh_snap()
+    slow = comp("A", "Debuff", InfluenceStatus="SpeedSlow", AddType="Rate", EffectValue=0.15, EffectDurationTime=2)
+    ed, _ = _editor([skill("A", [comp("A", "Damage", EffectValue=1.4), slow])],
+                    {"TM_A_Intro": "造成{130%:Damage}傷害，並緩速15%，持續2秒"})
+    tm = _with_text_store(ed)
+    win = intro_ui.IntroSystemWindow(ed, BOTH_RULES(), [])
+    assert win.current.plan.intro and all(not p.checked for p in win.current.number_picks)
+    win.apply()
+    assert _text(tm, "TM_A_Intro").startswith("造成{130%:Damage}傷害"), _text(tm, "TM_A_Intro")
+
+
+def test_remapped_ref_keeps_snapshot_and_asks_number():
+    _fresh_snap()
+    burn = comp("A", "Debuff", InfluenceStatus="Burn", EffectDurationTime=5)
+    slow = comp("A", "Debuff", InfluenceStatus="SpeedSlow", AddType="Rate", EffectValue=0.15, EffectDurationTime=3)
+    ed, _ = _editor([skill("A", [burn, slow])], {"TM_A_Intro": "緩速{15%:Debuff}"})
+    tm = _with_text_store(ed)
+    _snap_put(ed, "A", {"Debuff": (0.15, "Debuff", "SpeedSlow")})
+    win = intro_ui.IntroSystemWindow(ed, BOTH_RULES(), [])
+    sp = win.current
+    assert sp.remap_pick is not None and sp.remap.changed == [("Debuff", "Debuff#2")]
+    assert all(not p.checked for p in sp.number_picks)          # 指錯列的數字不預設改
+    assert _snap_get(ed, "A")["Debuff"][2] == "SpeedSlow"         # 開視窗不可蓋掉
+    if sp.fill_pick is not None:
+        win.set_checked(sp.fill_pick, False)                    # 只驗 ⑦
+    win.apply()
+    assert _text(tm, "TM_A_Intro") == "緩速{15%:Debuff#2}"
+    snap = _snap_get(ed, "A")
+    assert snap.get("Debuff#2", (None, None, None))[2] == "SpeedSlow", snap
+    assert win.current.remap_pick is None                       # 套用完不會再冒出假的重新對位
+
+
+def test_number_choices():
+    from hlo_skill_intro.intro_snapshot import NumberDiff
+    f = intro_ui.number_choices
+    def d(direction, rows=((0, "EffectValue"),), val=1.3):
+        return NumberDiff("Damage", "130%", val, direction, list(rows))
+    assert [(p.to_data, p.checked) for p in f(d("to_data"))] == [(True, True)]
+    assert [(p.to_data, p.checked) for p in f(d("to_data", rows=()))] == [(False, False)]   # 寫不回資料：不預設改說明
+    assert [(p.to_data, p.checked) for p in f(d("to_data", val=0))] == [(False, False)]     # 原值 0：正負不明，不寫回
+    assert [(p.to_data, p.checked) for p in f(d("to_text"))] == [(False, True)]
+    assert [(p.to_data, p.checked) for p in f(d("ask"))] == [(True, False), (False, False)]
+    assert [(p.to_data, p.checked) for p in f(d("ask", rows=()))] == [(False, False)]
+    assert [(p.to_data, p.checked) for p in f(d("to_text"), wrong_row=True)] == [(False, False)]
+
+
+def test_apply_reuses_word_usage():
+    _fresh_snap()
+    ed, _ = _editor([skill("A", [comp("A", "Damage", EffectValue=1.5)]), skill("B", [comp("B", "Damage", EffectValue=1.2)])],
+                    {"TM_B_Intro": "造成{120%:Damage}傷害"}, select=None)
+    _with_text_store(ed)
+    calls = []
+    orig = intro_ui._table_texts
+    intro_ui._table_texts = lambda e: calls.append(1) or orig(e)
+    try:
+        win = intro_ui.IntroSystemWindow(ed, BOTH_RULES(), [], targets=list(ed.df.index))
+        n0 = len(calls)
+        win.apply()
+        assert len(calls) - n0 <= 1, len(calls) - n0               # 套用中不重算整張表的用字
+    finally:
+        intro_ui._table_texts = orig
+
+
+def test_append_skipped_when_row_changed_after_preview():
+    _fresh_snap()
+    slow = comp("A", "Debuff", InfluenceStatus="SpeedSlow", AddType="Rate", EffectValue=0.15, EffectDurationTime=3)
+    ed, msgs = _editor([skill("A", [comp("A", "Damage", EffectValue=1.2), slow])], {"TM_A_Intro": "造成{120%:Damage}傷害"})
+    tm = _with_text_store(ed)
+    win = intro_ui.IntroSystemWindow(ed, BOTH_RULES(), [])
+    assert win.current.append_pick is not None
+    sdf = ed.manager.sub_tables[SUB]
+    sdf.loc[sdf["InfluenceStatus"].astype(str) == "SpeedSlow", "EffectDurationTime"] = 9.0
+    win.apply()
+    assert _text(tm, "TM_A_Intro") == "造成{120%:Damage}傷害" and any("略過 A" in m for m in msgs)
+
+
+def test_number_skipped_when_data_changed_after_preview():
+    _fresh_snap()
+    ed, msgs = _editor([skill("A", [comp("A", "Damage", EffectValue=1.3)])], {"TM_A_Intro": "造成{125%:Damage}傷害"})
+    tm = _with_text_store(ed)
+    _snap_put(ed, "A", {"Damage": (1.25, "Damage", "")})
+    win = intro_ui.IntroSystemWindow(ed, BOTH_RULES(), [])
+    assert [(p.diff.direction, p.checked) for p in win.current.number_picks] == [("to_text", True)]
+    sdf = ed.manager.sub_tables[SUB]
+    sdf.loc[sdf["SkillID"].astype(str) == "A", "EffectValue"] = 1.4
+    win.apply()
+    assert _text(tm, "TM_A_Intro") == "造成{125%:Damage}傷害" and any("略過 A" in m for m in msgs)
+
+
+def _cell(ed, sid, col):
+    return rows_of(ed.manager, sid)[0][1][col]
+
+
+def test_write_numbers_all_or_nothing():
+    ed, _ = _editor([skill("A", [comp("A", "Damage", EffectValue=1.2)])], {"TM_A_Intro": "造成傷害"})
+    assert not intro_ui.write_numbers(ed.manager, "SkillData", "A", [(rows_of(ed.manager, "A")[0][0], "EffectValue"),
+                                                                    (rows_of(ed.manager, "A")[0][0], "NoSuchCol")], 1.5)
+    assert abs(float(_cell(ed, "A", "EffectValue")) - 1.2) < 1e-9
+
+
+def test_write_numbers_keyed_item():
+    ed, _ = _editor([skill("A", [comp("A", "Damage", ConditionOR="Random_30;Hp_50")])], {"TM_A_Intro": "造成傷害"})
+    i = rows_of(ed.manager, "A")[0][0]
+    assert not intro_ui.write_numbers(ed.manager, "SkillData", "A", [(i, "ConditionOR.Mp")], 40)   # 沒有這一項
+    assert _cell(ed, "A", "ConditionOR") == "Random_30;Hp_50"
+    assert intro_ui.write_numbers(ed.manager, "SkillData", "A", [(i, "ConditionOR.Random")], 40)
+    assert _cell(ed, "A", "ConditionOR") == "Random_40;Hp_50"                                    # 分隔符照原本
+
+
+def test_write_numbers_cost_list():
+    cost = [{"SkillID": "A", "CostType": "Arrow", "CostID": "Arrow", "CostQty": "3"}]
+    ed, _ = _editor([skill("A", [comp("A", "Damage")], ExtraCostList=cost)], {"TM_A_Intro": "造成傷害"})
+    assert intro_ui.write_numbers(ed.manager, "SkillData", "A", [(-1, "ExtraCostList.Arrow")], 5)
+    sub = ed.manager.sub_tables["SkillData.ExtraCostList"]
+    assert float(sub.loc[sub["SkillID"].astype(str) == "A", "CostQty"].iloc[0]) == 5
+
+
+def test_required_fields_learned_from_table_texts():
+    """寫說明前，從整張表人寫的說明學「資料有填就一定要寫到」的欄位，交給寫說明用。"""
+    _fresh_snap()
+    ed, msgs = _editor([skill("B", [comp("B", "Damage", EffectValue=1.5)]),
+                        skill("C", [comp("C", "Damage", EffectValue=1.2)])],
+                       {"TM_C_Intro": "揮劍，造成{120%:Damage}傷害"}, select=None)
+    _with_text_store(ed)
+    win = intro_ui.IntroSystemWindow(ed, BOTH_RULES(), [], targets=list(ed.df.index))
+    assert ("Damage", "EffectValue") in win._cache["required"], win._cache.get("required")
+
+
+def test_partial_write_not_checked_by_default():
+    """有寫不出來的列：寫出的說明不完整，預設不勾，要使用者看過才寫。"""
+    _fresh_snap()
+    ed, msgs = _editor([skill("B", [comp("B", "Damage", EffectValue=1.5), comp("B", "Nothing")])], {}, select="B")
+    _with_text_store(ed)
+    win = intro_ui.IntroSystemWindow(ed, BOTH_RULES(), [])
+    sp = win.current
+    assert sp.written.unwritten and sp.write_pick is not None and not sp.write_pick.checked, sp.written
+
 
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]

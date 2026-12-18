@@ -118,6 +118,32 @@ def test_keyed_value_inside_list_field():
     res = sync_text("有{25%:Debuff.ConditionOR.Random}機率", {}, comps)
     assert res.text == "有{30%:Debuff.ConditionOR.Random}機率", res.text
 
+def test_skill_list_field_by_code():
+    """「(消耗{3支:技能.ExtraCostList.Arrow}箭)」：技能的清單欄位裡，有值等於代碼（Arrow）那一筆的數字（CostQty）。"""
+    r = parse_ref("技能.ExtraCostList.Arrow", "3支")
+    assert r.is_skill and (r.field, r.key) == ("ExtraCostList", "Arrow"), r
+    master = {"ExtraCostList": [{"SkillID": "Archer_2", "CostType": "Arrow", "CostID": "Arrow", "CostQty": "3"}]}
+    assert resolve(r, master, []) == 3
+    assert resolve(parse_ref("技能.ExtraCostList.Mana", "3支"), master, []) is None     # 沒有這種消耗
+    assert resolve(r, {}, []) is None
+    res = sync_text("(消耗{1支:技能.ExtraCostList.Arrow}箭)", master, [])
+    assert res.text == "(消耗{3支:技能.ExtraCostList.Arrow}箭)" and not res.errors, res
+
+
+def test_component_count_ref():
+    """「最多{3次:組件數.Damage+MultipleDamage}」：這招有幾個指定組件（Warrior_3：1 個 Damage＋2 個 MultipleDamage＝3 次）。"""
+    r = parse_ref("組件數.Damage+MultipleDamage", "3次")
+    assert r is not None and r.count_of == ("Damage", "MultipleDamage") and not r.is_skill and not r.is_external, r
+    comps = [{"SkillComponentID": "Damage"}, {"SkillComponentID": "MultipleDamage"},
+             {"SkillComponentID": "MultipleDamage"}, {"SkillComponentID": "Debuff"}]
+    assert resolve(r, {}, comps) == 3
+    assert resolve(r, {}, comps + [{"SkillComponentID": "MultipleDamage"}]) == 4     # 多加一段 → 4 次
+    assert resolve(r, {}, [{"SkillComponentID": "Debuff"}]) is None                  # 一個都沒有：對不到
+    res = sync_text("最多{3次:組件數.Damage+MultipleDamage}", {}, comps[:2])
+    assert res.text == "最多{2次:組件數.Damage+MultipleDamage}" and not res.errors, res
+    assert parse_ref("組件數.", "3次") is None and parse_ref("組件數.Damage+", "3次") is None
+
+
 def test_external_ref_reads_other_table():
     """{1.5秒:設定.TrapInstallTime}：數字來自 GameSetting 這類別的表（外部數值表設定前綴）。"""
     r = parse_ref("設定.TrapInstallTime", "1.5秒")

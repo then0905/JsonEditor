@@ -617,6 +617,20 @@ def test_block_trigger_with_chance_becomes_block_x():
     assert c.components[0]["ConditionOR"] == ["Block_0.35"] and "ConditionOR" not in c.components[1], c.components
 
 
+def test_effect_word_number_to_percent_point_status():
+    """效果詞「有10%機率格擋傷害」的數字寫進 EffectValue：格擋率是百分點，10% 就是資料 10（Data：Ranger_7、Swashbuckler_7）；
+    不是百分點的狀態照舊（20% → 0.2）。"""
+    words = WORDS + [W("有{x}%機率格擋傷害", "效果", "PassiveBuff:BlockRate", "_NumberTo=EffectValue"),
+                     W("有{x}%機率閃避", "效果", "PassiveBuff:Avoid", "_NumberTo=EffectValue")]
+    fills = [dict(F("PassiveBuff", "EffectValue", "百分點", "名稱前"), Status="BlockRate")]
+    rules, errs = rules_from_tables(words, COMBOS, fills)
+    assert errs == [], errs
+    c = compose("裝備兩把單手劍時，有10%機率格擋傷害", rules)
+    assert c.components[0]["EffectValue"] == 10, c.components
+    c = compose("有20%機率閃避", rules)
+    assert c.components[0]["EffectValue"] == 0.2, c.components
+
+
 def test_active_skill_trigger_gets_time_window():
     """主動技能「180秒內，命中的攻擊有機率使對方…」：觸發前面放一個 180 秒的 ContinuanceBuff 當時效（Data：Marksman_12、Swashbuckler_13）；
     被動技能、沒寫「N秒內」的不加。"""
@@ -743,6 +757,14 @@ def test_targets_skip_enhance_and_can_go_to_bonus():
     assert "TargetCount" not in c.components[1]
     c = compose("升級突刺，對一名敵對目標造成傷害", rules)
     assert "TargetCount" not in c.components[0] and c.components[1]["TargetCount"] == 1, c.components
+
+
+def test_target_to_dash_takes_no_target_count():
+    """_TargetTo=-：這個詞不拿目標數（位移到最遠距離：Bonus 是跳躍時間，2026-12-18 Ranger_8、Swashbuckler_8 改 0.5）。"""
+    rules = rules_from_tables(WORDS + [W("位移到最遠距離", "效果", "Lunge", "_TargetTo=-")], COMBOS)[0]
+    c = compose("造成傷害，最多三名，並位移到最遠距離", rules)
+    assert c.components[0]["TargetCount"] == 3, c.components
+    assert "TargetCount" not in c.components[1] and "Bonus" not in c.components[1] and "-" not in c.components[1], c.components
 
 
 def test_equipment_goes_into_hit_trigger_condition_and():
@@ -892,6 +914,120 @@ def test_numbers_in_condition_and_bonus_are_tracked_with_key():
     got = {(n.display, n.comp, n.field, n.key) for n in c.numbers}
     assert ("40%", 0, "Bonus", "IgnoreDEF") in got and ("2秒", 0, "Bonus", "CDRefund") in got, c.numbers
 
+
+def test_skill_name_slot_reads_names_from_master():
+    """「消耗所有{技能}」：怒氣是哪一招看技能名稱（Berserker_6 的名稱就叫「怒氣」），不寫死技能 ID（2026-12-17）。"""
+    rs, errs = rules_from_tables([
+        W("消耗所有{技能}", "效果", "Utility:RemoveAdditive", "Bonus={技能},ConditionOR+=Stack_{技能}"),
+        W("消耗所有", "待補", "找不到這個名稱的技能")], [])
+    assert not errs, errs
+    names = {"怒氣": {"Berserker_6"}, "戰意": {"Berserker_2", "Berserker_7"}}
+    m = {"SkillID": "Berserker_9", "__skills__": names}
+    c = compose("消耗所有怒氣", rs, m)
+    assert c.components == [{"SkillComponentID": "Utility", "InfluenceStatus": "RemoveAdditive",
+                             "Bonus": "Berserker_6", "ConditionOR": ["Stack_Berserker_6"]}], c.components
+    for text, meta in (("消耗所有殺意", m), ("消耗所有怒氣", {"SkillID": "Berserker_9"}), ("消耗所有戰意", m)):
+        c = compose(text, rs, meta)     # 沒這個名稱、沒給名單、同名兩招：不組，列進待確認
+        assert not c.components and any("消耗所有" in r for r in c.review), (text, c.components, c.review)
+
+
+def test_hit_cd_every_n_targets():
+    """每擊中N名目標：N 寫進 HitReduceEvery（一名＝預設，不另組）；「減少N秒冷卻」前面要有「擊中」才是命中減冷卻。"""
+    rs, errs = rules_from_tables([
+        W("每擊中一名目標", "忽略"),
+        W("每擊中{N}名目標", "效果", "PassiveBuff:HitReduceEvery", "AddType=Value,_NumberTo=EffectValue"),
+        W("減少{N}秒冷卻時間", "效果", "PassiveBuff:HitReduceSec", "AddType=Value,_NumberTo=EffectValue,_Requires=擊中")], [])
+    assert not errs, errs
+    got = lambda text: [(x["InfluenceStatus"], x.get("EffectValue")) for x in compose(text, rs, {}).components]
+    assert got("每擊中兩名目標減少1秒冷卻時間") == [("HitReduceEvery", 2), ("HitReduceSec", 1)], got("每擊中兩名目標減少1秒冷卻時間")
+    assert got("每擊中一名目標減少1秒冷卻時間") == [("HitReduceSec", 1)]
+    c = compose("使用後減少2秒冷卻時間", rs, {})
+    assert not c.components and c.review, (c.components, c.review)
+
+
+def test_number_inside_slot_word_is_read():
+    """「提升10%刺擊的傷害」：數字夾在詞中間也要讀到（原本被詞吞掉，補數字時會再補一次 10%）。"""
+    rs, errs = rules_from_tables([
+        W("提升", "動作"), W("{x}%", "百分比"),
+        W("提升刺擊的傷害", "效果", "EnhanceSkill+PassiveBuff:EffectValue", "Bonus=Praetorian_1")], [])
+    assert not errs, errs
+    c = compose("提升10%刺擊的傷害", rs, {})
+    buff = [x for x in c.components if x["SkillComponentID"] == "PassiveBuff"]
+    assert buff and buff[0].get("EffectValue") == 0.1, c.components
+
+
+def test_lower_is_buff_word_keeps_value_positive():
+    """「降低15%受到的攻擊命中率」＝被打中的機率降低＝迴避提高：詞標 _LowerIsBuff，降低不轉負值（Chaser_12）。"""
+    rs, errs = rules_from_tables([
+        W("降低", "動作"), W("{x}%", "百分比"),
+        W("受到的攻擊命中率", "效果", "PassiveBuff:AbsoluteAvoid", "_Requires=降低,_LowerIsBuff=1"),
+        W("移動速度", "效果", "PassiveBuff:Speed")], [])
+    assert not errs, errs
+    val = lambda text: [(x["InfluenceStatus"], x.get("EffectValue")) for x in compose(text, rs, {}).components]
+    assert val("降低15%受到的攻擊命中率") == [("AbsoluteAvoid", 0.15)], val("降低15%受到的攻擊命中率")
+    assert val("降低15%移動速度") == [("Speed", -0.15)]           # 沒標的照舊轉負值
+
+
+def test_buff_inside_area_becomes_zone_effect():
+    """「留下痕跡，…，路過的友軍在痕跡上增加0.5點移動速度」：站在區域上才有效、沒有自己秒數的增益＝Utility（Prophet_4）；
+    有自己秒數的照舊（Chaser_12「在煙霧中…持續1秒」）；說明裡沒有那個區域就不認「在X上」。"""
+    rs, errs = rules_from_tables([
+        W("留下痕跡", "效果", "PersistentZone", "TargetCount=0,_Area=痕跡"),
+        W("在{區域}上", "區域內", "Utility"), W("在{區域}中", "區域內", "Utility"),
+        W("增加", "動作"), W("移動速度", "屬性", "Speed"),
+        W("{N}點", "點數"), W("持續{N}秒", "秒")],
+        [K("增益", "增加;@屬性", "PassiveBuff", "@屬性")])
+    assert not errs, errs
+    got = lambda text: [(x["SkillComponentID"], x.get("InfluenceStatus"), x.get("EffectValue"), x.get("EffectDurationTime"))
+                        for x in compose(text, rs, {}).components]
+    assert got("留下痕跡，持續3秒，路過的友軍在痕跡上增加0.5點移動速度") == [
+        ("PersistentZone", None, None, 3), ("Utility", "Speed", 0.5, None)], got("留下痕跡，持續3秒，路過的友軍在痕跡上增加0.5點移動速度")
+    assert got("留下痕跡，持續3秒，在痕跡上增加0.5點移動速度，持續1秒")[1] == ("PassiveBuff", "Speed", 0.5, 1)
+    assert got("留下痕跡，持續3秒，在痕跡上增加0.5點移動速度，持續")[1][0] == "PassiveBuff"   # 寫了「持續」、數字待補：有自己的時間
+    assert got("持續3秒，在痕跡上增加0.5點移動速度")[-1][0] == "PassiveBuff"      # 沒有「留下痕跡」：不是區域
+    assert got("留下痕跡，持續3秒，增加0.5點移動速度")[-1][0] == "PassiveBuff"   # 沒寫在區域上：一般增益
+
+
+
+def test_named_cache_cleared_on_rules_reload():
+    from hlo_skill_intro import intro_rules as ir
+    ir._NAMED_CACHE[("x", "y")] = (None, None, [])
+    ir.rules_from_tables([{"Word": "造成", "Kind": "動作", "Value": "", "Extra": ""}], [])
+    assert ir._NAMED_CACHE == {}
+
+
+def test_self_target_not_passed_to_attack():
+    """「自己」（目標數 0）不從別句傳到攻擊類組件（標準資料裡傷害、控制、減益的目標數從來不是 0）：
+    「包裹自己的劍氣，對周圍的敵方單位造成傷害」（SwordSoul_7）的傷害不能打自己。"""
+    c = compose("形成包裹自己的劍氣，對周圍的敵方單位造成傷害", RS_SMART())
+    assert c.components[-1]["SkillComponentID"] == "Damage" and c.components[-1].get("TargetCount") != 0, c.components
+
+
+def test_attack_prefers_other_target_in_same_clause():
+    """同一句有「自己」也有「最多3名」：攻擊類用「最多3名」（Scythemaster_16）。"""
+    c = compose("對離自己的最近的敵人同時最多3名敵方目標造成傷害", RS_SMART())
+    assert c.components[0]["TargetCount"] == 3, c.components
+
+
+def test_effect_word_target_number_shared():
+    """效果詞的數字寫進目標數（地點內最多{N}名敵對目標傷害）：也像目標詞一樣給同招其他列（Echo_4，對照 Berserker_2 的標準）。"""
+    rules = rules_from_tables(WORDS + [W("地點內最多{N}名敵對目標傷害", "效果", "Damage", "_NumberTo=TargetCount")], COMBOS)[0]
+    c = compose("並對地點內最多五名敵對目標傷害，並緩速，持續2.5秒", rules)
+    assert [x.get("TargetCount") for x in c.components] == [5, 5], c.components
+
+
+
+def test_cc_trigger_equipment_goes_to_empty_passive_gate():
+    """「裝備重盾時，…等控制狀態時，…」：觸發前多一列空的 PassiveBuff 放裝備條件，整招的開關，觸發後的效果不帶條件
+    （使用者 2026-12-18：照原本的設計，Data：Paladin_16；遊戲把這種列當整招開關）。用真的詞庫。"""
+    rules, errs = load_rules(os.path.join(ROOT, "plugins", "hlo_skill_intro", "SkillIntroRules.json"))
+    assert errs == [], errs
+    c = compose("裝備重盾時，受到暈眩、緩速、禁錮、擊退等控制狀態時，接下來5秒內受到的控制狀態時間減少75%", rules)
+    assert [x["SkillComponentID"] for x in c.components] == ["PassiveBuff", "EventTrigger", "ContinuanceBuff"], c.components
+    assert c.components[0].get("ConditionOR") == ["EquipWeapon_HeavyShield"] and "InfluenceStatus" not in c.components[0]
+    assert c.components[1]["ConditionOR"] == ["InCrowdControl_True"]
+    assert not c.components[2].get("ConditionOR"), c.components
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0
@@ -904,3 +1040,4 @@ if __name__ == "__main__":
             print(f"  FAIL  {fn.__name__}: {e!r}"); traceback.print_exc()
     print(f"\n{len(tests) - failed}/{len(tests)} passed")
     sys.exit(1 if failed else 0)
+

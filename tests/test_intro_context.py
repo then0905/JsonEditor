@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "plugins")]
-from hlo_skill_intro.intro_rules import load_rules, compose
+from hlo_skill_intro.intro_rules import SKILLS_KEY, load_rules, compose
 from hlo_skill_intro.intro_apply import compose_skill, plan_apply, convert_intro, skill_catalog
 from hlo_skill_intro.intro_fill import fill_intro
 
@@ -232,7 +232,7 @@ class ContextTests(unittest.TestCase):
     def test_no_status_from_reference(self):
         self.assertEqual(stats(parse("對處於出血的敵人造成120%傷害")), ["Damage"])
         # 暈眩、緩速、禁錮是觸發條件，不組；觸發本身用 Data 的 InCrowdControl_True
-        # 被動技能的受控觸發前面多一列空的 PassiveBuff（標準 Paladin_16）
+        # 被動技能的受控觸發前面多一列空的 PassiveBuff（標準 Paladin_16；2026-12-18 恢復：遊戲把它當整招開關）
         c = parse("受到暈眩、緩速、禁錮等控制狀態時，降低所受傷害10%", False)
         self.assertEqual(stats(c), ["PassiveBuff", "EventTrigger", "ReduceDmg"])
         self.assertEqual(c.components[1]["ConditionOR"], ["InCrowdControl_True"])
@@ -403,18 +403,259 @@ class ContextTests(unittest.TestCase):
         self.assertNotIn("-1", [ch.new for ch in p.comps[0].changes if ch.field == "EffectReceive"])
 
     def test_numbers_after_name_follow_notes(self):
-        """筆記寫法「灼傷x x秒」緊接在名稱後；擊退寫「擊退目標x距離」（使用者 12-15 確認）。"""
+        """灼傷寫「附帶12點灼傷」（使用者 12-16 改，原本筆記寫法「灼傷12」）；擊退寫「擊退目標x距離」（使用者 12-15 確認）。"""
         comps = [{"SkillComponentID": "ElementDamage", "InfluenceStatus": "FireDamage", "EffectValue": 1.4},
                  {"SkillComponentID": "Debuff", "InfluenceStatus": "Scorched", "EffectValue": 12,
                   "EffectDurationTime": 5, "ConditionOR": ["Random_0.15"]}]
         r = fill_intro("造成{140%:ElementDamage}火屬性傷害，並有15%機率附帶灼傷，持續5秒", {}, comps, RULES)
-        self.assertIn("附帶灼傷{12:Debuff.EffectValue}，持續{5秒:Debuff}", r.text)
+        self.assertIn("附帶{12點:Debuff}灼傷，持續{5秒:Debuff}", r.text)
         self.assertEqual(parse(r.text).components[1].get("EffectValue"), 12)
         comps = [{"SkillComponentID": "Damage", "EffectValue": 1.4},
                  {"SkillComponentID": "CrowdControl", "InfluenceStatus": "Knockback", "EffectValue": 5.4}]
         r = fill_intro("造成{140%:Damage}傷害並擊退目標", {}, comps, RULES)
         self.assertEqual(r.text, "造成{140%:Damage}傷害並擊退目標{5.4距離:CrowdControl.EffectValue}")
         self.assertEqual(parse(r.text).components[1].get("EffectValue"), 5.4)
+
+    def test_names_before_action_get_number_after_action(self):
+        """「並使其攻擊速度，移動速度降低5秒」：屬性在前、降低在後 → 數字放降低後面，同值只寫一次，屬性之間改「、」（使用者 12-16）。"""
+        comps = [{"SkillComponentID": "CrowdControl", "InfluenceStatus": "Silence", "EffectDurationTime": 3},
+                 {"SkillComponentID": "Debuff", "InfluenceStatus": "SpeedSlow", "AddType": "Rate", "EffectValue": 0.25,
+                  "EffectDurationTime": 5},
+                 {"SkillComponentID": "Debuff", "InfluenceStatus": "AtkSlow", "AddType": "Rate", "EffectValue": 0.25,
+                  "EffectDurationTime": 5}]
+        r = fill_intro("沉默一名敵軍{3秒:CrowdControl}，並使其攻擊速度，移動速度降低{5秒:Debuff#2}。", {}, comps, RULES)
+        self.assertEqual(r.text, "沉默一名敵軍{3秒:CrowdControl}，並使其攻擊速度、移動速度降低{25%:Debuff#2}，持續{5秒:Debuff#2}。")
+        back = parse(r.text).components
+        self.assertEqual([(x["InfluenceStatus"], x.get("EffectValue")) for x in back[1:]],
+                         [("AtkSlow", 0.25), ("SpeedSlow", 0.25)])
+        self.assertEqual(fill_intro(r.text, {}, comps, RULES).text, r.text)          # 再補一次不會重複
+
+    def test_names_before_action_different_values_stay_before_names(self):
+        """並列屬性數字不同：照舊放各名稱前（拆說明不認得「分別」），拆回來數字要對。"""
+        comps = [{"SkillComponentID": "Debuff", "InfluenceStatus": "SpeedSlow", "AddType": "Rate", "EffectValue": 0.1,
+                  "EffectDurationTime": 5},
+                 {"SkillComponentID": "Debuff", "InfluenceStatus": "AtkSlow", "AddType": "Rate", "EffectValue": 0.25,
+                  "EffectDurationTime": 5}]
+        r = fill_intro("使其攻擊速度，移動速度降低{5秒:Debuff#2}。", {}, comps, RULES)
+        self.assertEqual(r.text, "使{25%:Debuff#2}其攻擊速度、{10%:Debuff}移動速度降低{5秒:Debuff#2}。")
+        back = parse(r.text).components
+        self.assertEqual([(x["InfluenceStatus"], x.get("EffectValue")) for x in back],
+                         [("AtkSlow", 0.25), ("SpeedSlow", 0.1)])
+
+    def test_number_right_after_action_word_inside_name(self):
+        """名稱本身是動作詞開頭（減少回復量、降低在煙霧中…）：數字放動作詞後面（使用者 12-16：Priest_16、Chaser_12）。"""
+        comps = [{"SkillComponentID": "PersistentZone", "EffectDurationTime": 30},
+                 {"SkillComponentID": "HealthOverTime", "InfluenceStatus": "MageATK", "AddType": "Rate", "EffectValue": 0.35,
+                  "EffectDurationTime": 30},
+                 {"SkillComponentID": "DotDamage", "InfluenceStatus": "MageATK", "AddType": "Rate", "EffectValue": 0.55,
+                  "EffectDurationTime": 30},
+                 {"SkillComponentID": "Debuff", "InfluenceStatus": "Wounded", "AddType": "Rate", "EffectValue": 0.5,
+                  "EffectDurationTime": 30}]
+        raw = ("指定區域範圍內的所有友軍獲得持續性回復血量的增益效果，範圍內所有敵軍獲得持續性減少血量並減少回復量的負面狀態效果，"
+               "區域持續{30秒:PersistentZone}。")
+        r = fill_intro(raw, {}, comps, RULES)
+        self.assertEqual(r.text, "指定區域範圍內的所有友軍獲得{35%:HealthOverTime}持續性回復血量的增益效果，範圍內所有敵軍獲得"
+                                 "{55%:DotDamage}持續性減少血量並減少{50%:Debuff}回復量的負面狀態效果，區域持續{30秒:PersistentZone}。")
+        back = parse(r.text).components
+        self.assertEqual([(x["SkillComponentID"], x.get("EffectValue")) for x in back[1:]],
+                         [("HealthOverTime", 0.35), ("DotDamage", 0.55), ("Debuff", 0.5)])
+        self.assertEqual(fill_intro(r.text, {}, comps, RULES).text, r.text)
+        comps = [{"SkillComponentID": "PersistentZone", "EffectDurationTime": 3},
+                 {"SkillComponentID": "ContinuanceBuff", "InfluenceStatus": "AbsoluteAvoid", "AddType": "Rate",
+                  "EffectValue": 0.15, "EffectDurationTime": 1}]
+        r = fill_intro("施放煙霧，持續{3秒:PersistentZone}，降低在煙霧中友軍受到的攻擊命中率", {"Characteristic": True},
+                       comps, RULES)                              # Chaser_12 是主動技
+        self.assertEqual(r.text, "施放煙霧，持續{3秒:PersistentZone}，降低{15%:ContinuanceBuff}在煙霧中友軍受到的攻擊命中率，"
+                                 "持續{1秒:ContinuanceBuff}")
+        self.assertEqual(parse(r.text).components[1].get("EffectValue"), 0.15)
+
+    def test_number_replaces_degree_word_inside_damage_name(self):
+        """「造成持續性的大量火屬性魔法傷害」：數字換掉名稱裡的「大量」（使用者 12-16：Magister_15）。"""
+        comps = [{"SkillComponentID": "DotDamage", "InfluenceStatus": "FireDamage", "AddType": "Rate", "EffectValue": 1.225,
+                  "EffectDurationTime": 3}]
+        r = fill_intro("對指定範圍內所有敵軍造成持續性的大量火屬性魔法傷害，持續{3秒:DotDamage}", {}, comps, RULES)
+        self.assertEqual(r.text, "對指定範圍內所有敵軍造成持續性的{122.5%:DotDamage}火屬性魔法傷害，持續{3秒:DotDamage}")
+        back = parse(r.text).components
+        self.assertEqual([(x["SkillComponentID"], x.get("InfluenceStatus"), x.get("EffectValue")) for x in back],
+                         [("DotDamage", "FireDamage", 1.225)])
+
+    def test_number_after_action_word_before_name(self):
+        """「降低其攻擊力、魔法攻擊力」：數字緊接在動作詞後面；秒數緊接屬性名稱改成「，持續3秒」（使用者 12-16：Prophet_8）。"""
+        comps = [{"SkillComponentID": "Debuff", "InfluenceStatus": "Weakened", "AddType": "Rate", "EffectValue": 0.2,
+                  "EffectDurationTime": 3}]
+        want = "降低{20%:Debuff}其攻擊力、魔法攻擊力，持續{3秒:Debuff}。"
+        self.assertEqual(fill_intro("降低其攻擊力、魔法攻擊力。", {}, comps, RULES).text, want)
+        self.assertEqual(fill_intro("降低{20%:Debuff}其攻擊力、魔法攻擊力{3秒:Debuff}。", {}, comps, RULES).text, want)
+        self.assertEqual(parse(want).components[0].get("EffectValue"), 0.2)
+        self.assertEqual(fill_intro(want, {}, comps, RULES).text, want)
+        # 沒有數值的控制效果「暈眩3秒」照舊，不加「持續」
+        cc = [{"SkillComponentID": "CrowdControl", "InfluenceStatus": "Stun", "EffectDurationTime": 3}]
+        self.assertEqual(fill_intro("使目標暈眩{3秒:CrowdControl}。", {}, cc, RULES).text, "使目標暈眩{3秒:CrowdControl}。")
+        # 數字是機率不是數值（Magister_9「15%機率使目標凍結3秒」）、已經有「維持」（Berserker_16）：都不加
+        cc = [{"SkillComponentID": "CrowdControl", "InfluenceStatus": "Freeze", "EffectDurationTime": 3,
+               "ConditionOR": ["Random_0.15"]}]
+        raw = "並有{15%:CrowdControl.ConditionOR.Random}機率使目標凍結{3秒:CrowdControl}。"
+        self.assertEqual(fill_intro(raw, {}, cc, RULES).text, raw)
+        buff = [{"SkillComponentID": "ContinuanceBuff", "InfluenceStatus": "ATK", "AddType": "Value", "EffectValue": 10,
+                 "EffectDurationTime": 1.5}]
+        raw = "提高{10點:ContinuanceBuff}攻擊力，脫離戰鬥狀態後維持{1.5秒:ContinuanceBuff}"
+        self.assertEqual(fill_intro(raw, {}, buff, RULES).text, raw)
+
+    def test_parallel_names_with_different_values_keep_own_numbers(self):
+        """「提升攻擊力、命中」數值不同：各自放名稱前，第二個不能擠到「提升」後面（Archer_4、Knight_6）。"""
+        bow = ["EquipWeapon_LongBow"]
+        comps = [{"SkillComponentID": "PassiveBuff", "InfluenceStatus": "RemoteATK", "AddType": "Value", "EffectValue": 2,
+                  "ConditionOR": bow},
+                 {"SkillComponentID": "PassiveBuff", "InfluenceStatus": "RemoteHit", "AddType": "Value", "EffectValue": 3,
+                  "ConditionOR": bow}]
+        from hlo_skill_intro.intro_rules import ATTACK_KEY
+        r = fill_intro("裝備弓時，些微提升攻擊力、命中值", {"Characteristic": False, "Job": "Archer", ATTACK_KEY: "RemoteATK"},
+                       comps, RULES)
+        self.assertEqual(r.text, "裝備弓時，提升{2點:PassiveBuff}攻擊力、{3點:PassiveBuff#2}命中值")
+        buff = [{"SkillComponentID": "ContinuanceBuff", "InfluenceStatus": s, "AddType": "Value", "EffectValue": v,
+                 "EffectDurationTime": 180} for s, v in (("ATK", 8), ("AS", 0.25), ("Speed", 0.5))]
+        raw = ("{180秒:ContinuanceBuff}內，提升隊友與自身的攻擊力、{0.25點:ContinuanceBuff#2}攻擊速度、"
+               "{0.5點:ContinuanceBuff#3}移動速度")
+        r = fill_intro(raw, {"Characteristic": True, "Job": "Paladin"}, buff, RULES)
+        # 第一個名稱前面隔著修飾字：數字放「提升」後（使用者 12-16 規則）
+        self.assertEqual(r.text, "{180秒:ContinuanceBuff}內，提升{8點:ContinuanceBuff}隊友與自身的攻擊力、"
+                                 "{0.25點:ContinuanceBuff#2}攻擊速度、{0.5點:ContinuanceBuff#3}移動速度")
+
+    def test_word_with_own_slot_keeps_its_position(self):
+        """「提升刺擊的傷害」數字放「提升」後（Praetorian_8；12-15 原本放詞後，使用者 12-16 改）。"""
+        e = {"SkillComponentID": "EnhanceSkill"}
+        comps = [e, {"SkillComponentID": "PassiveBuff", "InfluenceStatus": "EffectValue", "AddType": "Rate",
+                     "EffectValue": 0.1}, dict(e),
+                 {"SkillComponentID": "PassiveBuff", "InfluenceStatus": "HitReduceSec", "AddType": "Value",
+                  "EffectValue": 0.5},
+                 {"SkillComponentID": "PassiveBuff", "InfluenceStatus": "HitReduceSecMax", "AddType": "Value",
+                  "EffectValue": 5}]
+        raw = ("提升刺擊的傷害，若使用衝鋒刺擊，每擊中1名目標減少{0.5秒:PassiveBuff#2.EffectValue}冷卻時間，"
+               "最多{5秒:PassiveBuff#3.EffectValue}")
+        # 詞庫照同職業技能名稱找 ID（2026-12-17 起不寫死 Praetorian_1）
+        m = {"Characteristic": False, "Job": "Praetorian", SKILLS_KEY: {"刺擊": {"Praetorian_1"}, "衝鋒刺擊": {"Praetorian_7"}}}
+        r = fill_intro(raw, m, comps, RULES)
+        self.assertTrue(r.text.startswith("提升{10%:PassiveBuff}刺擊的傷害，"), r.text)   # 使用者 12-16 改：數字放提升後
+        back = compose(r.text, RULES, m).components[1]
+        self.assertEqual((back.get("EffectValue"), back.get("AddType")), (0.1, "Rate"))
+
+    def test_dot_number_written_as_points_after_action(self):
+        """出血／中毒／灼傷的每秒傷害：「附帶12點灼傷」，跟「15點出血」同一種寫法（使用者 12-16）。"""
+        comps = [{"SkillComponentID": "Debuff", "InfluenceStatus": "Scorched", "EffectValue": 12, "EffectDurationTime": 5,
+                  "ConditionOR": ["Random_0.15"]}]
+        r = fill_intro("並有{15%:Debuff.ConditionOR.Random}機率附帶灼傷，持續{5秒:Debuff}", {"Characteristic": True},
+                       comps, RULES)
+        self.assertEqual(r.text, "並有{15%:Debuff.ConditionOR.Random}機率附帶{12點:Debuff}灼傷，持續{5秒:Debuff}")
+        self.assertEqual(parse(r.text).components[0].get("EffectValue"), 12)
+
+    def test_trap_time_reduction_in_seconds_after_action(self):
+        """安裝陷阱的時間縮短：單位是秒、放在「縮短」後面（使用者 12-16：Hunter_9）。"""
+        comps = [{"SkillComponentID": "ContinuanceBuff", "InfluenceStatus": "ReducePlaceTrapTime", "AddType": "Value",
+                  "EffectValue": 0.25, "EffectDurationTime": -1, "Bonus": "FaithSlot"}]
+        r = fill_intro("安裝陷阱的時間縮短", {"Characteristic": True, "Job": "Hunter"}, comps, RULES)
+        self.assertEqual(r.text, "安裝陷阱的時間縮短{0.25秒:ContinuanceBuff.EffectValue}")
+        self.assertEqual(parse(r.text).components[0].get("EffectValue"), 0.25)
+
+    def test_number_after_action_that_follows_name(self):
+        """「攻擊範圍增加」：名稱後面緊接動作詞、接著句子結束 → 數字放動作詞後（使用者 12-16：Shooter_1、Marksman_1）。"""
+        from hlo_skill_intro.intro_rules import ATTACK_KEY
+        m = {"Characteristic": False, "Job": "Shooter", ATTACK_KEY: "RemoteATK"}
+        comps = [{"SkillComponentID": "PassiveBuff", "InfluenceStatus": "IncreaseRemoteDistance", "AddType": "Value",
+                  "EffectValue": 4}]
+        r = fill_intro("攻擊範圍增加", m, comps, RULES)
+        self.assertEqual(r.text, "攻擊範圍增加{4點:PassiveBuff}")
+        self.assertEqual(compose(r.text, RULES, m).components[0].get("EffectValue"), 4)     # 攻擊範圍依職業：要帶攻擊類型
+        comps += [{"SkillComponentID": "PassiveBuff", "InfluenceStatus": "Crt", "AddType": "Value", "EffectValue": 15}]
+        r = fill_intro("攻擊範圍提升，並增加{15:PassiveBuff#2.EffectValue}%暴擊率", m, comps, RULES)
+        self.assertEqual(r.text, "攻擊範圍提升{4點:PassiveBuff}，並增加{15:PassiveBuff#2.EffectValue}%暴擊率")
+
+    def test_rewritten_sentences_keep_their_data(self):
+        """使用者 12-16 改寫的三招：數字位置對、拆回的資料跟原本一樣。"""
+        m = {"Characteristic": False, "Job": "Magister"}
+        comps = [{"SkillComponentID": "ContinuanceBuff", "InfluenceStatus": "ChantReduce", "AddType": "Value",
+                  "EffectValue": 1, "EffectDurationTime": 10}]
+        r = fill_intro("{10秒:ContinuanceBuff}內使用任何技能無須吟唱。", m, comps, RULES)
+        self.assertEqual(r.text, "{10秒:ContinuanceBuff}內使用任何技能無須吟唱。")      # 1＝全部縮減，不寫數字
+        back = compose(r.text, RULES, m).components[0]
+        self.assertEqual((back.get("EffectValue"), back.get("AddType")), (1, "Value"))
+        m = {"Characteristic": False, "Job": "Paladin"}
+        comps = [{"SkillComponentID": "ContinuanceBuff", "InfluenceStatus": "HolyDamage", "AddType": "Value",
+                  "EffectValue": 3, "EffectDurationTime": 180, "ConditionOR": ["EquipWeapon_HeavyShield"]}]
+        r = fill_intro("裝備重盾時，{180秒:ContinuanceBuff}內，自身所有傷害附帶神聖屬性傷害", m, comps, RULES)
+        self.assertEqual(r.text, "裝備重盾時，{180秒:ContinuanceBuff}內，自身所有傷害附帶{3點:ContinuanceBuff}神聖屬性傷害")
+        back = compose(r.text, RULES, m).components
+        self.assertEqual([(x["SkillComponentID"], x.get("InfluenceStatus"), x.get("ConditionOR")) for x in back],
+                         [("ContinuanceBuff", "HolyDamage", ["EquipWeapon_HeavyShield"])])
+        m = {"Characteristic": False, "Job": "Rogue", SKILLS_KEY: {"突刺": {"Rogue_1"}}}     # 突刺＝Rogue_1 的技能名稱
+        back = compose("強化突刺，從背後對敵對目標使用突刺時，額外造成{35%:Damage}傷害", RULES, m).components
+        self.assertEqual([(x["SkillComponentID"], x.get("Bonus"), x.get("ConditionOR")) for x in back],
+                         [("EnhanceSkill", "Rogue_1", None), ("Damage", None, ["FaceTarget_Back"])])
+
+    def test_double_damage_adds_one_more_copy_of_this_hit(self):
+        """「兩倍傷害」＝再加一份這一下的傷害（RatioPrev_1，比照 Assassin_14 的 RatioPrev_0.5），不寫數字（使用者 12-16）。"""
+        m = {"Characteristic": False, "Job": "Assassin"}
+        comps = [{"SkillComponentID": "Damage", "EffectValue": 1.55, "Bonus": "Crt_1"},
+                 {"SkillComponentID": "Damage", "EffectValue": 0, "Bonus": "RatioPrev_1", "ConditionOR": ["Random_0.3"]}]
+        r = fill_intro("造成{155%:Damage}物理傷害，此傷害必定暴擊，並有機率造成兩倍傷害", m, comps, RULES)
+        self.assertEqual(r.text, "造成{155%:Damage}物理傷害，此傷害必定暴擊，並有{30%:Damage#2.ConditionOR.Random}機率造成兩倍傷害")
+        back = compose(r.text, RULES, m).components[1]
+        self.assertEqual((back.get("Bonus"), back.get("EffectValue"), back.get("ConditionOR")), ("RatioPrev_1", None, ["Random_0.3"]))
+
+    def test_each_hit_is_a_ratio_of_the_previous_hit(self):
+        """「之後每一段是前一段的110%」：每段 MultipleDamage 都是 RatioPrev（使用者 12-16：每段增加一律改 RatioPrev）。"""
+        r = compose("對一名敵方目標造成{110%:Damage}物理傷害，最多3次，之後每一段是前一段的{110%:MultipleDamage.Bonus.RatioPrev}", RULES)
+        self.assertEqual([(x["SkillComponentID"], x.get("EffectValue"), x.get("Bonus")) for x in r.components],
+                         [("Damage", 1.1, None), ("MultipleDamage", None, "RatioPrev_1.1"), ("MultipleDamage", None, "RatioPrev_1.1")])
+        r = compose("造成{120%:Damage}物理傷害，最多五次，之後每一次是前一次的{115%:MultipleDamage.Bonus.RatioPrev}。", RULES)
+        self.assertEqual([x.get("Bonus") for x in r.components if x["SkillComponentID"] == "MultipleDamage"], ["RatioPrev_1.15"] * 4)
+
+    def test_degree_word_before_action_removed_when_number_added(self):
+        """「些微提升魔法攻擊力」補上數字後「些微」拿掉：不要程度詞，只要數字（使用者 12-16：Monk_7）。"""
+        comps = [{"SkillComponentID": "PassiveBuff", "InfluenceStatus": "MageATK", "AddType": "Value", "EffectValue": 3,
+                  "ConditionOR": ["EquipWeapon_Stick"]}]
+        r = fill_intro("裝備單手法杖時，些微提升魔法攻擊力", {"Characteristic": False, "Job": "Monk"}, comps, RULES)
+        self.assertEqual(r.text, "裝備單手法杖時，提升{3點:PassiveBuff}魔法攻擊力")
+
+    def test_slot_after_speed_up_word(self):
+        """「並加快攻擊技能的動畫」：數字放「加快」後（使用者 12-16：Swashbuckler_10）。"""
+        comps = [{"SkillComponentID": "ContinuanceBuff", "InfluenceStatus": "AS", "AddType": "Value", "EffectValue": 0.15,
+                  "EffectDurationTime": 180},
+                 {"SkillComponentID": "ContinuanceBuff", "InfluenceStatus": "AccelerateSkillAnim", "AddType": "Value",
+                  "EffectValue": 0.2, "EffectDurationTime": 180}]
+        raw = "{180秒:ContinuanceBuff}內，提升{0.15點:ContinuanceBuff}攻擊速度，並加快攻擊技能的動畫"
+        r = fill_intro(raw, {"Characteristic": True, "Job": "Swashbuckler"}, comps, RULES)
+        self.assertEqual(r.text, "{180秒:ContinuanceBuff}內，提升{0.15點:ContinuanceBuff}攻擊速度，並加快"
+                                 "{0.2點:ContinuanceBuff#2}攻擊技能的動畫")
+        # 數字夾在詞中間：拆回時單位也要讀（點 → AddType Value），不能只有數值
+        back = parse(r.text).components[1]
+        self.assertEqual((back.get("EffectValue"), back.get("AddType")), (0.2, "Value"))
+
+    def test_duration_right_after_value_number_gets_lead(self):
+        """「並附帶破甲15%2秒」兩個數字黏在一起 → 「，持續2秒」（使用者 12-16：Praetorian_1）。"""
+        comps = [{"SkillComponentID": "Damage", "EffectValue": 1.5},
+                 {"SkillComponentID": "Debuff", "InfluenceStatus": "ArmorBreak", "AddType": "Rate", "EffectValue": 0.15,
+                  "EffectDurationTime": 2}]
+        raw = "造成{150%:Damage}物理傷害，並附帶{15%:Debuff}破甲{2秒:Debuff}"
+        self.assertEqual(fill_intro(raw, {"Characteristic": True}, comps, RULES).text,
+                         "造成{150%:Damage}物理傷害，並附帶{15%:Debuff}破甲，持續{2秒:Debuff}")
+        raw = "造成{150%:Damage}物理傷害，並附帶破甲{15%:Debuff}{2秒:Debuff}"
+        self.assertTrue(fill_intro(raw, {"Characteristic": True}, comps, RULES).text.endswith("{15%:Debuff}，持續{2秒:Debuff}"))
+
+    def test_counter_attack_written_as_damage_with_attack_type(self):
+        """反擊＝一次攻擊：寫成「反擊，造成100%近距離物理傷害」，類型照技能／職業的攻擊類型（使用者 12-16）。"""
+        from hlo_skill_intro.intro_rules import ATTACK_KEY
+        comps = [{"SkillComponentID": "EventTrigger", "ConditionOR": ["OnBlock"]},
+                 {"SkillComponentID": "Damage", "EffectValue": 1.0, "ConditionOR": ["Random_0.5"]}]
+        raw = "格檔後有機率造成反擊"
+        for mode, word in [("MeleeATK", "近距離物理"), ("MageATK", "魔法"), ("", "")]:
+            r = fill_intro(raw, {"Job": "Swashbuckler", ATTACK_KEY: mode}, comps, RULES)
+            self.assertEqual(r.text, f"格檔後有{{50%:Damage.ConditionOR.Random}}機率反擊，造成{{100%:Damage}}{word}傷害")
+        back = parse(r.text, active=False).components             # Swashbuckler_7 是被動技
+        self.assertEqual([x["SkillComponentID"] for x in back], ["EventTrigger", "Damage"])
+        # 50% 是反擊的機率：放在反擊傷害上（跟資料一樣）。觸發條件寫 Random_ 遊戲不認得、永遠不觸發
+        self.assertEqual(back[0]["ConditionOR"], ["OnBlock"])
+        self.assertEqual(back[1]["ConditionOR"], ["Random_0.5"])
+        self.assertEqual(back[1].get("EffectValue"), 1)
 
     def test_percent_point_statuses_write_percent(self):
         """格擋、暴擊率、異常抗性：資料存 Value、1 就是 1%，說明寫 %（使用者 12-15、12-16 確認）。"""

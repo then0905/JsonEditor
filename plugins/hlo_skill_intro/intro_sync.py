@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from .intro_apply import norm_cell, skill_data, skill_shape
+from .intro_apply import norm_cell, other_sub_lists, skill_data, skill_shape
 from .intro_placeholders import SyncResult, sync_text
 
 _RULES_CACHE: dict = {}
@@ -130,6 +130,11 @@ def on_cell_changed(manager, table: str, row_idx, col: str, _value) -> None:
         df, key_col = manager.tables[master_t], pk
     elif table == f"{master_t}.{sub}":
         df, key_col = manager.sub_tables[table], fk
+    elif table.startswith(master_t + ".") and table in manager.sub_tables:
+        # 其他子表（ExtraCostList）：說明的「技能.ExtraCostList.Arrow」會用到
+        subs_cfg = (manager.config.get(master_t, {}) or {}).get("sub_tables", {}) or {}
+        name = table[len(master_t) + 1:]
+        df, key_col = manager.sub_tables[table], (subs_cfg.get(name, {}) or {}).get("foreign_key") or pk
     else:
         return
     if row_idx not in df.index or key_col not in df.columns:
@@ -157,8 +162,10 @@ def stale_skills(manager, table: str) -> list[StaleSkill]:
         by_skill.setdefault(str(r.get(fk)), []).append(dict(r))
     out = []
     ext = external_lookup(manager)
+    lists = other_sub_lists(manager, table)
     for i, row in df.iterrows():
         m = dict(row)
+        m.update(lists.get(str(m.get(pk)), {}))
         key = norm_cell(m.get("Intro"))
         raw = read_intro(manager, table, key)
         if "{" not in raw:
