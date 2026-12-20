@@ -162,6 +162,41 @@
       "Note": ""
     },
     {
+      "Word": "闇屬性傷害降低{x}%",
+      "Kind": "百分比",
+      "Value": "",
+      "Extra": "",
+      "Note": "Priest_11 死亡生物（Lichform）的幅度（2026-12-19 說明補上 25%）：數字給同句的 Lichform"
+    },
+    {
+      "Word": "受到的神聖屬性傷害提高{x}%",
+      "Kind": "百分比",
+      "Value": "",
+      "Extra": "",
+      "Note": "Priest_11 死亡生物（Lichform）的幅度（2026-12-19 說明補上 25%）：數字給同句的 Lichform"
+    },
+    {
+      "Word": "回復量為{x}%遠距離攻擊力",
+      "Kind": "百分比",
+      "Value": "",
+      "Extra": "",
+      "Note": "補血說明寫出回復量的算法（2026-12-19 使用者同意「全改」）：數字給前一句的回復效果；攻擊力算法看 Data 的 InfluenceStatus"
+    },
+    {
+      "Word": "回復量為{x}%近距離攻擊力",
+      "Kind": "百分比",
+      "Value": "",
+      "Extra": "",
+      "Note": "補血說明寫出回復量的算法（2026-12-19 使用者同意「全改」）：數字給前一句的回復效果；攻擊力算法看 Data 的 InfluenceStatus"
+    },
+    {
+      "Word": "回復量為{x}%魔法攻擊力",
+      "Kind": "百分比",
+      "Value": "",
+      "Extra": "",
+      "Note": "補血說明寫出回復量的算法（2026-12-19 使用者同意「全改」）：數字給前一句的回復效果；攻擊力算法看 Data 的 InfluenceStatus"
+    },
+    {
       "Word": "最多{N}次",
       "Kind": "多段",
       "Value": "",
@@ -512,6 +547,13 @@
       "Note": ""
     },
     {
+      "Word": "最大血量",
+      "Kind": "屬性",
+      "Value": "MaxHP",
+      "Extra": "",
+      "Note": "角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
+    },
+    {
       "Word": "最大魔力值",
       "Kind": "屬性",
       "Value": "MaxMP",
@@ -531,6 +573,13 @@
       "Value": "HP_Recovery",
       "Extra": "Debuff=Wounded",
       "Note": "對敵人降低時是 Debuff(Wounded)"
+    },
+    {
+      "Word": "血量回復",
+      "Kind": "屬性",
+      "Value": "HP_Recovery",
+      "Extra": "Debuff=Wounded",
+      "Note": "對敵人降低時是 Debuff(Wounded)；角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
     },
     {
       "Word": "魔力回復量",
@@ -610,6 +659,13 @@
       "Note": ""
     },
     {
+      "Word": "格擋率",
+      "Kind": "屬性",
+      "Value": "BlockRate",
+      "Extra": "",
+      "Note": "角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
+    },
+    {
       "Word": "格檔",
       "Kind": "屬性",
       "Value": "BlockRate",
@@ -636,6 +692,13 @@
       "Value": "ElementDamage",
       "Extra": "",
       "Note": ""
+    },
+    {
+      "Word": "自己的屬性傷害",
+      "Kind": "屬性",
+      "Value": "ElementDamage",
+      "Extra": "",
+      "Note": "角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
     },
     {
       "Word": "傷害減緩",
@@ -799,11 +862,18 @@
       "Note": ""
     },
     {
+      "Word": "若目標為怪物提高{x}%仇恨值",
+      "Kind": "效果",
+      "Value": "Utility:Threat",
+      "Extra": "TargetCount=1,Bonus=SetShare",
+      "Note": "嘲諷的仇恨：拉到總仇恨的 X 並馬上結算（Knight_2、Paladin_2，使用者 2026-12-20 定）"
+    },
+    {
       "Word": "仇恨值",
       "Kind": "效果",
       "Value": "Utility:Threat",
-      "Extra": "TargetCount=-4",
-      "Note": ""
+      "Extra": "TargetCount=-6,Bonus=AddOfTotal,_Review=嘲諷類（使其攻擊自己）請改 Bonus=SetShare、TargetCount=1",
+      "Note": "2026-12-20 使用者定：Bonus=AddOfTotal 每次加總仇恨的 X%（治療）；SetShare 拉到總仇恨的 X%（嘲諷）；治療仇恨給正在打被治療者的怪（TargetCount=-6）"
     },
     {
       "Word": "必命中",
@@ -811,6 +881,13 @@
       "Value": "PassiveBuff:AbsoluteHit",
       "Extra": "_ChanceTo=EffectValue",
       "Note": "「15%機率直接迴避」的 15% 是數值，不是 Random"
+    },
+    {
+      "Word": "必定命中",
+      "Kind": "效果",
+      "Value": "PassiveBuff:AbsoluteHit",
+      "Extra": "_ChanceTo=EffectValue",
+      "Note": "「15%機率直接迴避」的 15% 是數值，不是 Random；說明改寫（2026-12-19 使用者同意「全改」），舊寫法「必命中」保留"
     },
     {
       "Word": "直接迴避",
@@ -825,6 +902,13 @@
       "Value": "Health:Target_MaxHP",
       "Extra": "",
       "Note": ""
+    },
+    {
+      "Word": "最大血量的生命量",
+      "Kind": "效果",
+      "Value": "Health:Target_MaxHP",
+      "Extra": "",
+      "Note": "角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
     },
     {
       "Word": "範圍型的攻擊",
@@ -860,6 +944,13 @@
       "Value": "EquipWeapon_HeavyShield",
       "Extra": "_Scope=Equipment",
       "Note": ""
+    },
+    {
+      "Word": "裝備重盾",
+      "Kind": "條件",
+      "Value": "EquipWeapon_HeavyShield",
+      "Extra": "_Scope=Equipment",
+      "Note": "2026-12-19 說明「裝備盾牌」改「裝備重盾」（輕盾不能用，避免誤會）；舊詞「裝備盾牌」保留"
     },
     {
       "Word": "劍類武器",
@@ -1070,6 +1161,20 @@
       "Value": "",
       "Extra": "",
       "Note": ""
+    },
+    {
+      "Word": "攻擊頻率依自身攻擊速度而定",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=AS,_Become=DotDamage",
+      "Note": "前面的傷害改成持續傷害、頻率照攻擊速度（Bonus=AS）（2026-12-17 通用化：原本整句「依照攻擊速度給予攻擊頻率」）；說明改寫（2026-12-19），照「依照攻擊速度」"
+    },
+    {
+      "Word": "投擲單手劍擊向",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "說明改寫（2026-12-19 使用者同意「全改」），照「立即施放」"
     },
     {
       "Word": "命中目標",
@@ -1359,6 +1464,13 @@
       "Note": ""
     },
     {
+      "Word": "魔法防禦值",
+      "Kind": "屬性",
+      "Value": "MDEF",
+      "Extra": "Debuff=MagicShred",
+      "Note": "角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
+    },
+    {
       "Word": "物理暴擊抵抗",
       "Kind": "屬性",
       "Value": "CrtResistance",
@@ -1385,6 +1497,13 @@
       "Value": "ATK",
       "Extra": "",
       "Note": "全部攻擊力＝ATK（巡檢 2026-12-09）"
+    },
+    {
+      "Word": "所有攻擊力",
+      "Kind": "屬性",
+      "Value": "ATK",
+      "Extra": "Debuff=Weakened",
+      "Note": "全部攻擊力＝ATK（巡檢 2026-12-09）；角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
     },
     {
       "Word": "攻擊範圍",
@@ -1527,11 +1646,25 @@
       "Note": ""
     },
     {
+      "Word": "無視目標{x}%的物理防禦值",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
+    },
+    {
       "Word": "無視{x}%防禦",
       "Kind": "忽略",
       "Value": "",
       "Extra": "",
       "Note": ""
+    },
+    {
+      "Word": "無視{x}%物理防禦值",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
     },
     {
       "Word": "若隊友受到的傷害",
@@ -1786,6 +1919,13 @@
       "Note": "作用在自己／區域本身：目標數 0"
     },
     {
+      "Word": "攻擊動畫加快",
+      "Kind": "效果",
+      "Value": "Accelerate",
+      "Extra": "TargetCount=0",
+      "Note": "作用在自己／區域本身：目標數 0；說明改寫（2026-12-19 使用者同意「全改」），舊寫法「攻擊動畫更迅速」保留"
+    },
+    {
       "Word": "可以同時移動",
       "Kind": "效果",
       "Value": "Utility:CanMove",
@@ -1819,6 +1959,13 @@
       "Value": "PassiveBuff:MagicImmune",
       "Extra": "",
       "Note": ""
+    },
+    {
+      "Word": "使受到的魔法傷害降低{x}%",
+      "Kind": "效果",
+      "Value": "PassiveBuff:MagicImmune",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-19 使用者同意「全改」），舊寫法「的免疫」保留"
     },
     {
       "Word": "加快攻擊技能的動畫",
@@ -2192,6 +2339,20 @@
       "Note": ""
     },
     {
+      "Word": "減少{x}%目標的血量回復、藥水回復、受到治癒術的回復量",
+      "Kind": "效果",
+      "Value": "Debuff:Wounded",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-19 使用者同意「全改」），照「減少回復量」"
+    },
+    {
+      "Word": "回復量減少{x}%",
+      "Kind": "效果",
+      "Value": "Debuff:Wounded",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-19 使用者同意「全改」），照「減少回復量」"
+    },
+    {
       "Word": "瞬移到",
       "Kind": "效果",
       "Value": "Teleportation",
@@ -2396,10 +2557,10 @@
     },
     {
       "Word": "每擊中一名目標減少此技能{N}秒的冷卻時間",
-      "Kind": "待補",
-      "Value": "請確認命中時減少的冷卻秒數",
-      "Extra": "",
-      "Note": ""
+      "Kind": "效果",
+      "Value": "PassiveBuff:HitReduceSec",
+      "Extra": "AddType=Value,_NumberTo=EffectValue",
+      "Note": "Dragonknight_19：照 Praetorian_8 的 HitReduceSec（遊戲程式讀這一招自己的組件，2026-12-20）"
     },
     {
       "Word": "效果持續到死亡",
@@ -2442,6 +2603,13 @@
       "Value": "EventTrigger",
       "Extra": "ConditionOR+=OnHit_RemoteDamage",
       "Note": ""
+    },
+    {
+      "Word": "任何近距離物理攻擊",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=OnHit_MeleeDamage",
+      "Note": "Thieves_6／9、Assassin_6／9（2026-12-19 重巡：資料只吃近戰命中，說明寫明近距離），比照「任何遠距離物理攻擊」"
     },
     {
       "Word": "任何近距離物理攻擊",
@@ -2746,10 +2914,10 @@
     },
     {
       "Word": "每層增加{x}%傷害",
-      "Kind": "待補",
-      "Value": "請確認每層的傷害加成與適用時機。",
-      "Extra": "",
-      "Note": ""
+      "Kind": "效果",
+      "Value": "AdditiveBuff:IncreaseDmg",
+      "Extra": "AddType=Rate,_NumberTo=EffectValue",
+      "Note": "Voodoo_3：照 Magister_12 的 AdditiveBuff IncreaseDmg（Rate），層數上限由「最多{N}層」寫進 Bonus（2026-12-20）"
     },
     {
       "Word": "造成任何使用技能的傷害時",
@@ -2794,11 +2962,25 @@
       "Note": ""
     },
     {
+      "Word": "遠距離攻擊距離",
+      "Kind": "屬性",
+      "Value": "IncreaseRemoteDistance",
+      "Extra": "",
+      "Note": "角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
+    },
+    {
       "Word": "近距離攻擊範圍",
       "Kind": "屬性",
       "Value": "IncreaseMeleeDistance",
       "Extra": "",
       "Note": ""
+    },
+    {
+      "Word": "近距離攻擊距離",
+      "Kind": "屬性",
+      "Value": "IncreaseMeleeDistance",
+      "Extra": "",
+      "Note": "角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
     },
     {
       "Word": "所有友方單位",
@@ -2932,6 +3114,13 @@
       "Value": "DotDamage:HolyDamage",
       "Extra": "",
       "Note": ""
+    },
+    {
+      "Word": "持續受到{x}%魔法傷害",
+      "Kind": "效果",
+      "Value": "DotDamage",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-19 使用者同意「全改」），照「持續受到神聖屬性傷害」"
     },
     {
       "Word": "與一名友方單位進行位置上的互換",
@@ -3424,6 +3613,13 @@
       "Note": "Data 已有代碼（2026-12-13 補）；Assassin_10；補數字時插在「將」後面（2026-12-15）"
     },
     {
+      "Word": "將近距離物理傷害擴散至",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_Slot=將",
+      "Note": "Data 已有代碼（2026-12-13 補）；Assassin_10；補數字時插在「將」後面（2026-12-15）；說明改寫（2026-12-19 使用者同意「全改」），照「將傷害擴散至」"
+    },
+    {
       "Word": "攻擊血量小於最大值一半的目標",
       "Kind": "條件",
       "Value": "TargetHpLess_0.5",
@@ -3471,6 +3667,13 @@
       "Value": "CrowdControl:Duel",
       "Extra": "",
       "Note": "Data 已有代碼（2026-12-13 補）；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留"
+    },
+    {
+      "Word": "將自身與一名敵方目標包圍在其中",
+      "Kind": "效果",
+      "Value": "CrowdControl:Duel",
+      "Extra": "",
+      "Note": "Data 已有代碼（2026-12-13 補）；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留；說明改寫（2026-12-19 使用者同意「全改」），照「將自身與一個敵方目標包圍在其中」"
     },
     {
       "Word": "只有自己與指定的敵方玩家可以在其中活動",
@@ -3529,6 +3732,13 @@
       "Note": "Data 已有代碼（2026-12-13 補）；照 Prophet_16"
     },
     {
+      "Word": "再造成累積傷害的{x}%",
+      "Kind": "效果",
+      "Value": "Debuff:Marked",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "Data 已有代碼（2026-12-13 補）；照 Prophet_16；說明改寫（2026-12-19 使用者同意「全改」），舊寫法「印記傷害」保留"
+    },
+    {
       "Word": "降低接下來受到會造成控制狀態效果",
       "Kind": "效果",
       "Value": "PassiveBuff:ReduceCCTime",
@@ -3578,6 +3788,13 @@
       "Note": "遊戲程式支援的觸發（2026-12-13 補）"
     },
     {
+      "Word": "擊殺一名敵對玩家後",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=OnKill",
+      "Note": "遊戲程式支援的觸發（2026-12-13 補）；說明改寫（2026-12-19 使用者同意「全改」），舊寫法「擊殺一名敵軍(玩家)後」保留"
+    },
+    {
       "Word": "每當你擊殺一個目標後",
       "Kind": "效果",
       "Value": "EventTrigger",
@@ -3613,11 +3830,25 @@
       "Note": "照標準職業 Data（2026-12-14 補）：Marksman_19；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留"
     },
     {
+      "Word": "此傷害無視{x}%物理防禦值、格擋",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=IgnoreDEF_{x}|IgnoreBlock_{x}",
+      "Note": "照標準職業 Data（2026-12-14 補）：Marksman_19；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留；角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
+    },
+    {
       "Word": "此傷害無視目標{x}%的防禦力",
       "Kind": "效果",
       "Value": "Damage",
       "Extra": "_OnDamage=IgnoreDEF_{x}",
       "Note": "照標準職業 Data（2026-12-14 補）：Marksman_13"
+    },
+    {
+      "Word": "此傷害無視目標{x}%的物理防禦值",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=IgnoreDEF_{x}",
+      "Note": "照標準職業 Data（2026-12-14 補）：Marksman_13；角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
     },
     {
       "Word": "兩倍傷害",
@@ -3634,11 +3865,25 @@
       "Note": "照標準職業 Data（2026-12-14 補）：Assassin_14"
     },
     {
+      "Word": "此傷害增加{x}%",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_Bonus=RatioPrev_{x}",
+      "Note": "照標準職業 Data（2026-12-14 補）：Assassin_14；說明改寫（2026-12-19 使用者同意「全改」），舊寫法「增加此傷害{x}%」保留"
+    },
+    {
       "Word": "{x}%機率造成暴擊",
       "Kind": "效果",
       "Value": "Damage",
       "Extra": "_OnDamage=Crt_{x}",
       "Note": "暴擊機率寫進傷害的 Bonus（Crt_0.65）；數字一律寫在說明（2026-12-17 取代寫死 65% 的「高機率造成暴擊」）"
+    },
+    {
+      "Word": "{x}%機率暴擊",
+      "Kind": "效果",
+      "Value": "Damage",
+      "Extra": "_OnDamage=Crt_{x}",
+      "Note": "暴擊機率寫進傷害的 Bonus（Crt_0.65）；數字一律寫在說明（2026-12-17 取代寫死 65% 的「高機率造成暴擊」）；說明改寫（2026-12-19 使用者同意「全改」），舊寫法「{x}%機率造成暴擊」保留"
     },
     {
       "Word": "高機率造成暴擊",
@@ -3659,7 +3904,7 @@
       "Kind": "忽略",
       "Value": "",
       "Extra": "",
-      "Note": "照標準職業 Data（2026-12-14）：Knight_2（嘲諷本身就含仇恨，Data 沒有 Threat）"
+      "Note": "照標準職業 Data（2026-12-14）：Knight_2（嘲諷本身就含仇恨，Data 沒有 Threat）；2026-12-20 起 Knight_2 有 Threat（51%），說明改成有數字，這句已對不到"
     },
     {
       "Word": "但無法免疫控制狀態",
@@ -3711,6 +3956,13 @@
       "Note": "照標準職業 Data（2026-12-14）：Assassin_4；補數字時插在「造成」後面（2026-12-15）"
     },
     {
+      "Word": "任何負面狀態的目標傷害增加{x}%",
+      "Kind": "效果",
+      "Value": "PassiveBuff:IncreaseDmg",
+      "Extra": "ConditionOR+=TargetHas_Debuff,_NumberTo=EffectValue",
+      "Note": "Assassin_4：增傷寫法統一成「傷害增加X%」（2026-12-19 重巡：「額外傷害」跟另打一下的 Damage 分不出來），舊寫法那條保留"
+    },
+    {
       "Word": "受到的攻擊命中率",
       "Kind": "效果",
       "Value": "PassiveBuff:AbsoluteAvoid",
@@ -3744,6 +3996,20 @@
       "Value": "PassiveBuff:MeleeATK",
       "Extra": "EffectValue=0.5,AddType=Rate,Bonus=OffHand_MeleeATK",
       "Note": "照標準職業 Data（2026-12-14）：Ranger_1、Swashbuckler_1（副手武器攻擊力的一半）"
+    },
+    {
+      "Word": "獲得那把劍一半的近距離攻擊力",
+      "Kind": "效果",
+      "Value": "PassiveBuff:MeleeATK",
+      "Extra": "EffectValue=0.5,AddType=Rate,Bonus=OffHand_MeleeATK",
+      "Note": "照標準職業 Data（2026-12-14）：Ranger_1、Swashbuckler_1（副手武器攻擊力的一半）；說明改寫（2026-12-19 使用者同意「全改」），舊寫法「獲得其一半的攻擊力」保留"
+    },
+    {
+      "Word": "獲得其一半的近距離攻擊力",
+      "Kind": "效果",
+      "Value": "PassiveBuff:MeleeATK",
+      "Extra": "EffectValue=0.5,AddType=Rate,Bonus=OffHand_MeleeATK",
+      "Note": "照標準職業 Data（2026-12-14）：Ranger_1、Swashbuckler_1（副手武器攻擊力的一半）；說明改寫（2026-12-19 使用者同意「全改」），舊寫法「獲得其一半的攻擊力」保留"
     },
     {
       "Word": "技能攻擊",
@@ -3844,11 +4110,25 @@
       "Note": "照標準職業 Data（2026-12-14）：Prophet_16（和後面「{N}秒後造成」同一個秒數，補佔位符時兩個都跟著 Data）"
     },
     {
+      "Word": "{N}秒內累積自己對其造成的傷害",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "_Echo=1",
+      "Note": "照標準職業 Data（2026-12-14）：Prophet_16（和後面「{N}秒後造成」同一個秒數，補佔位符時兩個都跟著 Data）；說明改寫（2026-12-19 使用者同意「全改」），舊寫法「接下來{N}秒內承受的傷害累積」保留"
+    },
+    {
       "Word": "{N}秒後造成",
       "Kind": "秒",
       "Value": "",
       "Extra": "",
       "Note": "照標準職業 Data（2026-12-14）：Prophet_16（印記的持續時間）"
+    },
+    {
+      "Word": "{N}秒後引爆",
+      "Kind": "秒",
+      "Value": "",
+      "Extra": "",
+      "Note": "照標準職業 Data（2026-12-14）：Prophet_16（印記的持續時間）；說明改寫（2026-12-19 使用者同意「全改」），舊寫法「{N}秒後造成」保留"
     },
     {
       "Word": "轉移",
@@ -3970,6 +4250,13 @@
       "Note": "說明改寫（2026-12-17 使用者同意）：Berserker_6"
     },
     {
+      "Word": "每層增加{x}點近距離攻擊距離",
+      "Kind": "效果",
+      "Value": "AdditiveBuff:IncreaseMeleeDistance",
+      "Extra": "AddType=Value,_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Berserker_6；角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
+    },
+    {
       "Word": "最多{N}層",
       "Kind": "疊加",
       "Value": "AdditiveBuff>AdditiveBuff",
@@ -4040,6 +4327,13 @@
       "Note": "說明改寫（2026-12-17 使用者同意）：Berserker_5（要連「並」：Rogue_2 的「額外造成35%傷害」是一般傷害 Damage）"
     },
     {
+      "Word": "傷害增加{x}%並",
+      "Kind": "效果",
+      "Value": "PassiveBuff:IncreaseDmg",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "Berserker_5：增傷寫法統一成「傷害增加X%」（2026-12-19 重巡：「額外傷害」跟另打一下的 Damage 分不出來），舊寫法那條保留"
+    },
+    {
       "Word": "隊友受到傷害時",
       "Kind": "忽略",
       "Value": "",
@@ -4087,6 +4381,20 @@
       "Value": "Debuff:ReduceTargetDmg",
       "Extra": "_NumberTo=EffectValue",
       "Note": "說明改寫（2026-12-17 使用者同意）：Priest_5（掛在被打中的敵人身上）"
+    },
+    {
+      "Word": "並降低{x}%魔法防禦值",
+      "Kind": "效果",
+      "Value": "Debuff:MagicShred",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Priest_5（掛在被打中的敵人身上）；說明改寫（2026-12-19 使用者同意「全改」），照「自身受到被擊中目標的傷害降低{x}%」"
+    },
+    {
+      "Word": "被擊中的目標對自身造成的傷害降低{x}%",
+      "Kind": "效果",
+      "Value": "Debuff:ReduceTargetDmg",
+      "Extra": "_NumberTo=EffectValue",
+      "Note": "說明改寫（2026-12-17 使用者同意）：Priest_5（掛在被打中的敵人身上）；說明改寫（2026-12-19 使用者同意「全改」），舊寫法「自身受到被擊中目標的傷害降低{x}%」保留"
     },
     {
       "Word": "目標被視為死亡生物：受到的神聖屬性傷害提高、闇屬性傷害降低",
@@ -4266,12 +4574,21 @@
     },
     {
       "ComboID": "解除",
-      "Needs": "解除;負面狀態|控制狀態",
+      "Needs": "解除;控制狀態",
       "Component": "Utility",
       "Status": "RemoveAllCC",
       "OncePerClause": true,
       "OnlyIfNone": false,
-      "Note": "解除…負面狀態"
+      "Note": "解除…控制狀態（負面狀態 2026-12-19 起分給「解除負面」）"
+    },
+    {
+      "ComboID": "解除負面",
+      "Needs": "解除;負面狀態",
+      "Component": "Utility",
+      "Status": "RemoveAllDebuff",
+      "OncePerClause": true,
+      "OnlyIfNone": false,
+      "Note": "解除…負面狀態：減益、持續傷害、控制都清（使用者 2026-12-19 定）"
     },
     {
       "ComboID": "增益",
@@ -4610,6 +4927,24 @@
       "Note": "主動技能的增益是 ContinuanceBuff（Data 驗證：58 筆全部）"
     },
     {
+      "Field": "Characteristic",
+      "Value": "true",
+      "Replace": "ContinuanceBuff(HitReduceSec)>PassiveBuff(HitReduceSec)",
+      "Note": "命中減冷卻是這一招自己的設定，遊戲只讀這招的 PassiveBuff（SkillData.SelfBonus）：主動技也維持 PassiveBuff，要排在上一條後面（2026-12-20 Dragonknight_19）"
+    },
+    {
+      "Field": "Characteristic",
+      "Value": "true",
+      "Replace": "ContinuanceBuff(HitReduceEvery)>PassiveBuff(HitReduceEvery)",
+      "Note": "命中減冷卻是這一招自己的設定，遊戲只讀這招的 PassiveBuff（SkillData.SelfBonus）：主動技也維持 PassiveBuff，要排在上一條後面（2026-12-20 Dragonknight_19）"
+    },
+    {
+      "Field": "Characteristic",
+      "Value": "true",
+      "Replace": "ContinuanceBuff(HitReduceSecMax)>PassiveBuff(HitReduceSecMax)",
+      "Note": "命中減冷卻是這一招自己的設定，遊戲只讀這招的 PassiveBuff（SkillData.SelfBonus）：主動技也維持 PassiveBuff，要排在上一條後面（2026-12-20 Dragonknight_19）"
+    },
+    {
       "Field": "Job",
       "Value": "Hunter",
       "Replace": "ContinuanceBuff(RemoteHit)>ContinuanceBuff(Hit)",
@@ -4729,6 +5064,11 @@
       "Component": "Damage",
       "Sentence": "此傷害無視{Bonus.IgnoreDEF:%}防禦、{Bonus.IgnoreBlock:%}格檔",
       "Note": "Marksman_18；寫法照另一招「此傷害無視30%防禦、格檔」，兩個值分開寫"
+    },
+    {
+      "Component": "Damage",
+      "Sentence": "此傷害無視{Bonus.IgnoreDEF:%}物理防禦值、{Bonus.IgnoreBlock:%}格擋",
+      "Note": "Marksman_18；寫法照另一招「此傷害無視30%防禦、格檔」，兩個值分開寫；說明用字統一（2026-12-17：格檔→格擋、敵軍→敵方目標、看的見→看得見），舊寫法那條保留；角色面板名稱（2026-12-19：說明改照 StatusText 的名稱），舊寫法那條保留"
     },
     {
       "Component": "Damage",

@@ -38,10 +38,14 @@ class ContextTests(unittest.TestCase):
             self.assertNotIn("EffectValue", c.components[0])
         for text in ("在180秒內，受到任何的傷害後，在未受到致命傷害的情況下，將傷害儲存起來",
                      "抵抗下一次會造成自身死亡的致命傷害", "自身受到的傷害，轉移一定傷害的比率到厄俄斯上",
-                     "當接收下次的詛咒傷害時每層增加25%傷害", "對目標造成傷害時，附上此負面狀態"):
+                     "對目標造成傷害時，附上此負面狀態"):
             c = parse(text)
             self.assertFalse(c.components, text)
             self.assertTrue(c.review, text)
+        # Voodoo_3：「每層增加25%傷害」照 Magister_12 組成疊層增傷（2026-12-20），但「詛咒傷害」不是多打一下
+        c = parse("當接收下次的詛咒傷害時每層增加25%傷害")
+        self.assertEqual(stats(c), ["IncreaseDmg"])
+        self.assertNotIn("Damage", [x["SkillComponentID"] for x in c.components])
 
     def test_actor_and_condition_scopes(self):
         c = parse("駕駛任何類型的機甲時，提升攻擊力、命中與暴擊率。增加自己的移動速度與攻擊速度。")

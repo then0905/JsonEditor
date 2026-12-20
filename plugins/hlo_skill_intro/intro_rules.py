@@ -982,7 +982,8 @@ def _apply_whole_equipment(c, equipment):
         only = {x.strip() for x in str(_meta(t.word).get("_Only") or "").split("|") if x.strip()}
         values = [v.strip() for v in t.word.value.split(",") if v.strip()]
         for comp in c.components:
-            if comp["SkillComponentID"] == TRIGGER or (only and comp["SkillComponentID"] not in only):
+            # 強化只是學會時把本招接到原技能，不看裝備（全部 Data 的 EnhanceSkill 都沒填條件：Paladin_13／14）
+            if comp["SkillComponentID"] in (TRIGGER, "EnhanceSkill") or (only and comp["SkillComponentID"] not in only):
                 continue
             others = [v for v in comp.get("ConditionOR") or [] if not v.startswith("Equip")]
             if others and len(values) == 1:
@@ -1005,6 +1006,8 @@ def _apply_equipment(c, equipment, clause_of):
     segment = None                          # 這一列屬於哪種觸發：None＝還沒遇到觸發；True＝命中觸發；False＝其他觸發
     carried = False                         # 觸發前面已經有效果拿到武器條件
     for comp in c.components:
+        if comp["SkillComponentID"] == "EnhanceSkill":
+            continue                        # 強化不看裝備（見 _apply_whole_equipment 那段）
         is_trigger = comp["SkillComponentID"] == TRIGGER
         if is_trigger:
             segment = any(str(v).startswith("OnHit_") for v in comp.get("ConditionOR") or [])
@@ -1863,7 +1866,7 @@ def _apply_skill_mods(c: Composed, mods: list[Token], pending: list, clause_of, 
             # 整招條件每個效果都要（標準：Berserker_5、Berserker_10）；觸發那一列只看事件條件
             num = "" if t.number is None else str(t.number)
             for comp in c.components:
-                if comp["SkillComponentID"] == TRIGGER:
+                if comp["SkillComponentID"] in (TRIGGER, "EnhanceSkill"):     # 強化不看條件（見上面 _Only 那段）
                     continue
                 lst = comp.setdefault("ConditionOR", [])
                 for v in _PH.sub(num, t.word.value).split(","):

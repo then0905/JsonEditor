@@ -361,6 +361,63 @@ def test_reconcile_ignores_empty_passive_before_trigger():
     assert rep["B"].extra == [("PassiveBuff", "DEF")]          # 有屬性的照樣要說明寫出來
 
 
+_REAL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                     "plugins", "hlo_skill_intro", "SkillIntroRules.json")
+
+
+def _real_compose(text, **master):
+    from hlo_skill_intro.intro_rules import load_rules
+    from hlo_skill_intro.intro_apply import compose_skill
+    rules, errs = load_rules(_REAL)
+    assert not errs, errs
+    m = {"SkillID": "X_1", "Job": "Sword", **master}
+    return compose_skill(text, rules, m, None)
+
+
+def test_main_damage_takes_skill_damage_when_text_has_no_number():
+    c = _real_compose("對目標造成物理傷害", Damage=1.3)
+    hit = next(i for i, x in enumerate(c.components) if x["SkillComponentID"] == "Damage")
+    assert c.components[hit]["EffectValue"] == 1.3
+    assert (hit, "EffectValue") in c.assumed            # 不是說明寫的，既有資料有值就不蓋
+
+
+def test_main_damage_keeps_number_written_in_text():
+    c = _real_compose("對目標造成135%物理傷害", Damage=1.3)
+    hit = next(x for x in c.components if x["SkillComponentID"] == "Damage")
+    assert abs(hit["EffectValue"] - 1.35) < 1e-9
+
+
+def test_main_damage_left_blank_when_skill_damage_zero():
+    c = _real_compose("對目標造成物理傷害", Damage=0)
+    hit = next(x for x in c.components if x["SkillComponentID"] == "Damage")
+    assert "EffectValue" not in hit
+
+
+def test_skill_damage_does_not_overwrite_existing_row():
+    mgr = make_env([skill("A", [comp("A", "Damage", EffectValue=1.1)], Damage=2.3)], {})
+    _, m = master_of(mgr, "A")
+    p = plan_apply(m, rows_of(mgr, "A"), _real_compose("對目標造成物理傷害", Damage=2.3), *cols(mgr))
+    assert all(ch.field != "EffectValue" for cp in p.comps for ch in cp.changes)
+
+
+def test_hit_reduce_own_cooldown_like_praetorian_8():
+    c = _real_compose("對周圍目標最多10名造成物理傷害，每擊中一名目標減少此技能1秒的冷卻時間", Damage=2.2,
+                      Characteristic="True")          # 主動技：遊戲只讀這招自己的 PassiveBuff
+    got = [x for x in c.components if x.get("InfluenceStatus") == "HitReduceSec"]
+    assert len(got) == 1 and got[0]["SkillComponentID"] == "PassiveBuff"
+    assert got[0]["EffectValue"] == 1 and got[0]["AddType"] == "Value"
+    assert not any("減少此技能" in u[2] for u in c.unmatched)
+
+
+def test_per_stack_damage_with_max_like_magister_12():
+    c = _real_compose("每層增加25%傷害最多4層")
+    got = [x for x in c.components if x["SkillComponentID"] == "AdditiveBuff"]
+    assert len(got) == 1 and got[0]["InfluenceStatus"] == "IncreaseDmg"
+    assert abs(got[0]["EffectValue"] - 0.25) < 1e-9 and got[0]["AddType"] == "Rate"
+    assert str(got[0]["Bonus"]) in ("4", "4.0")
+    assert c.unmatched == []
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

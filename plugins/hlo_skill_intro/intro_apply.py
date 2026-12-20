@@ -489,12 +489,27 @@ def skill_catalog(records):
     return catalog
 
 
+def _main_damage_from_skill(c, master):
+    """說明沒寫主傷害倍率時，用技能的 Damage 欄位（前 267 招主傷害的 EffectValue 都等於它；2026-12-20）。
+    只補第一個 Damage／ElementDamage；記成規則預設值，既有資料有值就不提示改。"""
+    value = _num(norm_cell(master.get("Damage")))
+    if not value or value <= 0:
+        return
+    for i, comp in enumerate(c.components):
+        if comp.get(CID) in ("Damage", "ElementDamage"):
+            if "EffectValue" not in comp:
+                comp["EffectValue"] = value
+                c.assumed.add((i, "EffectValue"))
+            return
+
+
 def compose_skill(intro, rules, master, catalog):
     job = norm_cell(master.get("Job"))
     if catalog and job in catalog:
         # 詞庫的「消耗所有{技能}」靠同職業技能名稱找 ID；放在母列上，之後補數字（fill_intro）也用得到
         master[SKILLS_KEY] = catalog[job]
     c = compose(intro, rules, master)
+    _main_damage_from_skill(c, master)
     if not catalog or job not in catalog or not re.search("強化|升級|提升.+的傷害", c.text):
         return c
 
