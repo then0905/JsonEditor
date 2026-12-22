@@ -38,6 +38,7 @@ from fill_rules import reverse as _fill_reverse
 from text_lookup import lookup_spec, lookup_key
 import plugin_host
 from row_filter import match as _rf_match, value_counts as _rf_counts
+import series_fill as _sf
 from validation import (new_rule as _v_new_rule, normalize_rule as _v_norm,
                         OPS as _V_OPS, OP_LABELS as _V_OP_LABELS,
                         COUNT_OP_LABELS as _V_COUNT_OPS,
@@ -2297,6 +2298,7 @@ class SubTablePanel(QWidget):
     copy_requested = Signal()
     paste_requested = Signal()
     compare_requested = Signal(object)  # df_index of the right-clicked row
+    series_fill_requested = Signal(str)  # 右鍵點到的欄名（照規律填值）
 
     def __init__(self, sheet_full_name, cols_cfg, manager, parent=None):
         super().__init__(parent)
@@ -2421,6 +2423,8 @@ class SubTablePanel(QWidget):
         if idx.isValid():
             di = self._model.df_index(idx.row())
             menu.addAction("對照相同效果…", lambda: self.compare_requested.emit(di))
+            col = str(self._model.df.columns[idx.column()])
+            menu.addAction("照規律填這一欄…", lambda: self.series_fill_requested.emit(col))
             menu.addSeparator()
             menu.addAction("刪除此列", self._delete_selected)
         menu.exec(self._view.viewport().mapToGlobal(pos))
@@ -3439,6 +3443,182 @@ class FillRuleDialog(QDialog):
         self.accept()
 
 
+class SeriesFillTargets:
+    """照規律填值的對象：哪張子表、哪幾列（資料列索引，照畫面順序）、給人看的範圍說明。"""
+
+    def __init__(self, tab, full, rows, scope, cols_cfg, fk):
+        self.tab, self.full, self.rows, self.scope = tab, full, rows, scope
+        self.cols_cfg, self.fk = cols_cfg, fk
+
+
+class SeriesFillDialog(QDialog):
+    """照規律填一整欄：一句話設定（從多少開始、每列加上／乘以多少、小數幾位）＋前後對照。
+    不認得任何表名或欄名；欄位清單＝這張子表裡的數字欄。結果用 result() 取（列、值）。"""
+
+    OPS = [("加上", "add"), ("乘以", "mul")]
+
+    def __init__(self, editor, targets, col=None):
+        super().__init__(editor)
+        self._mgr, self._t = editor.manager, targets
+        self.setWindowTitle("照規律填值")
+        self.setStyleSheet(APP_QSS + f'QPushButton[role="primary"]:disabled{{background:{_C["borderH"]};'
+                                     f' border-color:{_C["borderH"]}; color:{_C["txt2"]};}}')
+        self.setMinimumWidth(560)
+        lo = QVBoxLayout(self); lo.setContentsMargins(20, 18, 20, 16); lo.setSpacing(12)
+
+        scope = QLabel(f"{targets.tab}　·　{targets.scope}")
+        scope.setStyleSheet(f"color:{_C['txt2']}; font-size:12px; background:transparent;")
+        lo.addWidget(scope)
+
+        def _word(t):
+            l = QLabel(t)
+            l.setStyleSheet(f"color:{_C['txt']}; font-size:13px; background:transparent;")
+            return l
+
+        df = self._mgr.sub_tables.get(targets.full)
+        self.col_box = _NoscrollCombo()
+        self.col_box.addItems(_sf.numeric_columns(df, targets.cols_cfg, exclude=(targets.fk,)))
+        self.col_box.setMinimumWidth(150)
+        self.start_edit = QLineEdit(); self.start_edit.setFixedWidth(84)
+        self.op_box = _NoscrollCombo()
+        for text, key in self.OPS:
+            self.op_box.addItem(text, key)
+        self.step_edit = QLineEdit(); self.step_edit.setFixedWidth(84)
+        self.dec_box = QSpinBox(); self.dec_box.setRange(0, 6); self.dec_box.setFixedWidth(60)
+
+        s1 = QHBoxLayout(); s1.setSpacing(8)
+        for w in (_word("把"), self.col_box, _word("從"), self.start_edit, _word("開始，")):
+            s1.addWidget(w)
+        s1.addStretch(1)
+        s2 = QHBoxLayout(); s2.setSpacing(8)
+        for w in (_word("每往下一列"), self.op_box, self.step_edit, _word("，小數取"), self.dec_box, _word("位")):
+            s2.addWidget(w)
+        s2.addStretch(1)
+        lo.addLayout(s1); lo.addLayout(s2)
+
+        self.hint_lbl = QLabel("")
+        self.hint_lbl.setStyleSheet(f"color:{_C['txt3']}; font-size:11px; background:transparent;")
+        lo.addWidget(self.hint_lbl)
+        self.error_lbl = QLabel("")
+        self.error_lbl.setStyleSheet(f"color:{_C['red']}; font-size:12px; background:transparent;")
+        lo.addWidget(self.error_lbl)
+
+        self.table = QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels(["列", "現在", "改成"])
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.setSelectionMode(QAbstractItemView.NoSelection)
+        self.table.setFocusPolicy(Qt.NoFocus)
+        self.table.setShowGrid(False)
+        self.table.verticalHeader().hide()
+        self.table.verticalHeader().setDefaultSectionSize(26)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        self.table.setMinimumHeight(min(60 + 26 * len(targets.rows), 340))
+        self.table.setStyleSheet(f"QTableWidget{{background:{_C['input']}; border:none; border-radius:8px;}}")
+        lo.addWidget(self.table, 1)
+
+        row = QHBoxLayout(); row.addStretch(1)
+        b_cancel = _mk_btn("取消", "ghost"); b_cancel.clicked.connect(self.reject)
+        self.apply_btn = _mk_btn("填入", "primary"); self.apply_btn.clicked.connect(self.accept)
+        for b in (b_cancel, self.apply_btn):
+            b.setFixedHeight(32); b.setAutoDefault(False); row.addWidget(b)
+        lo.addLayout(row)
+
+        self._pairs = []
+        self.col_box.currentTextChanged.connect(self._on_col)
+        for sig in (self.start_edit.textChanged, self.step_edit.textChanged,
+                    self.op_box.currentIndexChanged, self.dec_box.valueChanged):
+            sig.connect(lambda *_: self._refresh())
+        if col and self.col_box.findText(col) >= 0:
+            self.col_box.setCurrentText(col)
+        self._on_col()
+
+    # ── 資料 ──
+    def _col(self) -> str:
+        return self.col_box.currentText()
+
+    def locked_rows(self) -> list[int]:
+        """被欄位綁定鎖住（這一列用不到這欄）的列：畫面上第幾列（0 起算）。"""
+        col = self._col()
+        return [i for i, di in enumerate(self._t.rows)
+                if not self._mgr.binding.is_relevant(self._t.full, di, col)]
+
+    def _open_rows(self) -> list:
+        locked = set(self.locked_rows())
+        return [di for i, di in enumerate(self._t.rows) if i not in locked]
+
+    def _current(self, rows) -> list:
+        df = self._mgr.sub_tables.get(self._t.full)
+        col = self._col()
+        return [df.at[di, col] for di in rows] if col else []
+
+    def _on_col(self, *_):
+        col = self._col()
+        is_int = str((self._t.cols_cfg.get(col) or {}).get("type") or "") == "int"
+        start, op, step, dec = _sf.guess(self._current(self._open_rows()))
+        for w in (self.start_edit, self.step_edit, self.op_box, self.dec_box):
+            w.blockSignals(True)
+        self.start_edit.setText(_sf.fmt(start)); self.step_edit.setText(_sf.fmt(step))
+        self.op_box.setCurrentIndex(self.op_box.findData(op))
+        self.dec_box.setValue(0 if is_int else dec)
+        self.dec_box.setEnabled(not is_int)
+        self.hint_lbl.setText("這一欄是整數欄：算出來的值會四捨五入成整數" if is_int else "")
+        self.hint_lbl.setVisible(is_int)
+        for w in (self.start_edit, self.step_edit, self.op_box, self.dec_box):
+            w.blockSignals(False)
+        self._refresh()
+
+    def _refresh(self):
+        col, err = self._col(), ""
+        start, step = _sf.parse_number(self.start_edit.text()), _sf.parse_number(self.step_edit.text())
+        if not col:
+            err = "這張子表沒有數字欄"
+        elif start is None:
+            err = "起始值要填數字"
+        elif step is None:
+            err = "每列加上／乘以的數要填數字"
+        self.error_lbl.setText(err)
+        self.error_lbl.setVisible(bool(err))
+        open_rows = self._open_rows()
+        self._pairs = [] if err else _sf.plan(self._current(open_rows), start, self.op_box.currentData(),
+                                              step, self.dec_box.value())
+        self._fill_table(open_rows)
+        n = self.changed_count()
+        self.apply_btn.setEnabled(not err and n > 0)
+        self.apply_btn.setText("先修正紅字" if err else f"填入 {n} 格" if n else "沒有要改的格子")
+
+    def _fill_table(self, open_rows):
+        new_of = dict(zip(open_rows, self._pairs))
+        cur = self._current(self._t.rows)
+        self.table.setRowCount(len(self._t.rows))
+        for r, di in enumerate(self._t.rows):
+            p = new_of.get(di)
+            if di not in open_rows:
+                new_text, color = "略過（這一列用不到這欄）", _C["txt3"]
+            elif p is None:
+                new_text, color = "", _C["txt3"]
+            else:
+                new_text, color = _sf.fmt(p.new), (_C["txtAcc"] if p.changed else _C["txt3"])
+            for c, (text, col) in enumerate([(str(r + 1), _C["txt3"]), (str(cur[r]) if cur else "", _C["txt2"]),
+                                             (new_text, color)]):
+                it = QTableWidgetItem(text)
+                it.setForeground(QBrush(QColor(col)))
+                if c == 2 and p is not None and p.changed:
+                    f = it.font(); f.setBold(True); it.setFont(f)
+                self.table.setItem(r, c, it)
+
+    def pairs(self) -> list:
+        return list(self._pairs)
+
+    def changed_count(self) -> int:
+        return sum(1 for p in self._pairs if p.changed)
+
+    def result(self) -> tuple[list, list]:
+        """（要寫的資料列、對應的新值）；鎖住的列不在裡面。"""
+        return self._open_rows(), [p.new for p in self._pairs]
+
+
 class TableEditor(QWidget):
     status_message = Signal(str, str)
     _sub_clipboard = None  # {"sub": tab_name, "rows": [ {col: val, ...} ]} — shared across items/tables
@@ -3448,6 +3628,8 @@ class TableEditor(QWidget):
     # 批次修改／刪除的確認函式（None = QMessageBox）；簽名 (parent, n, col, value) -> bool
     # col 為 None 表示「刪除 n 筆」
     multi_confirm = None
+    # 照規律填值的確認函式（None = 開 SeriesFillDialog）；簽名 (dlg) -> bool，測試可換成替身
+    series_fill_confirm = None
 
     def __init__(self, table_name, manager, parent=None):
         super().__init__(parent)
@@ -3765,6 +3947,8 @@ class TableEditor(QWidget):
         _scol_menu.addAction(_ti_icon("plus", "#10B981"), "新增欄位", self.add_sub_column)
         _scol_menu.addAction(_ti_icon("pencil", "#A5B4FC"), "重新命名", self.rename_sub_column)
         _scol_menu.addAction(_ti_icon("trash", "#EF4444"), "刪除欄位", self.delete_sub_column)
+        _scol_menu.addSeparator()
+        _scol_menu.addAction(_ti_icon("columns", "#A5B4FC"), "照規律填值…", lambda: self.open_series_fill())
         _scol_btn.setMenu(_scol_menu)
         sh.addWidget(_scol_btn)
 
@@ -4650,6 +4834,7 @@ class TableEditor(QWidget):
             panel.copy_requested.connect(self.copy_sub_rows)
             panel.paste_requested.connect(self.paste_sub_rows)
             panel.compare_requested.connect(self.compare_sub_effect)
+            panel.series_fill_requested.connect(self.open_series_fill)
             panel.set_validation_cb(self._refresh_validation_visuals)
             self._sub_panels[tab_name] = panel
             idx = self._sub_tabs.addTab(panel, tab_name)
@@ -4851,6 +5036,62 @@ class TableEditor(QWidget):
         self._refresh_validation_visuals()
 
     # ── Cross-item row copy / paste ─────────────────────────────────────────────
+    # ── 照規律填值 ──
+    def series_fill_targets(self):
+        """選了 2 列以上 → 只填選取的列；否則填這一筆在這張子表的全部列。沒有可填的回 None。"""
+        panel = self._current_sub_panel()
+        tab_name, full = self._current_sub_full()
+        if panel is None or full is None or self.manager.sub_tables.get(full) is None:
+            return None
+        sub_cfg = self.cfg.get("sub_tables", {}).get(tab_name, {})
+        picked = panel.selected_df_indices()
+        if len(picked) >= 2:
+            rows, scope = picked, f"選取的 {len(picked)} 列"
+        else:
+            model = panel._model
+            rows = [model.df_index(r) for r in range(model.rowCount())]
+            scope = f"這一筆的全部 {len(rows)} 列（要只填其中幾列，先在子表選取 2 列以上）"
+        return SeriesFillTargets(tab_name, full, rows, scope, sub_cfg.get("columns", {}),
+                                 sub_cfg.get("foreign_key", self.pk_key))
+
+    def open_series_fill(self, col=None):
+        panel = self._current_sub_panel()
+        if panel is not None:
+            panel.flush_pending_edit()
+        t = self.series_fill_targets()
+        if t is None or not t.rows:
+            self.status_message.emit("這張子表沒有可以填的列", _C["yellow"]); return
+        df = self.manager.sub_tables[t.full]
+        if not _sf.numeric_columns(df, t.cols_cfg, exclude=(t.fk,)):
+            self.status_message.emit("這張子表沒有數字欄可以照規律填", _C["yellow"]); return
+        dlg = SeriesFillDialog(self, t, col=col)
+        confirm = TableEditor.series_fill_confirm
+        ok = confirm(dlg) if confirm else dlg.exec() == QDialog.Accepted
+        if not ok or dlg.changed_count() == 0:
+            return
+        rows, values = dlg.result()
+        n = self.apply_series_fill(t.full, dlg.col_box.currentText(), rows, values)
+        self.status_message.emit(f"已填入 {n} 格（{dlg.col_box.currentText()}）", _C["green"])
+
+    def apply_series_fill(self, full, col, rows, values) -> int:
+        """把 values 依序寫進 rows 的 col（走 update_cell：型別、未存標記、驗證、擴充通知都照單格編輯）。
+        跟現在一樣的格子不重寫。回傳實際改了幾格。"""
+        df = self.manager.sub_tables.get(full)
+        if df is None or col not in df.columns:
+            return 0
+        n = 0
+        for di, v in zip(rows, values):
+            if di not in df.index:
+                continue
+            cur = _sf.parse_number(df.at[di, col])
+            if cur is not None and cur == v:
+                continue
+            self.manager.update_cell(full, di, col, v)
+            n += 1
+        self._refresh_sub_tables()
+        self._refresh_validation_visuals()
+        return n
+
     def copy_sub_rows(self):
         """Copy the selected sub-table row(s) to a shared buffer (FK excluded),
         so they can be pasted into another master item's (or sheet's) sub-table."""

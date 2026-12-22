@@ -146,6 +146,15 @@
   文字類欄位失焦才發 `multi_commit` → 確認（`TableEditor.multi_confirm` 可換替身）→ 每列 `update_cell`。
   換選取時未送出的值直接丟棄。多選時「刪除」刪全部選取。
 
+### 照規律填值（series_fill.py）
+- 子表數值欄一次填等差／等比：子表右鍵「照規律填這一欄…」或「欄位 ▾ ▸ 照規律填值…」→ `TableEditor.open_series_fill(col)`。
+  選 ≥2 列只填選取，否則填這一筆的全部子表列（`series_fill_targets()`）。通用功能，不寫死表名欄名。
+- `series_fill.py`（無 Qt）：`series(start, op, step, count, decimals)`（Decimal、五就進位）、`plan`、`numeric_columns`
+  （設定 int/float 的欄；沒設型別的要「有值且全是數字」）、`guess`（從現值猜起始與間隔）。
+- `SeriesFillDialog`：句子式＋即時預覽「現在→改成」；int 欄小數位鎖 0；被欄位綁定鎖住的列略過且數列不跳號。
+  套用走 `apply_series_fill` → 逐格 `manager.update_cell`（進驗證、dirty；值沒變不重寫）。`TableEditor.series_fill_confirm` 可換替身。
+- 編輯器沒有復原機制，這個功能靠預覽把關。測試：`tests/test_series_fill.py`、`test_series_fill_ui.py`。
+
 ### 擴充（插件主機 plugin_host.py）與 HLO 技能說明公式化
 - **編輯器本體不認得任何擴充**（`tests/test_plugin_host.py` 檢查 main.py / json_data_manager.py / plugin_host.py 不出現 hlo）。
   `plugin_host.get_host()` 啟動時掃 `plugins/<id>/`（打包版在 exe 旁邊，原始檔、不編進 exe），
@@ -170,6 +179,11 @@
   取 `APP_QSS/_C/_mk_btn`。
 - 說明數值佔位符 `{顯示:參照}`（`intro_placeholders.py`）：說明公式化系統可把數字換成佔位符（`intro_apply.intro_refs/convert_intro`）；
   改 Data 自動同步說明（`intro_sync.py`）經插件主機的 `api.on_cell_changed` 收到通知。
+- HLO 圖表擴充 `plugins/hlo_charts/`（唯讀）：「資料圖表」按鈕（when＝`charts_data.handles(表名)`），非模態 `ChartsWindow` 五頁
+  （成長曲線、掉落總覽、強化曲線、抽卡機率、技能範圍）。`charts_calc.py`（純計算，檔頭列出每條規則在 3D 專案程式的出處）、
+  `charts_data.py`（讀目前檔案同資料夾的兄弟 JSON＋文字表）、`charts_ui.py`（QPainter 自畫 `LineChart`／`BarList`／`ShapeView`，不用 QtCharts，打包不必多帶模組）。
+  技能範圍頁在技能表開著時讀 `manager.tables` 記憶體值（含未存修改），每 400ms `sync_from_editor`。衍生數字只算程式確認過的，其餘不算。
+  測試 `test_charts_calc.py`、`test_charts_data.py`（含真實資料只讀對照）、`test_charts_ui.py`。說明在 `docs/擴充說明/HLO_資料圖表.md`。
 - 使用說明分開：編輯器本體在 `docs/使用說明/`，擴充每個大功能一個檔在 `docs/擴充說明/`（不要寫回編輯器說明）。
 - 測試：`tests/test_plugin_host.py`、`test_plugin_ui.py`（插件主機）、`test_intro_rules.py`、`test_intro_apply.py`、`test_intro_placeholders.py`、`test_intro_sync.py`、
   `test_intro_ui.py`（offscreen）、`test_intro_real_data.py`（真實 3D 資料對帳，只讀；印出涵蓋率與沒認出排行）。

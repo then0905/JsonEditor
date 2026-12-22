@@ -46,12 +46,13 @@ def _item_mgr(cfg_path):
 def test_buttons_only_on_skill_shape():
     mgr = make_env([skill("A", [comp("A", "Damage")])], {})
     ed = M.TableEditor("SkillData", mgr)
-    assert _plugin_texts(ed) == ["說明公式化系統", "說明公式化健檢"]
+    mine = ["說明公式化系統", "說明公式化健檢"]                    # 只看這個擴充自己的按鈕（別的擴充也可能在同一列）
+    assert [t for t in _plugin_texts(ed) if t in mine] == mine
     assert not set(_plugin_texts(ed)) & set(_btn_texts(ed))      # 不跟新增／複製／刪除擠在同一排
     assert not ed._plugin_bar.isHidden() and "技能說明公式化" in ed._plugin_bar_label.text()
-    assert all(b.styleSheet() for b in ed._plugin_btns)          # 有自己的底色
+    assert all(b.styleSheet() for b in ed._plugin_btns if b.text() in mine)   # 有自己的底色
     ied = M.TableEditor("Item", _item_mgr(mgr.config_path))
-    assert _plugin_texts(ied) == [] and ied._plugin_bar.isHidden()
+    assert not set(_plugin_texts(ied)) & set(mine) and "技能說明公式化" not in ied._plugin_bar_label.text()
 
 
 def test_plugin_exception_does_not_break_editor():
