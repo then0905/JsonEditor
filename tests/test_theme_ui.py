@@ -3,6 +3,7 @@
 用法：  QT_QPA_PLATFORM=offscreen .venv/Scripts/python.exe tests/test_theme_ui.py
 """
 import ast
+import json
 import os
 import re
 import sys
@@ -382,6 +383,315 @@ def test_section_labels_share_one_style():
            and "letter-spacing" in text(n) and re.search(r"font-size:\s*10px", text(n))]
     assert not bad, bad
     print("  PASS  test_section_labels_share_one_style")
+
+
+# ── 對話框：容器的裸樣式不可蓋掉按鈕與輸入框 ──────────────────────────
+
+_DIALOG_CFG = {
+    "columns": {
+        "CodeID": {"type": "string", "text_lookup": {"json_path": "CommonText.json",
+                                                     "key_prefix": "TM_"}},
+        "FileName": {"type": "enum", "options": ["Potion_Hp_01", "Potion_Mp_01"]},
+        "Intro": {"type": "text_ref", "suggest_from": ["FileName"],
+                  "text_ref": {"json_path": "ItemText.json", "key_col": "TextID",
+                               "val_col": "TextContent"}},
+    },
+    "image_preview": {"path_segments": [{"type": "col", "col": "FileName"},
+                                        {"type": "lit", "value": "x"}]},
+    "validations": [{"name": "r", "when": {"logic": "and", "conds": [
+                         {"field": "Lv", "op": "==", "value": "1"}]},
+                     "then": [{"field": "Name", "op": "not_empty", "value": ""}]}],
+    "field_bindings": {"": {"enabled": True, "driver": "FileName",
+                            "groups": {"Potion_Hp_01": ["Lv"]}}},
+}
+
+
+def _each_dialog_state(check):
+    """實際建出配置設定、Enum 選項、驗證規則（各分頁）、資料健檢、存檔閘門，
+    每個畫面呼叫一次 check(名稱, 對話框)。exec 換成「show → 檢查 → 取消」。"""
+    from PySide6.QtWidgets import QDialog, QPushButton, QTabWidget
+    from json_data_manager import JsonDataManager
+    env = Env()
+    cwd, qss = os.getcwd(), app.styleSheet()
+    os.chdir(env.tmp)
+    app.setStyleSheet(M.APP_QSS)
+    orig_exec = QDialog.exec
+    seen = []
+
+    def pump():
+        for _ in range(10): app.processEvents()
+
+    def show(name, dlg):
+        dlg.resize(1100, max(dlg.height(), 700) if name != "config" else 4000)
+        dlg.show(); pump()
+        check(name, dlg)
+        seen.append(name)
+
+    def fake_exec(dlg):
+        title = dlg.windowTitle()
+        name = ("enum" if title.startswith("Enum") else "config" if title.startswith("配置")
+                else "health" if title.startswith("資料健檢") else "gate")
+        show(name, dlg)
+        if name == "config":
+            opts = [b for b in dlg.findChildren(QPushButton)
+                    if "選項" in b.text() and b.isVisible()]
+            assert opts, "配置設定裡沒有 Enum 選項按鈕"
+            opts[0].click()
+        dlg.hide()
+        return QDialog.Rejected
+
+    win = None
+    try:
+        QDialog.exec = fake_exec
+        win = M.App(); win.resize(1400, 850)
+        mgr = JsonDataManager(shared=win._shared)
+        mgr.load_json(env.item)
+        cfg = mgr.config.setdefault("Item", {})
+        cfg.update(json.loads(json.dumps(env.mgr.config["Item"])))
+        cfg["columns"].update(json.loads(json.dumps(_DIALOG_CFG["columns"])))
+        cfg.update({k: v for k, v in _DIALOG_CFG.items() if k != "columns"})
+        win._add_document(mgr); win.show(); pump()
+
+        win._show_config_dialog("Item")
+
+        dlg = M.ValidationRulesDialog(win, mgr, "Item")
+        show("validation", dlg)
+        dlg.f_mode_expr.setChecked(True); pump()
+        check("validation-expr", dlg)
+        tabs = dlg.findChild(QTabWidget)
+        tabs.setCurrentIndex(1); pump()
+        check("binding", dlg)
+        dlg.hide()
+
+        win._show_health_dialog("Item", [("error", "錯誤訊息"), ("warn", "警告訊息")])
+        win._show_validation_gate(
+            [{"severity": "error", "sheet": "Item", "is_sub": False, "row_idx": 0,
+              "pk_val": "Potion_Hp_01", "cols": ["Lv"], "rule": {"name": "r"}}], 1, 0)
+        assert seen == ["config", "enum", "validation", "health", "gate"], seen
+    finally:
+        QDialog.exec = orig_exec
+        if win is not None:
+            win.close()
+        os.chdir(cwd); app.setStyleSheet(qss)
+
+
+def _pixel(dlg, img, w, x):
+    """w 左緣內側 x、垂直置中那一點在對話框畫面上的顏色；被捲出畫面回傳 None。"""
+    from PySide6.QtCore import QPoint
+    pt = QPoint(x, w.height() // 2)
+    if not w.visibleRegion().contains(pt):
+        return None
+    return img.pixelColor(w.mapTo(dlg, pt)).name().upper()
+
+
+def test_dialog_primary_buttons_are_painted():
+    from PySide6.QtWidgets import QPushButton
+    bad, counts = [], {}
+
+    def check(name, dlg):
+        img = dlg.grab().toImage()
+        for b in dlg.findChildren(QPushButton):
+            if b.property("role") != "primary" or not b.isVisible():
+                continue
+            c = _pixel(dlg, img, b, 6)
+            assert c is not None, (name, b.text(), "看不到")
+            counts[name] = counts.get(name, 0) + 1
+            if c != M._C["accent"].upper():
+                bad.append((name, b.text(), c))
+
+    _each_dialog_state(check)
+    assert not bad, bad
+    # 一個畫面一顆
+    assert counts == {n: 1 for n in ("config", "enum", "validation", "validation-expr",
+                                     "binding", "health", "gate")}, counts
+    print("  PASS  test_dialog_primary_buttons_are_painted")
+
+
+def test_dialog_inputs_are_painted():
+    from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QLineEdit,
+                                   QPlainTextEdit, QSpinBox, QTextEdit)
+    bad, counts = [], {}
+
+    def check(name, dlg):
+        img = dlg.grab().toImage()
+        for cls in (QLineEdit, QComboBox, QPlainTextEdit, QTextEdit, QSpinBox):
+            for w in dlg.findChildren(cls):
+                if not w.isVisible() or isinstance(w.parentWidget(),
+                                                   (QComboBox, QAbstractSpinBox)):
+                    continue
+                c = _pixel(dlg, img, w, 3)
+                if c is None:
+                    continue
+                counts[name] = counts.get(name, 0) + 1
+                if c != M._C["input"].upper():
+                    bad.append((name, cls.__name__, c))
+
+    _each_dialog_state(check)
+    assert not bad, (len(bad), sorted(set(bad)))
+    for n in ("config", "enum", "validation", "validation-expr", "binding"):
+        assert counts.get(n), (n, counts)
+    print("  PASS  test_dialog_inputs_are_painted")
+
+
+_LEAF_CTORS = {"QLabel", "QPushButton", "QLineEdit", "QCheckBox", "QRadioButton",
+               "QPlainTextEdit", "_mk_btn", "_sec_lbl"}
+# 建構型別看不出來的葉子（函式名, 變數名）
+_LEAF_BY_PLACE = {
+    ("_hsep", "f"), ("_vsep", "f"),        # 透明分隔空隙，沒有子元件
+    ("_upd", "btn"),                       # bool 欄位的切換按鈕
+    ("focus_field", "lbl"),                # 欄名標籤
+    ("_style_field", "lbl"),
+    ("_update_lookup", "lbl"), ("_refresh_results", "lbl"),
+    # 欄位元件自己的違規／未存上色；陣列欄的 ChipsEdit 靠裸樣式把顏色傳給裡面才看得到
+    ("_style_field", "w"),
+}
+
+
+def _bare_background_calls(src):
+    """回傳不帶選擇器、又改底色、而且對象不是葉子元件的 setStyleSheet 呼叫。"""
+    tree = ast.parse(src)
+    parent = {c: p for p in ast.walk(tree) for c in ast.iter_child_nodes(p)}
+
+    def funcs(node):                  # 由內到外的外層函式
+        while node in parent:
+            node = parent[node]
+            if isinstance(node, (ast.FunctionDef, ast.Module)):
+                yield node
+
+    def ctor(v):
+        return ast.unparse(v.func).split(".")[-1] if isinstance(v, ast.Call) else None
+
+    assigns = {}                      # 名稱 → [(函式, 行號, 值節點)]
+    def add(target, value, node):
+        if isinstance(target, ast.Tuple) and isinstance(value, ast.Tuple):
+            for t, v in zip(target.elts, value.elts):
+                add(t, v, node)
+        else:
+            fn = next(funcs(node))
+            assigns.setdefault(ast.unparse(target), []).append((fn, node.lineno, value))
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Assign):
+            for t in n.targets:
+                add(t, n.value, n)
+        elif isinstance(n, ast.AnnAssign) and n.value is not None:
+            add(n.target, n.value, n)
+
+    def lookup(name, call):
+        """離呼叫最近的那次指派；self.x 跨方法找全部。"""
+        if name.startswith("self."):
+            return [v for _f, _l, v in assigns.get(name, [])
+                    if not (isinstance(v, ast.Constant) and v.value is None)]
+        for fn in funcs(call):
+            found = [(l, v) for f, l, v in assigns.get(name, [])
+                     if f is fn and l <= call.lineno]
+            if found:
+                return [max(found, key=lambda x: x[0])[1]]
+        return []
+
+    def text(node, call):
+        if isinstance(node, ast.Constant):
+            return str(node.value)
+        if isinstance(node, ast.JoinedStr):
+            return "".join(p.value if isinstance(p, ast.Constant) else "@" for p in node.values)
+        if isinstance(node, ast.BinOp):
+            return text(node.left, call) + text(node.right, call)
+        if isinstance(node, ast.Name):
+            return "".join(text(v, call) for v in lookup(node.id, call)
+                           if isinstance(v, (ast.Constant, ast.JoinedStr, ast.BinOp)))
+        return ""
+
+    def is_leaf(name, call):
+        fn = next((f.name for f in funcs(call) if isinstance(f, ast.FunctionDef)), "")
+        if (fn, name) in _LEAF_BY_PLACE:
+            return True
+        values = lookup(name, call)
+        kinds = {ctor(v) for v in values}
+        if not values:                # for rb in (self.a, self.b): 看各元素
+            loop = parent.get(parent.get(call))
+            if isinstance(loop, ast.For) and isinstance(loop.iter, ast.Tuple):
+                kinds = {ctor(v) for e in loop.iter.elts
+                         for v in lookup(ast.unparse(e), call)}
+        if kinds == {"QFrame"}:       # 只有當分隔空隙用的 QFrame 算葉子
+            return name.startswith("sep")
+        return bool(kinds) and kinds <= _LEAF_CTORS
+
+    bad = []
+    for n in ast.walk(tree):
+        if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and n.func.attr == "setStyleSheet" and n.args):
+            s = text(n.args[0], n)
+            name = ast.unparse(n.func.value)
+            if "{" not in s and "background" in s and not is_leaf(name, n):
+                bad.append((n.lineno, name))
+    return sorted(bad)
+
+
+def test_no_bare_container_stylesheet():
+    # 掃描器自己要抓得到：容器與指到容器的變數不放行，葉子放行
+    sample = ("def f():\n"
+              "    a = QWidget(); a.setStyleSheet('background:red;')\n"
+              "    b = QLabel(); b.setStyleSheet(f'background:{x};')\n"
+              "    css = 'background:red;'\n"
+              "    c = QFrame(); c.setStyleSheet(css)\n"
+              "    d = QWidget(); d.setStyleSheet('QWidget#d {{ background:red; }}')\n")
+    assert _bare_background_calls(sample) == [(2, "a"), (5, "c")], _bare_background_calls(sample)
+    bad = _bare_background_calls(open(M.__file__, encoding="utf-8").read())
+    assert not bad, (len(bad), bad)
+    print("  PASS  test_no_bare_container_stylesheet")
+
+
+# ── 清單卡片與子表表頭 ────────────────────────────────────────────────
+
+def _card_pixel(state):
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QColor, QImage, QPainter, QStandardItem, QStandardItemModel
+    from PySide6.QtWidgets import QStyleOptionViewItem
+    model = QStandardItemModel()
+    item = QStandardItem()
+    item.setData("A_01", M.ItemCardDelegate.R_PK)
+    model.appendRow(item)
+    img = QImage(240, 74, QImage.Format_RGB32)
+    img.fill(QColor(M._C["panel"]))
+    opt = QStyleOptionViewItem()
+    opt.rect = QRect(0, 0, 240, 74)
+    opt.state = state
+    p = QPainter(img)
+    M.ItemCardDelegate().paint(p, opt, model.index(0, 0))
+    p.end()
+    return img.pixelColor(150, 37)          # 卡片中段、沒有文字的地方
+
+
+def test_selected_card_differs_from_hover():
+    from PySide6.QtWidgets import QStyle
+    base = QStyle.State_Enabled
+    sel = _card_pixel(base | QStyle.State_Selected)
+    hov = _card_pixel(base | QStyle.State_MouseOver)
+    normal = _card_pixel(base)
+    assert len({sel.name(), hov.name(), normal.name()}) == 3, (sel.name(), hov.name(), normal.name())
+    diff = max(abs(sel.red() - normal.red()), abs(sel.green() - normal.green()),
+               abs(sel.blue() - normal.blue()))
+    assert diff >= 12, (sel.name(), normal.name(), diff)
+    print("  PASS  test_selected_card_differs_from_hover")
+
+
+def test_sub_table_header_left_aligned():
+    from PySide6.QtCore import Qt
+    qss = app.styleSheet()
+    app.setStyleSheet(M.APP_QSS)
+    try:
+        ed = Env().editor()
+        ed.resize(1200, 800); ed.show()
+        ed.current_cls_val = M._ALL_GROUPS
+        ed._load_cls_list(); ed._load_item_list(); ed._load_editor(0)
+        for _ in range(20): app.processEvents()
+        view = next(iter(ed._sub_panels.values()))._view
+        hdr = view.horizontalHeader()
+        assert hdr.defaultAlignment() & Qt.AlignLeft, hdr.defaultAlignment()
+        assert hdr.defaultAlignment() & Qt.AlignVCenter, hdr.defaultAlignment()
+        ed.close()
+    finally:
+        app.setStyleSheet(qss)
+    print("  PASS  test_sub_table_header_left_aligned")
 
 
 if __name__ == "__main__":
