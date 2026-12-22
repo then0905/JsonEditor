@@ -2,6 +2,7 @@
 
 用法：  QT_QPA_PLATFORM=offscreen .venv/Scripts/python.exe tests/test_theme_ui.py
 """
+import ast
 import os
 import re
 import sys
@@ -11,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from test_copy_rename_ui import Env, M, app  # noqa: E402
+from test_split_view_ui import make_app, _close  # noqa: E402
 
 NEW = {"bg": "#16171B", "panel": "#1D1E24", "card": "#24262D", "cardH": "#2A2C35",
        "accent": "#7C8CF8", "txt": "#E4E5E9", "txt2": "#8A8E99", "txt3": "#6F7380",
@@ -274,6 +276,97 @@ def test_table_gridline_uses_border_color():
     assert m
     assert "gridline-color: %s;" % M._C["border"] in m.group(1), m.group(1)
     print("  PASS  test_table_gridline_uses_border_color")
+
+
+def test_file_bar_lives_in_topbar():
+    env, win, docs = make_app()
+    try:
+        p = win._file_bar.parentWidget()
+        while p is not None and p.objectName() != "topbar":
+            p = p.parentWidget()
+        assert p is not None
+        assert p.height() == 50
+    finally:
+        _close(win)
+    print("  PASS  test_file_bar_lives_in_topbar")
+
+
+def test_more_menu_has_moved_actions():
+    env, win, docs = make_app()
+    try:
+        texts = [a.text() for a in win._more_menu.actions() if not a.isSeparator()]
+        assert texts == ["開啟…", "新建…", "最近開啟", "匯出 Excel…", "筆記", "配置設定", "擴充"], texts
+    finally:
+        _close(win)
+    print("  PASS  test_more_menu_has_moved_actions")
+
+
+def test_more_submenus_fill_when_opened():
+    env, win, docs = make_app()
+    try:
+        acts = {a.text(): a for a in win._more_menu.actions()}
+        recent, note = acts["最近開啟"].menu(), acts["筆記"].menu()
+        opened = []
+        win._load_recent = lambda p: opened.append(p)
+        recent.aboutToShow.emit()
+        recent.aboutToShow.emit()                       # 開兩次不重複
+        items = [a for a in recent.actions() if not a.isSeparator()]
+        paths = win.manager._recent_files
+        assert paths and len(items) == len(paths) + 1, [a.text() for a in items]
+        assert items[-1].text() == "清除記錄"
+        items[0].trigger()
+        assert opened == [paths[0]], opened
+        note.aboutToShow.emit()
+        assert [a.text() for a in note.actions()] == ["新增筆記…"]
+    finally:
+        _close(win)
+    print("  PASS  test_more_submenus_fill_when_opened")
+
+
+def test_topbar_fits_at_minimum_width_with_many_files():
+    env, win, docs = make_app(files=("item", "itext", "ctext"))
+    try:
+        win.resize(900, 600); win.show()
+        for _ in range(20): app.processEvents()
+        save = [b for b in win.findChildren(M.QPushButton) if b.text().strip() == "儲存"][0]
+        right = save.mapTo(win, save.rect().topRight()).x()
+        assert 0 < right <= win.width(), (right, win.width())
+        assert win._more_btn.isVisible() and win._split_btn.isVisible()
+    finally:
+        _close(win)
+    print("  PASS  test_topbar_fits_at_minimum_width_with_many_files")
+
+
+def test_secondary_window_menu_acts_on_itself():
+    env, win, docs = make_app()
+    try:
+        win.move_doc_to_window(0)
+        other = [w for w in M.App._windows if w is not win][0]
+        assert other._more_menu is not win._more_menu
+        act = [a for a in other._more_menu.actions() if a.text() == "擴充"][0]
+        called = []
+        other.open_plugins = lambda *a: called.append("other")
+        win.open_plugins = lambda *a: called.append("main")
+        act.trigger()
+        assert called == ["other"], called
+    finally:
+        for w in list(M.App._windows):
+            _close(w)
+    print("  PASS  test_secondary_window_menu_acts_on_itself")
+
+
+def test_section_labels_share_one_style():
+    """小標只有一種樣式（_sec_lbl）：原始碼裡不再有 10px＋字距的寫法。"""
+    tree = ast.parse(open(M.__file__, encoding="utf-8").read())
+    def text(node):          # 相鄰的字串常值會併成同一個節點
+        parts = node.values if isinstance(node, ast.JoinedStr) else [node]
+        return "".join(p.value for p in parts
+                       if isinstance(p, ast.Constant) and isinstance(p.value, str))
+    bad = [n.lineno for n in ast.walk(tree)
+           if isinstance(n, (ast.JoinedStr, ast.Constant))
+           and "letter-spacing" in text(n) and re.search(r"font-size:\s*10px", text(n))]
+    assert not bad, bad
+    print("  PASS  test_section_labels_share_one_style")
 
 
 if __name__ == "__main__":

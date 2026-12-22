@@ -122,16 +122,18 @@ QTabWidget#main-tabs > QTabBar {{
 QTabWidget#main-tabs > QTabBar::tab {{
     background: transparent;
     color: {_C['txt2']};
-    padding: 9px 20px;
+    height: 32px;
+    padding: 0 14px;
+    margin: 4px 2px;
     border: none;
-    border-bottom: 2px solid transparent;
+    border-radius: 8px;
     font-size: 12px;
     font-weight: 500;
     min-width: 60px;
 }}
 QTabWidget#main-tabs > QTabBar::tab:selected {{
     color: {_C['txt']};
-    border-bottom: 2px solid {_C['accent']};
+    background: {_C['cardH']};
     font-weight: 600;
 }}
 QTabWidget#main-tabs > QTabBar::tab:hover:!selected {{
@@ -139,23 +141,24 @@ QTabWidget#main-tabs > QTabBar::tab:hover:!selected {{
     background: rgba(255,255,255,0.03);
 }}
 
-/* ── 檔案列（多開 JSON）── */
+/* ── 檔案列（多開 JSON，放在頂列）── */
 QTabBar#file-bar::tab {{
     background: transparent;
     color: {_C['txt2']};
-    padding: 5px 10px;
-    border: 1px solid transparent;
-    border-bottom: none;
-    border-top-left-radius: 6px; border-top-right-radius: 6px;
+    height: 32px;
+    padding: 0 10px;
+    margin: 0 1px;
+    border: none;
+    border-radius: 8px;
     font-size: 12px;
 }}
 QTabBar#file-bar::tab:selected {{
     color: {_C['txt']};
-    background: {_C['panel']};
-    border-color: {_C['border']};
+    background: {_C['cardH']};
     font-weight: 600;
 }}
 QTabBar#file-bar::tab:hover:!selected {{ color: {_C['txt']}; }}
+QTabBar#file-bar QToolButton {{ background: {_C['sidebar']}; border: none; border-radius: 6px; }}
 
 /* ── Sub-table tab bar ── */
 QTabWidget#sub-tabs::pane {{
@@ -542,11 +545,11 @@ def _vsep() -> QFrame:
     return f
 
 
-def _sec_lbl(text: str) -> QLabel:
+def _sec_lbl(text: str, padding: str = "10px 12px 5px") -> QLabel:
     lbl = QLabel(text)
     lbl.setStyleSheet(
         f"color: {_C['txt2']}; font-size: 12px; font-weight: 600; "
-        f"padding: 10px 12px 5px; background: transparent;"
+        f"padding: {padding}; border: none; background: transparent;"
     )
     return lbl
 
@@ -1664,11 +1667,7 @@ class FieldEditorWidget(QWidget):
             prev_card = QWidget()
             pclo = QVBoxLayout(prev_card)
             pclo.setContentsMargins(14, 10, 14, 6); pclo.setSpacing(4)
-            lbl_img = QLabel(f"● 圖片  [{_seg_desc}]")
-            lbl_img.setStyleSheet(
-                f"color:{_C['txt3']}; font-size:10px; font-weight:600; "
-                f"letter-spacing:1px; background:transparent;"
-            )
+            lbl_img = _sec_lbl(f"● 圖片  [{_seg_desc}]", padding="0")
             self._img_preview_label = QLabel("No Image")
             self._img_preview_label.setAlignment(Qt.AlignCenter)
             self._img_preview_label.setFixedHeight(160)
@@ -3863,9 +3862,9 @@ class TableEditor(QWidget):
         self._json_toggle = QPushButton("▶  JSON 預覽")
         self._json_toggle.setStyleSheet(
             f"QPushButton {{ background:transparent; border:none; "
-            f"color:{_C['txt3']}; font-size:10px; font-weight:600; letter-spacing:1px; "
+            f"color:{_C['txt2']}; font-size:12px; font-weight:600; "
             f"text-align:left; padding:7px 14px; }}"
-            f"QPushButton:hover {{ background:{_C['cardH']}; color:{_C['txt2']}; }}"
+            f"QPushButton:hover {{ background:{_C['cardH']}; color:{_C['txt']}; }}"
         )
         self._json_toggle.clicked.connect(self._toggle_json)
         self._json_preview = QTextEdit()
@@ -3889,10 +3888,7 @@ class TableEditor(QWidget):
         sh = QHBoxLayout(sub_hdr)
         sh.setContentsMargins(12, 0, 8, 0)
         sh.setSpacing(4)
-        lbl_sub = QLabel("子表")
-        lbl_sub.setStyleSheet(
-            f"color:{_C['txt3']}; font-size:10px; font-weight:600; letter-spacing:1px; background:transparent;"
-        )
+        lbl_sub = _sec_lbl("子表", padding="0")
         sh.addWidget(lbl_sub)
         self._sub_picker = _NoscrollCombo()
         self._sub_picker.setFixedWidth(150)
@@ -5641,11 +5637,7 @@ class WelcomeWidget(QWidget):
             lo.addWidget(sep)
             lo.addSpacing(12)
 
-            hdr = QLabel("最近開啟")
-            hdr.setStyleSheet(
-                f"color:{_C['txt3']}; font-size:10px; font-weight:600; "
-                f"letter-spacing:1px; background:transparent; border:none;"
-            )
+            hdr = _sec_lbl("最近開啟", padding="0")
             lo.addWidget(hdr)
             lo.addSpacing(6)
 
@@ -6673,10 +6665,7 @@ class ValidationRulesDialog(QDialog):
         rlo = QVBoxLayout(right); rlo.setContentsMargins(16, 14, 16, 14); rlo.setSpacing(10)
 
         def _cap(text):
-            lb = QLabel(text)
-            lb.setStyleSheet(f"color:{_C['txt3']}; font-size:10px; font-weight:600;"
-                             f"letter-spacing:1px; background:transparent;")
-            return lb
+            return _sec_lbl(text, padding="0")
 
         # 名稱 / 啟用
         row1 = QHBoxLayout(); row1.setSpacing(8)
@@ -7244,24 +7233,24 @@ class App(QMainWindow):
         clo.setContentsMargins(0, 0, 0, 0)
         clo.setSpacing(0)
 
-        # ── Top bar ──
+        # ── Top bar ──（標誌、檔案分頁、常用動作併在同一列；少用的收進「更多」）
         topbar = QWidget()
         topbar.setObjectName("topbar")
-        topbar.setFixedHeight(54)
+        topbar.setFixedHeight(50)
         topbar.setStyleSheet(
             f"QWidget#topbar {{ background:{_C['sidebar']}; }}"
         )
         tlo = QHBoxLayout(topbar)
-        tlo.setContentsMargins(16, 0, 16, 0)
-        tlo.setSpacing(10)
+        tlo.setContentsMargins(12, 0, 12, 0)
+        tlo.setSpacing(8)
 
         # Logo
         logo_box = QLabel("{ }")
-        logo_box.setFixedSize(34, 34)
+        logo_box.setFixedSize(28, 28)
         logo_box.setAlignment(Qt.AlignCenter)
         logo_box.setStyleSheet(
-            f"font-size:14px; font-weight:bold; color:{_C_ON_ACCENT}; "
-            f"background:{_C['accent']}; border-radius:9px;"
+            f"font-size:12px; font-weight:bold; color:{_C_ON_ACCENT}; "
+            f"background:{_C['accent']}; border-radius:8px;"
         )
         tlo.addWidget(logo_box)
 
@@ -7271,23 +7260,27 @@ class App(QMainWindow):
         )
         tlo.addWidget(app_name)
 
+        # 檔案分頁（一個開著的 JSON 一頁）；放不下時用左右箭頭捲動
+        self._file_bar = QTabBar()
+        self._file_bar.setObjectName("file-bar")
+        self._file_bar.setExpanding(False)
+        self._file_bar.setUsesScrollButtons(True)
+        self._file_bar.setTabsClosable(True)
+        self._file_bar.setMovable(False)   # keep index aligned with _docs
+        self._file_bar.setDrawBase(False)
+        self._file_bar.currentChanged.connect(self._switch_doc)
+        self._file_bar.tabCloseRequested.connect(self._close_doc)
+        self._file_bar.setContextMenuPolicy(Qt.CustomContextMenu)
+        self._file_bar.customContextMenuRequested.connect(self._file_bar_menu)
+        self._file_bar.setToolTip("拖到視窗外＝移到新視窗（可用 Windows 左右半邊排版）；右鍵有更多選項")
+        tlo.addWidget(self._file_bar)
+        add_btn = _mk_btn("＋", "ghost")
+        add_btn.setFixedSize(32, 32)
+        add_btn.setToolTip("開啟另一個 JSON（多開）")
+        add_btn.clicked.connect(self.load_file)
+        tlo.addWidget(add_btn)
+
         tlo.addStretch(1)
-
-        # Action buttons
-        for text, role, slot in [
-            ("📂  開啟",   "",        self.load_file),
-            ("+ 新建",    "",        self._new_file),
-            ("💾  儲存",  "primary", self.save_file),
-            ("📤  匯出 Excel", "",  self._export_to_excel),
-        ]:
-            b = _mk_btn(text, role)
-            b.setFixedHeight(34)
-            b.clicked.connect(slot)
-            tlo.addWidget(b)
-
-        tlo.addSpacing(10)
-        tlo.addWidget(_vsep())
-        tlo.addSpacing(10)
 
         # Sync indicator
         self._sync_dot = QLabel("●")
@@ -7299,30 +7292,36 @@ class App(QMainWindow):
         )
         tlo.addWidget(self._sync_dot)
         tlo.addWidget(self._sync_lbl)
+        tlo.addSpacing(6)
 
-        tlo.addSpacing(14)
-
-        # Util buttons
         for text, slot, tip in [
-            ("🔍", self._show_search,      "全域搜尋（Ctrl+F）"),
-            ("📝", self._note_menu,        "筆記：新增／重新開啟已關閉"),
-            ("🩺", self.open_health_check, "資料健檢"),
-            ("✅", self.open_validation_rules, "驗證規則（自訂資料驗證）"),
-            ("⚙",  self.open_config,       "配置設定"),
-            ("🧩", self.open_plugins,      "擴充：已安裝的擴充與狀態"),
-            ("🕓", self._show_recent_menu, "最近開啟"),
+            ("搜尋",     self._show_search,          "全域搜尋（Ctrl+F）"),
+            ("健檢",     self.open_health_check,     "資料健檢"),
+            ("驗證規則", self.open_validation_rules, "驗證規則（自訂資料驗證）"),
         ]:
             b = _mk_btn(text, "ghost")
-            b.setFixedSize(36, 34)
+            b.setFixedHeight(32)
             b.setToolTip(tip)
             b.clicked.connect(slot)
             tlo.addWidget(b)
         self._split_btn = _mk_btn("", "ghost", icon="columns")
-        self._split_btn.setFixedSize(36, 34)
+        self._split_btn.setFixedSize(36, 32)
         self._split_btn.setCheckable(True)
         self._split_btn.setToolTip("分割視窗：左右各顯示一個 JSON（點檔案列＝放進作用中的那一邊）")
         self._split_btn.clicked.connect(lambda _=False: self.toggle_split())
         tlo.addWidget(self._split_btn)
+
+        self._more_menu = self._build_more_menu()
+        self._more_btn = _mk_btn("更多 ▾", "ghost")
+        self._more_btn.setFixedHeight(32)
+        self._more_btn.setMenu(self._more_menu)
+        tlo.addWidget(self._more_btn)
+
+        save_btn = _mk_btn("儲存", "primary")
+        save_btn.setFixedHeight(32)
+        save_btn.setToolTip("儲存（Ctrl+S）")
+        save_btn.clicked.connect(self.save_file)
+        tlo.addWidget(save_btn)
 
         clo.addWidget(topbar)
 
@@ -7336,28 +7335,10 @@ class App(QMainWindow):
         self._welcome.open_recent.connect(self._load_recent)
         self._stack.addWidget(self._welcome)
 
-        # documents page = file tab bar (one tab per open json) + a stack of the
-        # per-file table/note tab widgets
+        # documents page = a stack of the per-file table/note tab widgets
+        # （檔案分頁在頂列）
         docs_page = QWidget()
         dpl = QVBoxLayout(docs_page); dpl.setContentsMargins(0, 0, 0, 0); dpl.setSpacing(0)
-        file_row = QWidget()
-        frl = QHBoxLayout(file_row); frl.setContentsMargins(6, 4, 6, 0); frl.setSpacing(6)
-        self._file_bar = QTabBar()
-        self._file_bar.setObjectName("file-bar")
-        self._file_bar.setExpanding(False)
-        self._file_bar.setTabsClosable(True)
-        self._file_bar.setMovable(False)   # keep index aligned with _docs
-        self._file_bar.setDrawBase(False)
-        self._file_bar.currentChanged.connect(self._switch_doc)
-        self._file_bar.tabCloseRequested.connect(self._close_doc)
-        self._file_bar.setContextMenuPolicy(Qt.CustomContextMenu)
-        self._file_bar.customContextMenuRequested.connect(self._file_bar_menu)
-        self._file_bar.setToolTip("拖到視窗外＝移到新視窗（可用 Windows 左右半邊排版）；右鍵有更多選項")
-        add_btn = _mk_btn("＋ 開檔", "ghost"); add_btn.setFixedHeight(26)
-        add_btn.setToolTip("開啟另一個 JSON（多開）")
-        add_btn.clicked.connect(self.load_file)
-        frl.addWidget(self._file_bar, 1); frl.addWidget(add_btn)
-        dpl.addWidget(file_row)
         # 分割視窗：兩個窗格（右邊預設隱藏）；沒在窗格顯示的分頁元件停在隱藏的 _park
         self._park = QStackedWidget(docs_page)
         self._park.hide()
@@ -7406,6 +7387,21 @@ class App(QMainWindow):
         slo.addWidget(self._status_lbl, 1)
         slo.addWidget(self._path_lbl)
         clo.addWidget(status_bar)
+
+    def _build_more_menu(self) -> QMenu:
+        """頂列「更多」：少用的動作。用 lambda 接，觸發當下才找方法。"""
+        m = QMenu(self)
+        m.addAction("開啟…", lambda: self.load_file())
+        m.addAction("新建…", lambda: self._new_file())
+        recent = m.addMenu("最近開啟")
+        recent.aboutToShow.connect(lambda: self._fill_recent_menu(recent))
+        m.addSeparator()
+        m.addAction("匯出 Excel…", lambda: self._export_to_excel())
+        note = m.addMenu("筆記")
+        note.aboutToShow.connect(lambda: self._fill_note_menu(note))
+        m.addAction("配置設定", lambda: self.open_config())
+        m.addAction("擴充", lambda: self.open_plugins())
+        return m
 
     def _keep_thread(self, worker):
         """背景執行緒在「完成通知」發出後仍在收尾；若此時 Python 端已放掉參考，
@@ -8282,22 +8278,22 @@ class App(QMainWindow):
 
     # ── Recent / search / config ──────────────────────────────────────────────
 
-    def _show_recent_menu(self):
+    def _fill_recent_menu(self, menu):
+        """「最近開啟」子選單：打開時才照目前的記錄填。"""
+        menu.clear()
         recent = self.manager._recent_files
         if not recent:
-            self.show_snackbar("沒有最近開啟的檔案"); return
-        menu = QMenu(self)
+            menu.addAction("沒有最近開啟的檔案").setEnabled(False); return
         for path in recent:
             fname = os.path.basename(path)
             menu.addAction(f"{fname}  —  {os.path.dirname(path)}",
-                           lambda p=path: self._load_recent(p))
+                           lambda _=False, p=path: self._load_recent(p))
         menu.addSeparator()
         menu.addAction("清除記錄", lambda: (
             self.manager._recent_files.clear(),
             self.manager.save_config(),
             self.show_snackbar("已清除最近記錄"),
         ))
-        menu.exec(self.mapToGlobal(self.rect().topLeft()))
 
     def _show_search(self):
         if not self.manager.json_path:
@@ -8450,11 +8446,11 @@ class App(QMainWindow):
             if isinstance(w, NotePage) and w._note_id == nid:
                 self._tab_widget.setCurrentIndex(i); return
 
-    def _note_menu(self):
-        """📝 top-bar button: add a note, or reopen a previously-closed one."""
+    def _fill_note_menu(self, m):
+        """「筆記」子選單：新增，或重新開啟已關閉的筆記。"""
+        m.clear()
         if not self.manager.json_path:
-            self.show_snackbar("尚未載入任何 JSON 檔案"); return
-        m = QMenu(self)
+            m.addAction("尚未載入任何 JSON 檔案").setEnabled(False); return
         m.addAction("新增筆記…", self._add_note)
         closed = [n for n in self._notes_cfg() if not n.get("open", True)]
         if closed:
@@ -8463,7 +8459,6 @@ class App(QMainWindow):
             for n in closed:
                 sub.addAction(n.get("name") or "筆記",
                               lambda _=False, nid=n["id"]: self._reopen_note(nid))
-        m.exec(QCursor.pos())
 
     def _add_note(self):
         if not self.manager.json_path:
@@ -9026,12 +9021,7 @@ class App(QMainWindow):
 
         # ── Main table keys ───────────────────────────────────────────────────
         def _sec(text):
-            lbl = QLabel(text)
-            lbl.setStyleSheet(
-                f"color:{_C['txt3']}; font-size:10px; font-weight:600; "
-                f"letter-spacing:1px; background:transparent;"
-            )
-            return lbl
+            return _sec_lbl(text, padding="0")
 
         def _form_row(label_text, widget):
             w = QWidget(); w.setStyleSheet("background:transparent;")
