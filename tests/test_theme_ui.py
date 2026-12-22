@@ -90,15 +90,40 @@ def test_plugin_button_color_does_not_fill_background():
     print("  PASS  test_plugin_button_color_does_not_fill_background")
 
 
-def test_no_white_text_on_accent():
+def _style_blocks():
+    """main.py 原始碼裡最內層的大括號區塊；顏色插值先換成 @名稱，不然會把區塊切斷。"""
     src = open(M.__file__, encoding="utf-8").read()
-    # 先把 {_C['x']} 換成 @x，剩下的大括號才是樣式區塊
     src = re.sub(r"""\{_C\[["'](\w+)["']\]\}""", r"@\1", src)
+    src = src.replace("{_C_ON_ACCENT}", "@onAccent")
+    return re.findall(r"\{[^{}]*\}", src)
+
+
+def test_no_white_text_on_accent():
     bg = re.compile(r"background(?:-color)?\s*:\s*@accent\b")
     white = re.compile(r"(?<![\w-])(?:selection-)?color\s*:\s*(?:white\b|#fff(?:fff)?\b)", re.I)
-    bad = [b for b in re.findall(r"\{[^{}]*\}", src) if bg.search(b) and white.search(b)]
+    bad = [b for b in _style_blocks() if bg.search(b) and white.search(b)]
     assert not bad, bad
     print("  PASS  test_no_white_text_on_accent")
+
+
+def test_welcome_page_has_no_primary_button():
+    from PySide6.QtWidgets import QPushButton
+    w = M.WelcomeWidget(Env().editor().manager)
+    btns = w.findChildren(QPushButton)
+    assert btns
+    filled = [b.text() for b in btns if b.property("role") == "primary"]
+    assert not filled, filled
+    print("  PASS  test_welcome_page_has_no_primary_button")
+
+
+def test_accent_selection_has_selection_color():
+    sel = re.compile(r"selection-background-color\s*:\s*@accent\b")
+    color = re.compile(r"(?<![\w-])selection-color\s*:")
+    blocks = [b for b in _style_blocks() if sel.search(b)]
+    assert blocks
+    bad = [b for b in blocks if not color.search(b)]
+    assert not bad, bad
+    print("  PASS  test_accent_selection_has_selection_color")
 
 
 if __name__ == "__main__":

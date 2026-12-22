@@ -223,6 +223,7 @@ QLineEdit {{
     padding: 7px 10px;
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
+    selection-color: {_C_ON_ACCENT};
 }}
 QLineEdit:focus {{ border-color: {_C['accent']}; }}
 QLineEdit[invalid="true"] {{
@@ -236,6 +237,7 @@ QTextEdit {{
     padding: 6px 10px;
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
+    selection-color: {_C_ON_ACCENT};
 }}
 QTextEdit:focus {{ border-color: {_C['accent']}; }}
 QTextEdit#ref-text-box {{
@@ -250,6 +252,7 @@ QPlainTextEdit {{
     padding: 6px 10px;
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
+    selection-color: {_C_ON_ACCENT};
 }}
 QPlainTextEdit:focus {{ border-color: {_C['accent']}; }}
 QSpinBox {{
@@ -259,6 +262,7 @@ QSpinBox {{
     padding: 4px 6px;
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
+    selection-color: {_C_ON_ACCENT};
 }}
 QSpinBox:focus {{ border-color: {_C['accent']}; }}
 QSpinBox::up-button, QSpinBox::down-button {{
@@ -5648,7 +5652,7 @@ class WelcomeWidget(QWidget):
 
         btn_row = QHBoxLayout()
         btn_row.setSpacing(10)
-        b_open = _mk_btn("📂  開啟 JSON", "primary")
+        b_open = _mk_btn("📂  開啟 JSON", "success")
         b_open.setFixedHeight(38)
         b_open.clicked.connect(self.open_file)
         b_new = _mk_btn("📄  新建 JSON")
