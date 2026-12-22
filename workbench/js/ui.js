@@ -303,8 +303,8 @@
     }
     return h('div', { class: 'page' },
       h('div', { class: 'col grow' },
-        h('div', { style: 'display:flex;gap:10px;align-items:center;flex:none' },
-          h('select', { onchange: (e) => { mapArea = e.target.value; mapView = null; state.sel = null; state.addFor = null; render(); } }, W.areas.map((x) => h('option', { value: x.id, selected: x.id === a.id }, `${x.name}　${x.id}`))),
+        h('div', { style: 'display:flex;gap:10px;align-items:center;flex:none;flex-wrap:wrap' },
+          h('div', { class: 'seg' }, W.areas.map((x) => h('button', { class: x.id === a.id ? 'on' : null, title: x.id, onclick: () => { mapArea = x.id; mapView = null; state.sel = null; state.addFor = null; render(); } }, x.name))),
           h('div', { class: 'seg' }, layer('spawn', '生怪點'), layer('npc', 'NPC'), layer('portal', '傳送門'), layer('zone', '安全區'), layer('names', '顯示名稱')),
           h('button', { class: 'gb', onclick: () => { mapView = null; render(); } }, '看全圖')),
         h('div', { class: 'stage grow', id: 'mapStage' }, h('canvas', { id: 'mapCanvas' }), h('div', { class: 'tip', id: 'mapTip', style: 'display:none' }), h('div', { class: 'hint', id: 'mapHint' }, mapHintText()))),
@@ -519,19 +519,34 @@
 
   // ── 技能範圍 ──
   function shapeSvg(s) {
-    const size = 360, c = size / 2, svg = svgEl('svg', { viewBox: `0 0 ${size} ${size}`, width: '100%', style: 'max-width:420px;margin:0 auto' });
+    const size = 520, c = size / 2, pad = 34, svg = svgEl('svg', { viewBox: `0 0 ${size} ${size}`, width: '100%', style: 'max-width:620px;max-height:100%;margin:0 auto;display:block' });
     const reach = Math.max(1, s.kind === 'circle_self' ? s.radius : s.kind === 'circle_target' ? s.castRange + s.radius : s.kind === 'box' ? Math.max(s.length, s.width / 2) : s.kind === 'cone' ? s.radius : s.castRange);
-    const k = (size / 2 - 26) / reach, fill = 'rgba(124,140,248,.22)', stroke = '#7c8cf8';
-    svg.append(svgEl('line', { x1: c, y1: 8, x2: c, y2: size - 8, stroke: '#2a2c35' }), svgEl('line', { x1: 8, y1: c, x2: size - 8, y2: c, stroke: '#2a2c35' }));
-    if (s.kind === 'circle_self' && s.radius > 0) svg.append(svgEl('circle', { cx: c, cy: c, r: s.radius * k, fill, stroke }));
-    if (s.kind === 'circle_target') svg.append(svgEl('circle', { cx: c, cy: c, r: s.castRange * k, fill: 'none', stroke: '#8a8e99', 'stroke-dasharray': '5 5' }), svgEl('circle', { cx: c, cy: c - s.castRange * k, r: s.radius * k, fill, stroke }));
-    if (s.kind === 'box' && s.length > 0 && s.width > 0) svg.append(svgEl('rect', { x: c - s.width * k / 2, y: c - s.length * k, width: s.width * k, height: s.length * k, fill, stroke }));
+    // 一格多大：挑 1、2、5 開頭的整數，讓半邊大約 4～8 格
+    const raw = reach / 5, pow = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 5, 10].map((m) => m * pow).find((v) => v >= raw) || raw;
+    const span = Math.ceil(reach * 1.08 / step) * step, k = (c - pad) / span, fill = 'rgba(124,140,248,.28)', stroke = '#9aa6ff', dim = '#ffd479';
+    svg.append(svgEl('rect', { x: pad, y: pad, width: size - pad * 2, height: size - pad * 2, rx: 6, fill: '#2b2e37' }));
+    for (let v = -span; v <= span + step / 2; v += step) {
+      const q = c + v * k, mid = Math.abs(v) < step / 2;
+      svg.append(svgEl('line', { x1: q, y1: pad, x2: q, y2: size - pad, stroke: mid ? '#6b7080' : '#3f4350', 'stroke-width': mid ? 1.5 : 1 }), svgEl('line', { x1: pad, y1: q, x2: size - pad, y2: q, stroke: mid ? '#6b7080' : '#3f4350', 'stroke-width': mid ? 1.5 : 1 }));
+      if (!mid) svg.append(svgEl('text', { x: q, y: size - pad + 15, fill: '#a9adb8', 'font-size': 11, 'text-anchor': 'middle' }, fmt(Math.abs(v))), svgEl('text', { x: pad - 6, y: c - v * k + 4, fill: '#a9adb8', 'font-size': 11, 'text-anchor': 'end' }, fmt(Math.abs(v))));
+    }
+    svg.append(svgEl('text', { x: pad, y: pad - 10, fill: '#a9adb8', 'font-size': 12 }, `一格 = ${fmt(step)}　數字是離自己的距離`));
+    const label = (x, y, text, anchor) => { const w = String(text).length * 7.5 + 12, x0 = anchor === 'middle' ? x - w / 2 : x; return [svgEl('rect', { x: x0, y: y - 13, width: w, height: 18, rx: 4, fill: '#16171b', opacity: .88 }), svgEl('text', { x: x0 + w / 2, y, fill: dim, 'font-size': 12, 'font-weight': 700, 'text-anchor': 'middle' }, text)]; };
+    const measure = (x1, y1, x2, y2) => svgEl('line', { x1, y1, x2, y2, stroke: dim, 'stroke-width': 1.5, 'stroke-dasharray': '4 3' });
+    const marks = [];
+    if (s.kind === 'circle_self' && s.radius > 0) { svg.append(svgEl('circle', { cx: c, cy: c, r: s.radius * k, fill, stroke, 'stroke-width': 2 })); marks.push(measure(c, c, c + s.radius * k, c), label(c + s.radius * k / 2, c - 8, '半徑 ' + fmt(s.radius), 'middle')); }
+    if (s.kind === 'circle_target') {
+      svg.append(svgEl('circle', { cx: c, cy: c, r: s.castRange * k, fill: 'none', stroke: '#c3c7d1', 'stroke-dasharray': '6 5' }), svgEl('circle', { cx: c, cy: c - s.castRange * k, r: s.radius * k, fill, stroke, 'stroke-width': 2 }));
+      marks.push(measure(c, c, c, c - s.castRange * k), label(c + 8, c - s.castRange * k / 2, '施放距離 ' + fmt(s.castRange)), measure(c, c - s.castRange * k, c + s.radius * k, c - s.castRange * k), label(c + s.radius * k / 2, c - s.castRange * k - 8, '落點半徑 ' + fmt(s.radius), 'middle'));
+    }
+    if (s.kind === 'box' && s.length > 0 && s.width > 0) { svg.append(svgEl('rect', { x: c - s.width * k / 2, y: c - s.length * k, width: s.width * k, height: s.length * k, fill, stroke, 'stroke-width': 2 })); marks.push(label(c + s.width * k / 2 + 8, c - s.length * k / 2, '長 ' + fmt(s.length)), label(c, c - s.length * k - 8, '寬 ' + fmt(s.width), 'middle')); }
     if (s.kind === 'cone' && s.radius > 0 && s.angle > 0) {
       const half = Math.min(s.angle, 359.9) / 2 * Math.PI / 180, r = s.radius * k;
-      svg.append(svgEl('path', { d: `M${c},${c} L${c - Math.sin(half) * r},${c - Math.cos(half) * r} A${r},${r} 0 ${s.angle > 180 ? 1 : 0} 1 ${c + Math.sin(half) * r},${c - Math.cos(half) * r} Z`, fill, stroke }));
+      svg.append(svgEl('path', { d: `M${c},${c} L${c - Math.sin(half) * r},${c - Math.cos(half) * r} A${r},${r} 0 ${s.angle > 180 ? 1 : 0} 1 ${c + Math.sin(half) * r},${c - Math.cos(half) * r} Z`, fill, stroke, 'stroke-width': 2 }));
+      marks.push(measure(c, c, c, c - r), label(c + 8, c - r / 2, '半徑 ' + fmt(s.radius)), label(c, c - r - 8, '角度 ' + fmt(s.angle) + '°', 'middle'));
     }
-    if (s.kind === 'single') svg.append(svgEl('line', { x1: c, y1: c, x2: c, y2: c - s.castRange * k, stroke: '#8a8e99', 'stroke-dasharray': '5 5' }), svgEl('circle', { cx: c, cy: c - s.castRange * k, r: 6, fill: stroke }));
-    svg.append(svgEl('circle', { cx: c, cy: c, r: 5, fill: '#fff' }), svgEl('text', { x: c + 9, y: c + 16, fill: '#8a8e99', 'font-size': 11 }, '自己（面朝上）'));
+    if (s.kind === 'single') { svg.append(svgEl('circle', { cx: c, cy: c, r: s.castRange * k, fill: 'rgba(124,140,248,.10)', stroke: '#c3c7d1', 'stroke-dasharray': '6 5' }), svgEl('circle', { cx: c, cy: c - s.castRange * k, r: 6, fill: stroke })); marks.push(measure(c, c, c, c - s.castRange * k), label(c + 8, c - s.castRange * k / 2, '施放距離 ' + fmt(s.castRange))); }
+    svg.append(...marks.flat(), svgEl('circle', { cx: c, cy: c, r: 6, fill: '#fff', stroke: '#16171b', 'stroke-width': 2 }), svgEl('text', { x: c + 10, y: c + 18, fill: '#e4e5e9', 'font-size': 12 }, '自己（面朝上）'));
     return svg;
   }
   function shape() {
