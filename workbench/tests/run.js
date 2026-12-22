@@ -1,6 +1,6 @@
 // 用真實專案資料檢查計算、傳送門掃描、問題清單。用法：node workbench/tests/run.js [Unity 專案根目錄]
 const fs = require('fs'), path = require('path');
-require('../js/calc.js'); require('../js/sceneyaml.js'); require('../js/data.js');
+require('../js/calc.js'); require('../js/sceneyaml.js'); require('../js/data.js'); require('../js/jsontext.js'); require('../js/edit.js');
 const WB = global.WB, ROOT = process.argv[2] || 'D:/HLO/HolyLand/engine/HLO';
 let pass = 0, fail = 0;
 function eq(got, want, name) { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) pass++; else { fail++; console.log(`FAIL ${name}: got ${a} want ${b}`); } }
@@ -64,6 +64,51 @@ const nodeFs = {
     'B:還沒有地圖圖片（俯視圖只畫點）', 'C:找不到同名的場景檔', 'C:沒有任何傳送門通到這裡', 'Zed:怪物「z」的地圖「Zed」不存在'].sort(), 'issue list');
   eq(mini.area('A').name, '一村', 'area name from text');
 
+  // ── 改檔：只動被改到的那幾個字 ──
+  const J = WB.jsonText;
+  eq([J.formatNumber(3, '0.0'), J.formatNumber(3, '7'), J.formatNumber(-14.236, '0.0'), J.formatNumber(-0.001, '0.0'), J.formatNumber(2.5, '7'), J.formatNumber(-2.345, '1.0')], ['3.0', '3', '-14.24', '0.0', '2.5', '-2.35'], 'number format');
+  let threw = ''; try { J.parse('[1, 2'); } catch (e) { threw = e.message; } eq(threw !== '', true, 'broken json throws');
+  const NL = '\r\n';
+  const MON = '\uFEFF[' + NL + '  {' + NL + '    "MonsterCodeID": "m1",' + NL + '    "MonsterSpawnPosList": [' + NL + '      {' + NL + '        "MonsterCodeID": "m1",' + NL + '        "SpawnPosX": -14.2,' + NL + '        "SpawnPosY": 0.14,' + NL + '        "SpawnPosZ": 0.0' + NL + '      },' + NL + '      {' + NL + '        "MonsterCodeID": "m1",' + NL + '        "SpawnPosX": 5.0,' + NL + '        "SpawnPosY": 0.2,' + NL + '        "SpawnPosZ": 6.0' + NL + '      }' + NL + '    ]' + NL + '  },' + NL + '  {' + NL + '    "MonsterCodeID": "m2",' + NL + '    "MonsterSpawnPosList": []' + NL + '  }' + NL + ']' + NL;
+  const NPC = '[\n  {\n    "NpcID": "n1",\n    "NpcPosX": 1,\n    "NpcPosY": 0.65,\n    "NpcPosZ": -3\n  }\n]';
+  const AREA = '[\n  {\n    "AreaID": "A",\n    "SafeZoneList": [\n      {\n        "CenterX": 0.0,\n        "CenterZ": 0.0,\n        "Radius": 30.0\n      }\n    ]\n  }\n]';
+  const mk = () => WB.edit.createSession({ Monster: MON, NpcData: NPC, Area: AREA });
+  let s = mk();
+  s.moveSpawn(0, 'm1', 0, -14.2, 0.14, 7);
+  eq(s.text.Monster, MON.replace('"SpawnPosZ": 0.0', '"SpawnPosZ": 7.0'), 'move changes only that number');
+  eq([s.dirtyFiles(), s.canUndo()], [['Monster'], true], 'dirty after move');
+  s.undo(); eq([s.text.Monster === MON, s.dirtyFiles()], [true, []], 'undo restores exact text');
+  s.moveSpawn(0, 'm1', 0, -14.2, 0.14, 0); eq(s.canUndo(), false, 'same value is not an edit');
+  s.addSpawn(0, 'm1', 1.234, 0.2, -8); s.removeSpawn(0, 'm1', 2);
+  eq(s.text.Monster === MON, true, 'add then remove gives back the original text');
+  s = mk(); s.addSpawn(0, 'm1', 1.234, 0.2, -8);
+  eq(JSON.parse(s.text.Monster.slice(1))[0].MonsterSpawnPosList[2], { MonsterCodeID: 'm1', SpawnPosX: 1.23, SpawnPosY: 0.2, SpawnPosZ: -8 }, 'added point values');
+  eq(/"SpawnPosZ": -8\.0\r\n      \}\r\n    \]/.test(s.text.Monster), true, 'added point follows file style (.0, CRLF, indent)');
+  s.addSpawn(1, 'm2', 3, 0, 4);
+  eq(JSON.parse(s.text.Monster.slice(1))[1].MonsterSpawnPosList, [{ MonsterCodeID: 'm2', SpawnPosX: 3, SpawnPosY: 0, SpawnPosZ: 4 }], 'add into empty list');
+  s.removeSpawn(1, 'm2', 0); s.removeSpawn(0, 'm1', 2); eq(s.text.Monster === MON, true, 'remove back to original (empty list stays [])');
+  s = mk(); s.removeSpawn(0, 'm1', 0); eq(JSON.parse(s.text.Monster.slice(1))[0].MonsterSpawnPosList.map((p) => p.SpawnPosX), [5], 'remove first');
+  threw = ''; try { s.moveSpawn(0, 'WRONG', 0, 1, 1, 1); } catch (e) { threw = e.message; } eq(/對不上/.test(threw), true, 'refuses when the row is not the expected monster');
+  s = mk(); s.moveNpc(0, 'n1', 2.5, 0.65, -3); eq(s.text.NpcData, NPC.replace('"NpcPosX": 1,', '"NpcPosX": 2.5,'), 'move npc');
+  s.setSafeZone(0, 'A', 0, 10, 0, 45); eq(s.text.Area, AREA.replace('"CenterX": 0.0', '"CenterX": 10.0').replace('"Radius": 30.0', '"Radius": 45.0'), 'safe zone');
+  eq(s.dirtyFiles().sort(), ['Area', 'NpcData'], 'two dirty files'); s.revert(); eq([s.dirtyFiles(), s.canUndo(), s.text.NpcData === NPC], [[], false, true], 'revert all');
+
+  // ── 存檔：先備份、只寫改過的檔、磁碟上的檔被別人改過就不蓋 ──
+  const disk = { 'Assets/AddressablesAssets/Json/Monster.json': MON, 'Assets/AddressablesAssets/Json/NpcData.json': NPC, 'Assets/AddressablesAssets/Json/Area.json': AREA };
+  const writes = [];
+  const memFs = { ensureWrite: async () => true, readText: async (p) => (p in disk ? disk[p] : null), writeText: async (p, text) => { writes.push(p); disk[p] = text; } };
+  s = mk(); s.moveSpawn(0, 'm1', 1, 9, 0.2, 6);
+  const saved = await s.save(memFs, '20261222_120000');
+  eq([saved, writes], [['Monster'], ['Library/WorkbenchBackup/Monster_20261222_120000.json', 'Assets/AddressablesAssets/Json/Monster.json']], 'save writes backup then file');
+  eq([disk['Library/WorkbenchBackup/Monster_20261222_120000.json'] === MON, disk['Assets/AddressablesAssets/Json/Monster.json'] === MON.replace('"SpawnPosX": 5.0', '"SpawnPosX": 9.0'), s.dirtyFiles(), s.canUndo()], [true, true, [], false], 'backup is the old file, new file has the edit');
+  s.moveSpawn(0, 'm1', 1, 10, 0.2, 6); disk['Assets/AddressablesAssets/Json/Monster.json'] += ' ';
+  writes.length = 0; threw = ''; try { await s.save(memFs, 'x'); } catch (e) { threw = e.message; }
+  eq([/被改過/.test(threw), writes, s.dirtyFiles()], [true, [], ['Monster']], 'refuses to overwrite a file changed on disk');
+  threw = ''; try { await mk().save({ readText: async () => null }, 'x'); } catch (e) { threw = 'threw'; } eq(threw, '', 'nothing to save is fine');
+  s = mk(); s.moveNpc(0, 'n1', 9, 0.65, -3); threw = ''; try { await s.save({ ensureWrite: async () => false, readText: memFs.readText, writeText: memFs.writeText }, 'x'); } catch (e) { threw = e.message; } eq(/沒有.*寫入/.test(threw), true, 'no write permission');
+  threw = ''; try { WB.edit.createSession({ Monster: '[{"a":"\uFFFD"}]', NpcData: NPC, Area: AREA }).moveNpc(0, 'n1', 1, 1, 1); } catch (e) { threw = 'x'; } eq(threw, '', 'other files still editable');
+  eq(WB.edit.createSession({ Monster: '[{"a":"\uFFFD"}]', NpcData: NPC, Area: AREA }).locked.Monster !== undefined, true, 'file with unreadable characters is locked');
+
   // ── 真實專案：數字會隨資料變，所以只跟「直接數原始檔」對，不寫死 ──
   if (!fs.existsSync(ROOT)) { console.log('找不到專案資料夾，略過真實資料檢查：' + ROOT); }
   else {
@@ -78,6 +123,17 @@ const nodeFs = {
     eq(w.npcs.every((n) => !/\n/.test(n.name)), true, 'npc names one line');
     const gr = c.growth(w.table('LvAndExp'), w.table('Monster'));
     eq(gr[gr.length - 1].total + (gr[gr.length - 1].need || 0), direct('LvAndExp').reduce((a, r) => a + Math.max(0, Math.trunc(Number(r.EXP) || 0)), 0), 'growth total exp');
+    // 真實的三個檔：每隻怪加一點再刪掉、搬走再搬回來，文字要跟原本一模一樣
+    // （搬整數格。原本寫 40 的欄位搬到 43.5 再搬回來會寫成 40.0：值一樣、只差寫法，跟 Unity 世界總覽同一個規則）
+    const real = WB.edit.createSession(raw.source);
+    eq(Object.keys(real.locked), [], 'real files are editable');
+    const before = Object.assign({}, real.text);
+    for (const m of w.monsters) { real.addSpawn(m.index, m.id, 12.345, 1, -6); real.removeSpawn(m.index, m.id, m.points.length); }
+    for (const m of w.monsters) if (m.points.length) { const p = m.points[0]; real.moveSpawn(m.index, m.id, 0, p.x + 3, p.y, p.z - 2); real.moveSpawn(m.index, m.id, 0, p.x, p.y, p.z); }
+    for (const n of w.npcs) { real.moveNpc(n.index, n.id, n.x + 1, n.y, n.z); real.moveNpc(n.index, n.id, n.x, n.y, n.z); }
+    for (const a of w.areas) a.safeZones.forEach((z, zi) => { real.setSafeZone(a.index, a.id, zi, z.x + 5, z.z, z.radius * 2); real.setSafeZone(a.index, a.id, zi, z.x, z.z, z.radius); });
+    eq(WB.edit.FILES.map((f) => real.text[f] === before[f]), [true, true, true], 'real files: edit and edit back is byte-identical');
+    const w2 = WB.data.rebuild(raw, real.text); eq(w2.monsters.reduce((a, m) => a + m.points.length, 0), w.monsters.reduce((a, m) => a + m.points.length, 0), 'rebuild from text');
     const nd = c.neverDropped(w.table('DropItem'), w.catalog);
     console.log(`真實資料：地圖 ${w.areas.length}、傳送門 ${portals.length}、怪 ${w.monsters.length}、生怪點 ${w.monsters.reduce((a, m) => a + m.points.length, 0)}、NPC ${w.npcs.length}、沒有怪掉的道具 ${nd['道具'].length}、累計經驗 ${gr[gr.length - 1].total}、要注意 ${w.issues.filter((i) => i.warn).length} 件`);
     for (const p of portals) console.log(`  門 → ${p.targetMap} (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`);

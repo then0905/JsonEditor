@@ -32,7 +32,7 @@
    * → 世界資料（地圖、怪、NPC、問題）
    */
   function buildWorld(raw) {
-    const T = (n) => raw.tables[n] || [];
+    const T = (n) => raw.tables[n] || [];      // 每一筆的順序＝它在檔案裡的第幾筆（改檔時靠這個找位置）
     const word = (id) => (id != null && raw.texts[id] !== undefined ? raw.texts[id] : String(id ?? ''));
     const names = new Map();
     for (const [tb, [idCol, nameCol]] of Object.entries(ID_NAME))
@@ -40,8 +40,8 @@
     for (const r of T('CardDraw').concat(T('CardBonus'))) { const t = raw.texts[CARD_TEXT_PREFIX + r.CardID]; if (t && !names.has(String(r.CardID))) names.set(String(r.CardID), t); }
     const name = (id) => names.get(String(id)) || String(id);
 
-    const areas = T('Area').map((a) => ({
-      id: a.AreaID, name: word(a.AreaName), isDungeon: a.IsDungeon === true, useRecord: a.UseRecord === true, recordAtPortal: a.RecordAtPortal === true,
+    const areas = T('Area').map((a, i) => ({
+      index: i, id: a.AreaID, name: word(a.AreaName), isDungeon: a.IsDungeon === true, useRecord: a.UseRecord === true, recordAtPortal: a.RecordAtPortal === true,
       dailyLimit: Math.trunc(num(a.DailyEntryLimit)), recordTarget: a.RecordMapTarget || '',
       hasRecordPos: 'RecordPosX' in a && 'RecordPosZ' in a, recordPos: [num(a.RecordPosX), num(a.RecordPosY), num(a.RecordPosZ)],
       safeZones: (a.SafeZoneList || []).map((z) => ({ x: num(z.CenterX), z: num(z.CenterZ), radius: num(z.Radius) })),
@@ -54,7 +54,7 @@
       let a = area(sceneName);
       if (!a) {
         if (portals.length === 0) continue;                    // 登入、選角這類不是地圖的場景
-        a = { id: sceneName, name: sceneName, isDungeon: false, useRecord: false, recordAtPortal: false, dailyLimit: 0, recordTarget: '', hasRecordPos: false, recordPos: [0, 0, 0], safeZones: [], portals: [], hasScene: true, inData: false, image: null };
+        a = { index: -1, id: sceneName, name: sceneName, isDungeon: false, useRecord: false, recordAtPortal: false, dailyLimit: 0, recordTarget: '', hasRecordPos: false, recordPos: [0, 0, 0], safeZones: [], portals: [], hasScene: true, inData: false, image: null };
         areas.push(a);
       }
       a.hasScene = true; a.portals = portals;
@@ -118,14 +118,15 @@
   /** 從 fs（見 fs.js）把需要的檔案都讀進來 → raw */
   async function loadRaw(fs, onStep) {
     const step = onStep || (() => {});
-    const raw = { tables: {}, texts: {}, scenes: null, portalGuid: null, mapTable: [], missing: [], broken: {}, imageUrls: {} };
+    const raw = { tables: {}, texts: {}, scenes: null, portalGuid: null, mapTable: [], missing: [], broken: {}, source: {} };
     const jsonFiles = await fs.list(PATHS.json);
     if (jsonFiles === null) throw new Error(`這個資料夾裡找不到 ${PATHS.json}。請選 Unity 專案的根目錄（裡面有 Assets 的那一層）。`);
     for (const t of TABLES) {
       step('讀 ' + t + '.json');
       const text = await fs.readText(`${PATHS.json}/${t}.json`);
       if (text === null) { raw.missing.push(t); continue; }
-      try { const rows = parseJson(text); if (!Array.isArray(rows)) throw new Error('最外層不是陣列'); raw.tables[t] = rows.filter((r) => r && typeof r === 'object'); }
+      if (WB.edit && WB.edit.FILES.includes(t)) raw.source[t] = text;      // 可以改的檔留著原文（存檔時只動被改到的字）
+      try { const rows = parseJson(text); if (!Array.isArray(rows)) throw new Error('最外層不是陣列'); raw.tables[t] = rows; }
       catch (e) { raw.broken[t] = e.message; }
     }
     for (const f of jsonFiles.filter((n) => /Text\.json$/.test(n))) {
@@ -159,5 +160,11 @@
     return raw;
   }
 
-  WB.data = { PATHS, TABLES, parseJson, parseMapTable, buildWorld, loadRaw };
+  /** 改過之後：用新的檔案文字重組世界（其他沒動的表沿用） */
+  function rebuild(raw, texts) {
+    for (const [t, text] of Object.entries(texts)) raw.tables[t] = parseJson(text);
+    return buildWorld(raw);
+  }
+
+  WB.data = { PATHS, TABLES, parseJson, parseMapTable, buildWorld, loadRaw, rebuild };
 })(typeof module !== 'undefined' ? (global.WB = global.WB || {}) : (window.WB = window.WB || {}));

@@ -4,8 +4,8 @@
   const C = WB.calc;
   const COLORS = ['#7c8cf8', '#34d399', '#fbbf24', '#f472b6', '#38bdf8', '#fb923c', '#a78bfa', '#f87171', '#4ade80', '#facc15'];
   const STAT_COLOR = { accent: '#7c8cf8', good: '#5ec27a', warn: '#f5b84a', bad: '#f06b6b', blue: '#38bdf8' };
-  let W = null, fsNow = null, page = 'home', mapArea = null;
-  const state = { dropTab: 'monster', dropMonster: null, dropQuery: '', forgeId: null, forgeQuery: '', cardId: null, skillId: null, skillQuery: '', hidden: new Set(), layers: { spawn: true, npc: true, portal: true, zone: true, names: false } };
+  let W = null, fsNow = null, rawNow = null, session = null, page = 'home', mapArea = null;
+  const state = { sel: null, addFor: null, msg: null, dropTab: 'monster', dropMonster: null, dropQuery: '', forgeId: null, forgeQuery: '', cardId: null, skillId: null, skillQuery: '', hidden: new Set(), layers: { spawn: true, npc: true, portal: true, zone: true, names: false } };
 
   // ── 小工具 ──
   function h(tag, attrs, ...kids) {
@@ -72,41 +72,66 @@
   function render() {
     const root = app(); root.replaceChildren();
     if (!W) { root.append(welcome()); return; }
-    const warns = W.issues.filter((i) => i.warn).length;
+    const warns = W.issues.filter((i) => i.warn).length, dirty = session.dirtyFiles();
     root.append(
       h('div', { class: 'nav' },
         h('div', { class: 'brand' }, h('div', { class: 'logo' }, 'H'), 'HLO 工作台'),
         PAGES.map(([id, name]) => (id === null ? h('div', { class: 'grp' }, name) : h('button', { class: page === id ? 'on' : null, onclick: () => go(id) }, name, id === 'home' && warns ? h('span', { class: 'badge' }, warns) : null))),
-        h('div', { class: 'foot' }, '只讀不改', h('br'), fsNow ? fsNow.name : '')),
+        h('div', { class: 'foot' }, fsNow && fsNow.writeText ? '地圖上的點可以改，按存檔才寫入' : '這個來源只能看', h('br'), fsNow ? fsNow.name : '')),
       h('div', { class: 'main' },
         h('div', { class: 'top' }, h('h1', {}, PAGES.find((p) => p[0] === page)[1]), h('div', { class: 'sp' }),
-          h('button', { class: 'gb', onclick: () => load(fsNow) }, '重新讀取'), h('button', { class: 'gb', onclick: () => { W = null; render(); } }, '換專案')),
+          state.msg ? h('span', { class: state.msg.bad ? 'bad' : 'good', style: 'max-width:46%;font-size:12px' }, state.msg.text) : null,
+          dirty.length ? [h('span', { class: 'warn', style: 'font-size:12px' }, '還沒存：' + dirty.map((f) => f + '.json').join('、')),
+            h('button', { class: 'gb', disabled: !session.canUndo(), onclick: undo }, '復原'), h('button', { class: 'gb', onclick: revertAll }, '全部還原'), h('button', { class: 'pb', onclick: save }, '存檔')] : null,
+          h('button', { class: 'gb', onclick: () => { if (okToDrop()) load(fsNow); } }, '重新讀取'), h('button', { class: 'gb', onclick: () => { if (okToDrop()) { W = null; session = null; render(); } } }, '換專案')),
         ({ home, graph, map, growth, drop, forge, card, shape })[page]()));
     if (page === 'map') mapMount();
     for (const on of root.querySelectorAll('.list button.on')) on.scrollIntoView({ block: 'nearest' });
   }
 
+  const okToDrop = () => !session || session.dirtyFiles().length === 0 || window.confirm('有還沒存的改動，確定要丟掉嗎？');
+  function undo() { if (session.undo()) { W = WB.data.rebuild(rawNow, session.text); if (!selected()) state.sel = null; state.msg = null; render(); } }
+  function revertAll() { if (!window.confirm('把還沒存的改動全部丟掉，回到上次存檔的樣子？')) return; session.revert(); W = WB.data.rebuild(rawNow, session.text); state.sel = null; state.msg = null; render(); }
+  let saving = false;
+  async function save() {
+    if (saving || !session || session.dirtyFiles().length === 0) return;
+    saving = true;
+    try { const done = await session.save(fsNow, WB.edit.stampNow()); state.msg = { text: `已存檔：${done.map((f) => f + '.json').join('、')}（原檔備份在專案的 ${WB.edit.BACKUP_DIR}）` }; }
+    catch (e) { state.msg = { text: e.message, bad: true }; }
+    saving = false; render();
+  }
+  function onKey(e) {
+    if (!W) return;
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '');
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (document.activeElement && typing) document.activeElement.blur(); save(); return; }
+    if (typing || page !== 'map') return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+    else if (e.key === 'Delete') { e.preventDefault(); removeSelected(); }
+    else if (e.key === 'Escape' && (state.sel || state.addFor)) { state.sel = null; state.addFor = null; render(); }
+  }
   let status = '';
   function welcome() {
     const params = new URLSearchParams(location.search);
     const box = h('div', { class: 'welcome' }, h('div', { class: 'logo', style: 'width:56px;height:56px;font-size:26px;border-radius:14px;margin:0 auto' }, 'H'),
       h('h1', {}, 'HLO 工作台'),
       h('p', {}, '一個地方看完地圖怎麼連、怪生在哪、升級要打幾隻、掉落、強化、抽卡、技能範圍。'),
-      h('p', {}, '資料直接讀你電腦上的專案資料夾，不會上傳到任何地方；這一版只看不改。'),
+      h('p', {}, '資料直接讀你電腦上的專案資料夾，不會上傳到任何地方。地圖上的點可以直接改，按存檔才會寫回專案。'),
       WB.fs.canPick ? h('button', { class: 'pb', onclick: pick }, '選專案資料夾') : h('p', { class: 'warn', style: 'margin-top:16px' }, '這個瀏覽器不能選資料夾，請改用 Chrome 或 Edge。'),
       h('p', { class: 'sm', style: 'margin-top:14px' }, '請選 Unity 專案的根目錄（裡面有 Assets 的那一層）。'),
       status ? h('p', { class: status.startsWith('!') ? 'bad' : 'mut', style: 'margin-top:14px' }, status.replace(/^!/, '')) : null);
     if (WB.fs.canPick && !status) WB.fs.recall().then((handle) => { if (handle && !W) box.insertBefore(h('button', { class: 'pb', onclick: () => resume(handle) }, '繼續用「' + handle.name + '」'), box.querySelector('.sm')); });
     if (params.get('src') && !status) setTimeout(() => load(WB.fs.httpFS(params.get('src'))), 0);
+    // 練習用：?sandbox=名稱 → 讀瀏覽器自己的私有空間裡的那個資料夾（不是真的專案，隨便改都沒關係）
+    if (params.get('sandbox') && !status) setTimeout(async () => { try { load(WB.fs.handleFS(await (await navigator.storage.getDirectory()).getDirectoryHandle(params.get('sandbox')))); } catch (e) { status = '!找不到練習用的資料夾：' + e.message; render(); } }, 0);
     return box;
   }
   async function pick() { try { const handle = await window.showDirectoryPicker({ mode: 'read' }); await WB.fs.remember(handle); load(WB.fs.handleFS(handle)); } catch (e) { if (e.name !== 'AbortError') { status = '!' + e.message; render(); } } }
   async function resume(handle) { try { if ((await handle.requestPermission({ mode: 'read' })) === 'granted') load(WB.fs.handleFS(handle)); } catch (e) { status = '!' + e.message; render(); } }
   async function load(fs) {
-    fsNow = fs; W = null; status = '讀取中…'; render();
+    fsNow = fs; W = null; session = null; state.sel = null; state.msg = null; status = '讀取中…'; render();
     try {
       const raw = await WB.data.loadRaw(fs, (s) => { status = s + '…'; const p = app().querySelector('.welcome p:last-child'); if (p) p.textContent = status; });
-      W = WB.data.buildWorld(raw); status = '';
+      rawNow = raw; session = WB.edit.createSession(raw.source); W = WB.data.buildWorld(raw); status = '';
       if (!mapArea || !W.area(mapArea)) mapArea = (W.areas.find((a) => a.image) || W.areas[0] || {}).id || null;
       const want = new URLSearchParams(location.search);
       if (want.get('page') && PAGES.some((p) => p[0] === want.get('page'))) page = want.get('page');
@@ -195,29 +220,77 @@
         h('div', { class: 'legend', style: 'margin-top:14px;flex-direction:column;gap:6px' }, h('span', {}, h('i', { style: `background:${STAT_COLOR.accent}` }), '雙向傳送門'), h('span', {}, h('i', { style: `background:${STAT_COLOR.warn}` }), '單向傳送門'), h('span', {}, h('i', { style: 'background:#8a8e99' }), '死亡回城（虛線）'))));
   }
 
-  // ── 地圖俯視 ──
+  // ── 地圖俯視（可以改：搬／加／刪生怪點、搬 NPC、改安全區） ──
   let mapView = null;
+  const writable = (file) => !!(fsNow && fsNow.writeText && session && session.canEdit(file));
+  /** 做一個改動；成功就用新文字重組世界。失敗把原因顯示在上面，不動資料 */
+  function commit(fn) {
+    try { if (fn()) W = WB.data.rebuild(rawNow, session.text); state.msg = null; }
+    catch (e) { state.msg = { text: e.message, bad: true }; }
+    render();
+  }
+  function selected() {
+    const s = state.sel; if (!s) return null;
+    if (s.kind === 'spawn') { const m = W.monsters.find((x) => x.id === s.id && x.areaID === mapArea), p = m && m.points[s.i]; return p ? { kind: 'spawn', m, i: s.i, obj: p } : null; }
+    const n = W.npcs.find((x) => x.id === s.id && x.areaID === mapArea); return n ? { kind: 'npc', n, obj: n } : null;
+  }
+  const moveTo = (sel, x, y, z) => (sel.kind === 'spawn' ? session.moveSpawn(sel.m.index, sel.m.id, sel.i, x, y, z) : session.moveNpc(sel.n.index, sel.n.id, x, y, z));
+  /** 新生怪點的高度：網頁量不到地面，抄最近的點（先找同一種怪，再找這張地圖任何一點） */
+  function guessY(m, x, z) {
+    const near = (pts) => pts.reduce((best, p) => { const d = (p.x - x) ** 2 + (p.z - z) ** 2; return !best || d < best[0] ? [d, p.y] : best; }, null);
+    const a = W.area(mapArea), hit = near(m.points) || near(W.monsters.filter((o) => o.areaID === mapArea).flatMap((o) => o.points)) || near(W.npcs.filter((n) => n.areaID === mapArea));
+    return hit ? hit[1] : a.recordPos[1];
+  }
+  function addSpawnAt(x, z) {
+    const sel = selected(), m = W.monsters.find((o) => o.id === state.addFor && o.areaID === mapArea) || (sel && sel.kind === 'spawn' ? sel.m : null);
+    if (!m) { state.msg = { text: '先在右邊的怪物清單按一下「＋」，選好要加哪一種怪，再 Shift＋點空地。', bad: true }; render(); return; }
+    commit(() => { const ok = session.addSpawn(m.index, m.id, x, guessY(m, x, z), z); if (ok) state.sel = { kind: 'spawn', id: m.id, i: m.points.length }; return ok; });
+  }
+  function removeSelected() { const sel = selected(); if (!sel || sel.kind !== 'spawn' || !writable('Monster')) return; commit(() => { state.sel = null; return session.removeSpawn(sel.m.index, sel.m.id, sel.i); }); }
+  function numInput(value, onValue, enabled) {
+    return h('input', { type: 'number', step: '0.1', value: String(value), disabled: !enabled, style: 'width:86px;padding:5px 8px', onchange: (e) => { const v = Number(e.target.value); if (e.target.value.trim() !== '' && Number.isFinite(v)) onValue(v); else render(); } });
+  }
+  const field3 = (label, input) => h('label', { style: 'display:flex;flex-direction:column;gap:3px' }, h('span', { class: 'mut sm' }, label), input);
+
   function map() {
     const a = W.area(mapArea);
-    const here = W.monsters.filter((m) => m.areaID === a.id), L = state.layers;
+    const here = W.monsters.filter((m) => m.areaID === a.id), L = state.layers, sel = selected();
     const layer = (key, name) => h('button', { class: L[key] ? 'on' : null, onclick: () => { L[key] = !L[key]; render(); } }, name);
-    const rt = W.area(a.recordTarget);
+    const rt = W.area(a.recordTarget), canWrite = !!(fsNow && fsNow.writeText);
+    let selBox = null;
+    if (sel) {
+      const file = sel.kind === 'spawn' ? 'Monster' : 'NpcData', ok = writable(file), o = sel.obj;
+      selBox = h('div', { style: 'background:var(--card);border-radius:10px;padding:12px;margin-bottom:14px' },
+        h('div', { style: 'font-weight:700;margin-bottom:8px' }, sel.kind === 'spawn' ? `${sel.m.name}　第 ${sel.i + 1} 個生怪點` : `NPC　${sel.n.name}`),
+        h('div', { style: 'display:flex;gap:6px' }, field3('X', numInput(o.x, (v) => commit(() => moveTo(sel, v, o.y, o.z)), ok)), field3('Y（高度）', numInput(o.y, (v) => commit(() => moveTo(sel, o.x, v, o.z)), ok)), field3('Z', numInput(o.z, (v) => commit(() => moveTo(sel, o.x, o.y, v)), ok))),
+        ok ? h('div', { class: 'mut sm', style: 'margin-top:8px' }, '網頁量不到地面：拖曳時高度不變，新增時抄最近的點。地形有起伏的地方請自己填 Y。') : h('div', { class: 'warn sm', style: 'margin-top:8px' }, canWrite ? session.locked[file] : '這個資料來源只能看，不能改。'),
+        sel.kind === 'spawn' && ok ? h('button', { class: 'gb', style: 'margin-top:10px', onclick: removeSelected }, '刪掉這個點') : null);
+    }
     return h('div', { class: 'page' },
       h('div', { class: 'col grow' },
         h('div', { style: 'display:flex;gap:10px;align-items:center;flex:none' },
-          h('select', { onchange: (e) => { mapArea = e.target.value; mapView = null; render(); } }, W.areas.map((x) => h('option', { value: x.id, selected: x.id === a.id }, `${x.name}　${x.id}`))),
+          h('select', { onchange: (e) => { mapArea = e.target.value; mapView = null; state.sel = null; state.addFor = null; render(); } }, W.areas.map((x) => h('option', { value: x.id, selected: x.id === a.id }, `${x.name}　${x.id}`))),
           h('div', { class: 'seg' }, layer('spawn', '生怪點'), layer('npc', 'NPC'), layer('portal', '傳送門'), layer('zone', '安全區'), layer('names', '顯示名稱')),
           h('button', { class: 'gb', onclick: () => { mapView = null; render(); } }, '看全圖')),
-        h('div', { class: 'stage grow', id: 'mapStage' }, h('canvas', { id: 'mapCanvas' }), h('div', { class: 'tip', id: 'mapTip', style: 'display:none' }), h('div', { class: 'hint', id: 'mapHint' }))),
+        h('div', { class: 'stage grow', id: 'mapStage' }, h('canvas', { id: 'mapCanvas' }), h('div', { class: 'tip', id: 'mapTip', style: 'display:none' }), h('div', { class: 'hint', id: 'mapHint' }, mapHintText()))),
       h('div', { class: 'panel scroll', style: 'width:300px' },
         h('h2', {}, a.name + (a.isDungeon ? '　副本' : '')), h('div', { class: 'mut sm', style: 'margin:-8px 0 12px' }, a.id + (a.image ? '' : '　還沒有地圖圖片')),
+        selBox,
         h('h2', {}, '這張地圖的怪'),
-        here.length ? here.map((m) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !state.hidden.has(m.id), onchange: (e) => { if (e.target.checked) state.hidden.delete(m.id); else state.hidden.add(m.id); mapDraw(); } }), h('i', { style: `background:${monColor(m.index)}` }), h('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.id }, `${m.name}　Lv ${m.lv}`), h('span', { class: 'mut sm' }, m.points.length + ' 點'))) : h('div', { class: 'mut' }, '（沒有怪）'),
+        here.length ? here.map((m) => h('div', { class: 'chk', style: state.addFor === m.id ? 'background:var(--hover)' : null },
+          h('input', { type: 'checkbox', title: '顯示／隱藏', checked: !state.hidden.has(m.id), onchange: (e) => { if (e.target.checked) state.hidden.delete(m.id); else state.hidden.add(m.id); mapDraw(); } }), h('i', { style: `background:${monColor(m.index)}` }),
+          h('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.id }, `${m.name}　Lv ${m.lv}`), h('span', { class: 'mut sm' }, m.points.length + ' 點'),
+          writable('Monster') ? h('button', { class: 'gb', title: '選這種怪，之後 Shift＋點空地就加一個牠的生怪點', style: 'padding:0 8px;' + (state.addFor === m.id ? 'background:var(--accent);color:#14151a;border-color:var(--accent)' : ''), onclick: () => { state.addFor = state.addFor === m.id ? null : m.id; render(); } }, '＋') : null)) : h('div', { class: 'mut' }, '（沒有怪）'),
+        state.addFor && here.some((m) => m.id === state.addFor) ? h('div', { class: 'note', style: 'margin-top:8px' }, `Shift＋點地圖空地：加一個「${W.name(state.addFor)}」的生怪點`) : null,
+        a.safeZones.length ? [h('h2', { style: 'margin-top:16px' }, '安全區'), a.safeZones.map((z, zi) => h('div', { style: 'display:flex;gap:6px;margin-bottom:8px' },
+          field3('中心 X', numInput(z.x, (v) => commit(() => session.setSafeZone(a.index, a.id, zi, v, z.z, z.radius)), writable('Area'))), field3('中心 Z', numInput(z.z, (v) => commit(() => session.setSafeZone(a.index, a.id, zi, z.x, v, z.radius)), writable('Area'))), field3('半徑', numInput(z.radius, (v) => commit(() => session.setSafeZone(a.index, a.id, zi, z.x, z.z, Math.max(0, v))), writable('Area')))))] : null,
         h('h2', { style: 'margin-top:16px' }, '傳送門'),
         a.portals.length ? a.portals.map((p) => { const t = W.area(p.targetMap); return h('div', { style: 'margin-bottom:6px' }, h('div', { class: t ? null : 'bad' }, `往 ${t ? t.name : p.targetMap + '（不存在）'}　X ${fmt(Math.round(p.x))}　Z ${fmt(Math.round(p.z))}`), h('div', { class: 'mut sm' }, p.hasArrival ? `從那邊過來的落點：X ${fmt(Math.round(p.arrivalX))}　Z ${fmt(Math.round(p.arrivalZ))}` : '沒設落點（從那邊過來會出現在出生點）')); }) : h('div', { class: 'mut' }, W.scenesKnown ? '（沒有傳送門）' : '（這次沒讀到場景檔）'),
+        a.portals.length ? h('div', { class: 'mut sm' }, '傳送門放在場景裡，要搬請開 Unity。') : null,
         h('h2', { style: 'margin-top:16px' }, '死亡回城'), h('div', {}, a.recordTarget ? `回到 ${rt ? rt.name : a.recordTarget + '（不存在）'}${a.recordAtPortal ? '　落在傳送門旁' : ''}` : '（沒設，回這張地圖的出生點）'),
         W.issues.some((i) => i.areaID === a.id) ? [h('h2', { style: 'margin-top:16px' }, '這張地圖查到的'), W.issues.filter((i) => i.areaID === a.id).map((i) => h('div', { class: i.warn ? 'warn' : 'mut', style: 'margin-bottom:4px' }, '・' + i.text))] : null));
   }
+  const mapHintText = () => (writable('Monster') || writable('NpcData') ? '拖點＝搬動・Shift＋點空地＝加生怪點・Delete＝刪・Ctrl+Z＝復原・Ctrl+S＝存檔　｜　滾輪縮放・拖空地平移・北朝上' : '滾輪縮放・拖曳平移・北朝上');
   let mapImg = null, mapImgFor = null;
   function mapMount() {
     const stage = document.getElementById('mapStage'), cv = document.getElementById('mapCanvas'), a = W.area(mapArea);
@@ -241,27 +314,48 @@
     }
     if (a.image && a.image.url && mapImgFor !== a.id) { mapImgFor = a.id; mapImg = new Image(); mapImg.onload = mapDraw; mapImg.src = a.image.url; }
     if (!a.image) { mapImg = null; mapImgFor = null; }
-    let pan = null;
-    cv.onwheel = (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, before = toWorld(mx, my, w, hgt); mapView.ppu = Math.min(60, Math.max(0.01, mapView.ppu * (e.deltaY > 0 ? 0.87 : 1.15))); const after = toWorld(mx, my, w, hgt); mapView.cx += before[0] - after[0]; mapView.cz += before[1] - after[1]; mapDraw(); };
-    cv.onpointerdown = (e) => { pan = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
-    cv.onpointerup = () => { pan = null; };
+    let pan = null, drag = null;
+    const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    cv.onwheel = (e) => { e.preventDefault(); const [mx, my] = at(e), before = toWorld(mx, my, w, hgt); mapView.ppu = Math.min(60, Math.max(0.01, mapView.ppu * (e.deltaY > 0 ? 0.87 : 1.15))); const after = toWorld(mx, my, w, hgt); mapView.cx += before[0] - after[0]; mapView.cz += before[1] - after[1]; mapDraw(); };
+    cv.onpointerdown = (e) => {
+      if (e.button !== 0) return;
+      const [mx, my] = at(e), hit = mapPick(mx, my, w, hgt);
+      cv.setPointerCapture(e.pointerId);
+      if (hit && hit.sel) {
+        state.sel = hit.sel;
+        const sel = selected();
+        drag = { sel, canMove: writable(hit.sel.kind === 'spawn' ? 'Monster' : 'NpcData'), sx: mx, sy: my, ox: sel.obj.x, oz: sel.obj.z, moved: false };
+        mapDraw();
+      } else if (e.shiftKey && writable('Monster')) { const p = toWorld(mx, my, w, hgt); addSpawnAt(p[0], p[1]); }
+      else pan = { x: e.clientX, y: e.clientY, moved: false };
+    };
+    cv.onpointerup = () => {
+      if (drag) {
+        const d = drag, o = d.sel.obj, nx = o.x, nz = o.z; drag = null;
+        if (d.moved) { o.x = d.ox; o.z = d.oz; commit(() => moveTo(d.sel, nx, o.y, nz)); } else render();
+      } else if (pan) { const wasClick = !pan.moved; pan = null; if (wasClick && state.sel) { state.sel = null; render(); } }
+    };
     cv.onpointermove = (e) => {
-      const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-      if (pan) { mapView.cx -= (e.clientX - pan[0]) / mapView.ppu; mapView.cz += (e.clientY - pan[1]) / mapView.ppu; pan = [e.clientX, e.clientY]; mapDraw(); }
-      const wp = toWorld(mx, my, w, hgt), tip = document.getElementById('mapTip'), hit = mapHit(mx, my, w, hgt);
-      document.getElementById('mapHint').textContent = `X ${wp[0].toFixed(1)}　Z ${wp[1].toFixed(1)}　｜　滾輪縮放・拖曳平移・北朝上`;
-      if (hit && !pan) { tip.style.display = 'block'; tip.style.left = mx + 14 + 'px'; tip.style.top = my + 12 + 'px'; tip.textContent = hit; } else tip.style.display = 'none';
+      const [mx, my] = at(e), wp = toWorld(mx, my, w, hgt), tip = document.getElementById('mapTip');
+      if (drag && drag.canMove && (drag.moved || Math.hypot(mx - drag.sx, my - drag.sy) > 3)) {      // 拖超過 3 個像素才算搬（免得點一下就動到）
+        drag.moved = true; drag.sel.obj.x = Math.round((drag.ox + (mx - drag.sx) / mapView.ppu) * 100) / 100; drag.sel.obj.z = Math.round((drag.oz - (my - drag.sy) / mapView.ppu) * 100) / 100; mapDraw();
+      } else if (pan) { if (Math.hypot(e.clientX - pan.x, e.clientY - pan.y) > 3) pan.moved = true; if (pan.moved) { mapView.cx -= (e.clientX - pan.x) / mapView.ppu; mapView.cz += (e.clientY - pan.y) / mapView.ppu; pan.x = e.clientX; pan.y = e.clientY; mapDraw(); } }
+      document.getElementById('mapHint').textContent = `X ${wp[0].toFixed(1)}　Z ${wp[1].toFixed(1)}　｜　${mapHintText()}`;
+      const hit = !pan && !drag ? mapPick(mx, my, w, hgt) : null;
+      if (hit) { tip.style.display = 'block'; tip.style.left = mx + 14 + 'px'; tip.style.top = my + 12 + 'px'; tip.textContent = hit.text; } else tip.style.display = 'none';
+      cv.style.cursor = drag && drag.moved ? 'grabbing' : hit && hit.sel ? 'pointer' : 'default';
     };
     mapDraw();
   }
   const toScreen = (x, z, w, hgt) => [w / 2 + (x - mapView.cx) * mapView.ppu, hgt / 2 - (z - mapView.cz) * mapView.ppu];
   const toWorld = (sx, sy, w, hgt) => [mapView.cx + (sx - w / 2) / mapView.ppu, mapView.cz - (sy - hgt / 2) / mapView.ppu];
-  function mapHit(mx, my, w, hgt) {
+  /** 滑鼠底下最近的東西（9 個像素內）。sel 有值的才選得到、搬得動 */
+  function mapPick(mx, my, w, hgt) {
     const a = W.area(mapArea), L = state.layers; let best = 81, out = null;
-    const test = (x, z, text) => { const s = toScreen(x, z, w, hgt), d = (s[0] - mx) ** 2 + (s[1] - my) ** 2; if (d < best) { best = d; out = text; } };
-    if (L.portal) for (const p of a.portals) test(p.x, p.z, '傳送門　往 ' + ((W.area(p.targetMap) || {}).name || p.targetMap));
-    if (L.npc) for (const n of W.npcs) if (n.areaID === a.id) test(n.x, n.z, `NPC　${n.name}　（${n.x}, ${n.y}, ${n.z}）`);
-    if (L.spawn) for (const m of W.monsters) if (m.areaID === a.id && !state.hidden.has(m.id)) m.points.forEach((s, i) => test(s.x, s.z, `${m.name}　Lv ${m.lv}　第 ${i + 1} 個點　（${s.x}, ${s.y}, ${s.z}）`));
+    const test = (x, z, text, sel) => { const s = toScreen(x, z, w, hgt), d = (s[0] - mx) ** 2 + (s[1] - my) ** 2; if (d < best) { best = d; out = { text, sel }; } };
+    if (L.portal) for (const p of a.portals) test(p.x, p.z, '傳送門　往 ' + ((W.area(p.targetMap) || {}).name || p.targetMap), null);
+    if (L.spawn) for (const m of W.monsters) if (m.areaID === a.id && !state.hidden.has(m.id)) m.points.forEach((s, i) => test(s.x, s.z, `${m.name}　Lv ${m.lv}　第 ${i + 1} 個點　（${s.x}, ${s.y}, ${s.z}）`, { kind: 'spawn', id: m.id, i }));
+    if (L.npc) for (const n of W.npcs) if (n.areaID === a.id) test(n.x, n.z, `NPC　${n.name}　（${n.x}, ${n.y}, ${n.z}）`, { kind: 'npc', id: n.id });
     return out;
   }
   function mapDraw() {
@@ -291,6 +385,8 @@
       disc(c, 9, '#000'); disc(c, 7.5, '#7c8cf8'); disc(c, 3.5, '#000'); tag([c[0] + 12, c[1]], '往 ' + (t ? t.name : p.targetMap + '（不存在）'), t ? '#e4e5e9' : '#f06b6b');
     }
     if (L.names && L.spawn) for (const m of W.monsters) if (m.areaID === a.id && !state.hidden.has(m.id)) for (const s of m.points) { const c = S(s.x, s.z); tag([c[0] + 8, c[1]], m.name, monColor(m.index)); }
+    const sel = selected();
+    if (sel) { const c = S(sel.obj.x, sel.obj.z); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(c[0], c[1], 11, 0, 6.2832); g.stroke(); }
   }
 
   // ── 成長曲線 ──
@@ -407,5 +503,5 @@
   }
 
   WB.ui = { render, load };
-  if (typeof document !== 'undefined') { window.addEventListener('resize', () => { if (W && page === 'map') { render(); } }); document.addEventListener('DOMContentLoaded', render); }
+  if (typeof document !== 'undefined') { document.addEventListener('keydown', onKey); window.addEventListener('beforeunload', (e) => { if (session && session.dirtyFiles().length) { e.preventDefault(); e.returnValue = ''; } }); window.addEventListener('resize', () => { if (W && page === 'map') { render(); } }); document.addEventListener('DOMContentLoaded', render); }
 })(typeof module !== 'undefined' ? (global.WB = global.WB || {}) : (window.WB = window.WB || {}));

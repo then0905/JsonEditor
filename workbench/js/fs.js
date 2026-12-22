@@ -4,6 +4,9 @@
 // 介面一樣：list(資料夾) → 檔名陣列或 null；readText(檔案) → 文字或 null；readUrl(檔案) → 可以放進 <img> 的網址或 null
 (function (WB) {
   'use strict';
+  // 讀成文字時保留開頭的 BOM（存檔要原樣寫回去）
+  const decode = (buf) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(buf);
+
   function handleFS(root) {
     async function dir(path) {
       let d = root;
@@ -18,8 +21,16 @@
     return {
       name: root.name,
       list: async (p) => { try { const out = []; for await (const [n] of (await dir(p)).entries()) out.push(n); return out; } catch (e) { return null; } },
-      readText: async (p) => { try { return await (await file(p)).text(); } catch (e) { return null; } },
+      readText: async (p) => { try { return decode(await (await file(p)).arrayBuffer()); } catch (e) { return null; } },
       readUrl: async (p) => { try { return URL.createObjectURL(await file(p)); } catch (e) { return null; } },
+      /** 存檔前要一次「可以寫入」的許可（瀏覽器會跳出來問） */
+      ensureWrite: async () => { if (!root.requestPermission) return true; try { return (await root.requestPermission({ mode: 'readwrite' })) === 'granted'; } catch (e) { return false; } },
+      writeText: async (p, text) => {
+        const segs = p.split('/').filter(Boolean), name = segs.pop(); let d = root;
+        for (const seg of segs) d = await d.getDirectoryHandle(seg, { create: true });
+        const w = await (await d.getFileHandle(name, { create: true })).createWritable();
+        await w.write(new TextEncoder().encode(text)); await w.close();      // 文字開頭的 BOM 會原樣寫回去
+      },
     };
   }
 
@@ -35,7 +46,7 @@
           return out;
         } catch (e) { return null; }
       },
-      readText: async (p) => { try { const r = await fetch(b + p); return r.ok ? await r.text() : null; } catch (e) { return null; } },
+      readText: async (p) => { try { const r = await fetch(b + p); return r.ok ? decode(await r.arrayBuffer()) : null; } catch (e) { return null; } },
       readUrl: async (p) => { try { const r = await fetch(b + p, { method: 'HEAD' }); return r.ok ? b + p : null; } catch (e) { return null; } },
     };
   }

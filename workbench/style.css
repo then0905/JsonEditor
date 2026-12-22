@@ -58,3 +58,5 @@ canvas,svg{display:block}
 .welcome .pb{margin:18px 6px 0;font-size:14px;padding:11px 26px}
 .note{background:var(--card);border-radius:9px;padding:9px 12px;color:var(--mut);font-size:12px}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#33363f;border-radius:5px;border:2px solid var(--panel)}
+button:disabled,input:disabled{opacity:.45;cursor:default}
+.top .pb{padding:7px 18px}
