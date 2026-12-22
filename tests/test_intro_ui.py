@@ -50,7 +50,7 @@ def test_buttons_only_on_skill_shape():
     assert [t for t in _plugin_texts(ed) if t in mine] == mine
     assert not set(_plugin_texts(ed)) & set(_btn_texts(ed))      # 不跟新增／複製／刪除擠在同一排
     assert not ed._plugin_bar.isHidden() and "技能說明公式化" in ed._plugin_bar_label.text()
-    assert all(b.styleSheet() for b in ed._plugin_btns if b.text() in mine)   # 有自己的底色
+    assert not any(b.styleSheet() for b in ed._plugin_btns if b.text() in mine)   # 跟其他按鈕同一套樣式，不自帶底色
     ied = M.TableEditor("Item", _item_mgr(mgr.config_path))
     assert not set(_plugin_texts(ied)) & set(mine) and "技能說明公式化" not in ied._plugin_bar_label.text()
 

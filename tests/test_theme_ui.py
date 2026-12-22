@@ -1,4 +1,4 @@
-"""配色表（offscreen Qt）。
+"""配色表與按鈕樣式（offscreen Qt）。
 
 用法：  QT_QPA_PLATFORM=offscreen .venv/Scripts/python.exe tests/test_theme_ui.py
 """
@@ -14,9 +14,12 @@ from test_copy_rename_ui import Env, M, app  # noqa: E402
 
 NEW = {"bg": "#16171B", "panel": "#1D1E24", "card": "#24262D", "cardH": "#2A2C35",
        "accent": "#7C8CF8", "txt": "#E4E5E9", "txt2": "#8A8E99", "txt3": "#6F7380",
-       "green": "#10B981", "yellow": "#EAB308", "red": "#EF4444"}
+       "green": "#10B981", "yellow": "#EAB308", "red": "#EF4444",
+       "sidebar": "#1B1C21", "input": "#16171B", "code": "#16171B",
+       "border": "#30333B", "borderH": "#3D414B", "txtAcc": "#AEB8FB"}
 OLD_HEX = ["#0F0F1A", "#14141F", "#17172A", "#1E1E32", "#252540", "#1C1C30", "#12121F",
-           "#2A2A40", "#3A3A54", "#6366F1", "#5558E0", "#0ea371", "#8B5CF6"]
+           "#2A2A40", "#3A3A54", "#6366F1", "#5558E0", "#0ea371", "#8B5CF6",
+           "#F0F0F5", "#8B8BA3", "#5A5A72", "#A5B4FC"]
 
 
 def test_palette_values():
@@ -31,6 +34,9 @@ def test_no_old_hex_left_in_main():
     src = re.sub(r"_CAT = \[.*?\n\]", "", src, flags=re.S)
     left = [h for h in OLD_HEX if h.lower() in src.lower()]
     assert not left, left
+    # 舊主色的 rgba() 寫法
+    for rgb in ("99,102,241", "99, 102, 241"):
+        assert rgb not in src, rgb
     print("  PASS  test_no_old_hex_left_in_main")
 
 
@@ -50,6 +56,49 @@ def test_text_and_status_readable_on_card():
         assert _contrast(M._C[k], M._C["card"]) >= 4.0, (k, _contrast(M._C[k], M._C["card"]))
     assert _contrast(M._C["txt3"], M._C["card"]) >= 3.0
     print("  PASS  test_text_and_status_readable_on_card")
+
+
+def test_only_primary_role_is_filled():
+    qss = M.APP_QSS
+    def block(role):
+        m = re.search(r'QPushButton\[role="%s"\]\s*\{\{?(.*?)\}' % role, qss, re.S)
+        assert m, role
+        return m.group(1)
+    assert M._C["accent"].lower() in block("primary").lower()
+    for role in ("success", "ghost", "danger"):
+        b = block(role).lower()
+        assert "background: transparent" in b or "background:transparent" in b, (role, b)
+    print("  PASS  test_only_primary_role_is_filled")
+
+
+def test_plugin_button_color_does_not_fill_background():
+    import plugin_host, tempfile
+    from test_plugin_ui import _plugin
+    base = tempfile.mkdtemp()
+    _plugin(base, "theme_btn_plugin",
+            "def register(api):\n    api.add_action('按我', lambda: None, color='#2563EB')\n")
+    h = plugin_host.PluginHost([base]); h.load()
+    old = plugin_host._HOST; plugin_host.set_host(h)
+    try:
+        ed = Env().editor()
+        btns = [b for b in ed._plugin_btns if b.text() == "按我"]
+        assert len(btns) == 1
+        assert "background" not in btns[0].styleSheet().lower(), btns[0].styleSheet()
+        assert btns[0].property("role") in ("", "ghost", None)
+    finally:
+        plugin_host.set_host(old)
+    print("  PASS  test_plugin_button_color_does_not_fill_background")
+
+
+def test_no_white_text_on_accent():
+    src = open(M.__file__, encoding="utf-8").read()
+    # 先把 {_C['x']} 換成 @x，剩下的大括號才是樣式區塊
+    src = re.sub(r"""\{_C\[["'](\w+)["']\]\}""", r"@\1", src)
+    bg = re.compile(r"background(?:-color)?\s*:\s*@accent\b")
+    white = re.compile(r"(?<![\w-])(?:selection-)?color\s*:\s*(?:white\b|#fff(?:fff)?\b)", re.I)
+    bad = [b for b in re.findall(r"\{[^{}]*\}", src) if bg.search(b) and white.search(b)]
+    assert not bad, bad
+    print("  PASS  test_no_white_text_on_accent")
 
 
 if __name__ == "__main__":

@@ -328,7 +328,7 @@ QComboBox QAbstractItemView {{
     border: 1px solid {_C['borderH']};
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
-    selection-color: #FFFFFF;
+    selection-color: {_C_ON_ACCENT};
     outline: none;
     padding: 2px;
 }}
@@ -344,7 +344,7 @@ QComboBox QAbstractItemView::item:hover {{
 }}
 QComboBox QAbstractItemView::item:selected {{
     background-color: {_C['accent']};
-    color: #FFFFFF;
+    color: {_C_ON_ACCENT};
 }}
 QCheckBox::indicator {{
     width: 15px; height: 15px;
@@ -359,9 +359,9 @@ QCheckBox::indicator:checked {{
 
 /* ── Buttons ── */
 QPushButton {{
-    background: {_C['card']};
+    background: transparent;
     border: 1px solid {_C['border']};
-    border-radius: 7px;
+    border-radius: 8px;
     padding: 6px 14px;
     color: {_C['txt2']};
     font-weight: 500;
@@ -374,37 +374,41 @@ QPushButton:hover {{
 QPushButton:pressed {{ background: rgba(124,140,248,0.15); }}
 QPushButton[role="primary"] {{
     background: {_C['accent']};
-    border-color: {_C['accent']};
-    color: white;
+    border: none;
+    color: {_C_ON_ACCENT};
     font-weight: 600;
 }}
-QPushButton[role="primary"]:hover {{ background: #8E9CFA; border-color: #8E9CFA; }}
+QPushButton[role="primary"]:hover {{ background: #8E9CFA; color: {_C_ON_ACCENT}; }}
 QPushButton[role="danger"] {{
-    color: {_C['red']};
-    border-color: rgba(239,68,68,0.35);
     background: transparent;
+    border: 1px solid {_C['border']};
+    color: {_C['red']};
 }}
 QPushButton[role="danger"]:hover {{
-    background: rgba(239,68,68,0.12);
-    border-color: {_C['red']};
+    background: {_C['cardH']};
+    border-color: {_C['borderH']};
     color: {_C['red']};
 }}
 QPushButton[role="success"] {{
-    background: {_C['green']};
-    border-color: {_C['green']};
-    color: white;
+    background: transparent;
+    border: 1px solid {_C['border']};
+    color: {_C['txtAcc']};
     font-weight: 600;
 }}
-QPushButton[role="success"]:hover {{ background: {_C['green']}; }}
+QPushButton[role="success"]:hover {{
+    background: {_C['cardH']};
+    border-color: {_C['borderH']};
+    color: {_C['txtAcc']};
+}}
 QPushButton[role="ghost"] {{
     background: transparent;
-    border: none;
+    border: 1px solid {_C['border']};
     color: {_C['txt2']};
     padding: 4px 10px;
-    border-radius: 6px;
 }}
 QPushButton[role="ghost"]:hover {{
-    background: rgba(255,255,255,0.06);
+    background: {_C['cardH']};
+    border-color: {_C['borderH']};
     color: {_C['txt']};
 }}
 
@@ -512,7 +516,7 @@ def _ti_icon(name: str, color: str = None, px: int = 18) -> QIcon:
     _ti_cache[key] = ic
     return ic
 
-_ROLE_ICON_COLOR = {"success": "#10B981", "danger": "#EF4444", "primary": _C_ON_ACCENT}
+_ROLE_ICON_COLOR = {"success": _C["txtAcc"], "danger": "#EF4444", "primary": _C_ON_ACCENT}
 
 def _mk_btn(text: str, role: str = "", icon: str = None,
             icon_color: str = None) -> QPushButton:
@@ -644,7 +648,7 @@ _POPUP_QSS = (
     f"}}"
     f"QListView::item:selected {{"
     f"  background-color: {_C['accent']};"
-    f"  color: #FFFFFF;"
+    f"  color: {_C_ON_ACCENT};"
     f"}}"
 )
 
@@ -3007,7 +3011,7 @@ class FillRuleDialog(QDialog):
         mode_row = QHBoxLayout(); mode_row.setSpacing(6)
         seg = (f"QPushButton{{background:{_C['card']}; border:1px solid {_C['border']}; color:{_C['txt2']};"
                f" border-radius:6px; padding:4px 12px;}}"
-               f"QPushButton:checked{{background:{_C['accent']}; border-color:{_C['accent']}; color:white;}}")
+               f"QPushButton:checked{{background:{_C['accent']}; border-color:{_C['accent']}; color:{_C_ON_ACCENT};}}")
         self._mode = "create"
         self._mode_create = QPushButton("建立還缺的"); self._mode_update = QPushButton("更新已存在的")
         for b in (self._mode_create, self._mode_update):
@@ -5385,7 +5389,7 @@ class TableEditor(QWidget):
         return False
 
     def _build_plugin_bar(self) -> QWidget:
-        """擴充列：插件主機問各擴充「這張表要不要掛按鈕」，有就獨立一列顯示（擴充名稱＋上色按鈕），
+        """擴充列：插件主機問各擴充「這張表要不要掛按鈕」，有就獨立一列顯示（擴充名稱＋按鈕），
         不跟新增／複製／刪除擠在同一排。編輯器本身不認得任何擴充。"""
         bar = QWidget()
         bar.setObjectName("plugin-bar")
@@ -5402,15 +5406,10 @@ class TableEditor(QWidget):
         for name, acts in plugin_host.get_host().action_groups_for(self):
             names.append(name)
             for text, icon, tip, color, slot in acts:
-                b = _mk_btn(text, "" if color else "ghost", icon=icon, icon_color="white" if color else None)
+                b = _mk_btn(text, "ghost", icon=icon, icon_color=color or None)
                 b.setFixedHeight(34)
                 b.setToolTip(tip)
                 b.setCursor(Qt.PointingHandCursor)
-                if color:
-                    b.setStyleSheet(
-                        f"QPushButton{{background:{color}; color:white; border:1px solid {color};"
-                        f" border-radius:6px; padding:0 14px; font-weight:600; font-size:13px;}}"
-                        f"QPushButton:hover{{border:1px solid white;}}")
                 b.clicked.connect(lambda _=False, f=slot: f())
                 lo.addWidget(b)
                 self._plugin_btns.append(b)
@@ -7308,7 +7307,7 @@ class App(QMainWindow):
         for text, role, slot in [
             ("📂  開啟",   "",        self.load_file),
             ("+ 新建",    "",        self._new_file),
-            ("💾  儲存",  "success", self.save_file),
+            ("💾  儲存",  "primary", self.save_file),
             ("📤  匯出 Excel", "",  self._export_to_excel),
         ]:
             b = _mk_btn(text, role)

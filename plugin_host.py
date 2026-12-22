@@ -81,7 +81,7 @@ class PluginAPI:
                    icon: str = "", tip: str = "", color: str = "") -> None:
         """加一個按鈕（放在項目清單上方的「擴充列」，同一個擴充的按鈕排在一起、前面標擴充名稱）。
         run(editor) 按下時呼叫；when(editor) 回傳 True 的表才顯示（省略＝每張表都顯示）；
-        color 是按鈕底色（例 "#2563EB"，省略＝一般按鈕）。"""
+        color 是圖示顏色（例 "#2563EB"，省略＝預設色）。"""
         self._actions.append(_Action(self._info.id, text, run, when, icon, tip, color))
 
     def on_cell_changed(self, fn: Callable) -> None:
