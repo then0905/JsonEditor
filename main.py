@@ -834,8 +834,8 @@ class ItemCardDelegate(QStyledItemDelegate):
 # ── SubTableModel ─────────────────────────────────────────────────────────────
 
 _DIRTY_BG = QColor(234, 179, 8, 30)
-_ROW_EVEN = QColor(0x17, 0x17, 0x2A)
-_ROW_ODD  = QColor(0x1E, 0x1E, 0x32)
+_ROW_EVEN = QColor(_C['panel'])
+_ROW_ODD  = QColor(_C['card'])
 
 
 class SubTableModel(QAbstractTableModel):

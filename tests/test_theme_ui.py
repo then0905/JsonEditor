@@ -42,6 +42,21 @@ def test_no_old_hex_left_in_main():
     print("  PASS  test_no_old_hex_left_in_main")
 
 
+def test_no_old_palette_in_qcolor_literals():
+    """舊配色也不能用數值寫法：0x17172A、(0x17, 0x17, 0x2A)、(23, 23, 42)。"""
+    src = open(M.__file__, encoding="utf-8").read()
+    src = re.sub(r"_CAT = \[.*?\n\]", "", src, flags=re.S)
+    left = []
+    for h in OLD_HEX + ["#1A1A2E", "#16213E", "#12121C"]:
+        rgb = [int(h[i:i + 2], 16) for i in (1, 3, 5)]
+        forms = [r"0x%s\b" % h[1:],
+                 r"\b0x%02X\s*,\s*0x%02X\s*,\s*0x%02X\b" % tuple(rgb),
+                 r"(?<![\w.])%d\s*,\s*%d\s*,\s*%d(?![\w.])" % tuple(rgb)]
+        left += [(h, f) for f in forms if re.search(f, src, re.I)]
+    assert not left, left
+    print("  PASS  test_no_old_palette_in_qcolor_literals")
+
+
 def _lum(hex_):
     r, g, b = (int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5))
     f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
