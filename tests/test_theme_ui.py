@@ -126,6 +126,65 @@ def test_accent_selection_has_selection_color():
     print("  PASS  test_accent_selection_has_selection_color")
 
 
+def test_separators_are_invisible_spacers():
+    for f in (M._hsep(), M._vsep()):
+        assert "transparent" in f.styleSheet()
+    print("  PASS  test_separators_are_invisible_spacers")
+
+
+def test_panel_dividers_removed():
+    src = open(M.__file__, encoding="utf-8").read()
+    n = len(re.findall(r"border-(?:top|bottom|left|right):\s*1px solid", src))
+    assert n <= 6, n        # 只留：輸入框聚焦底線、表頭底線、選單分隔線這類
+    print("  PASS  test_panel_dividers_removed")
+
+
+def test_no_divider_pixels_between_form_rows():
+    ed = Env().editor()
+    ed.resize(1200, 800); ed.show()
+    ed.current_cls_val = M._ALL_GROUPS
+    ed._load_cls_list(); ed._load_item_list(); ed._load_editor(0)
+    for _ in range(20): app.processEvents()
+    img = ed._field_panel.grab().toImage()
+    border = M._C["border"].lower()
+    x = img.width() // 2
+    hits = [y for y in range(img.height()) if img.pixelColor(x, y).name().lower() == border]
+    assert not hits, hits[:10]
+    print("  PASS  test_no_divider_pixels_between_form_rows")
+
+
+def test_container_styles_do_not_override_widgets():
+    """外層容器不帶選擇器的底色會蓋掉 APP_QSS：實際開主視窗看按鈕與輸入框的像素。"""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QPushButton
+    from json_data_manager import JsonDataManager
+    env = Env()
+    cwd, qss = os.getcwd(), app.styleSheet()
+    os.chdir(env.tmp)                               # App 的 config.json 寫在暫存資料夾
+    app.setStyleSheet(M.APP_QSS)
+    try:
+        win = M.App(); win.resize(1400, 850)
+        mgr = JsonDataManager(shared=win._shared)
+        mgr.load_json(env.item); mgr.config.update(env.mgr.config)
+        win._add_document(mgr); win.show()
+        win._ensure_editor(0)
+        ed = next(iter(win._editors.values()))
+        ed.current_cls_val = M._ALL_GROUPS
+        ed._load_cls_list(); ed._load_item_list(); ed._load_editor(0)
+        for _ in range(20): app.processEvents()
+        img = win.grab().toImage()
+        def color(w, x, y):
+            return img.pixelColor(w.mapTo(win, QPoint(x, y))).name().upper()
+        save = [b for b in win.findChildren(QPushButton) if b.property("role") == "primary" and b.isVisible()][0]
+        assert color(save, 6, save.height() // 2) == M._C["accent"].upper()
+        box = ed._field_panel._widgets["Lv"]
+        assert color(box, box.width() - 20, box.height() // 2) == M._C["input"].upper()
+        win.close()
+    finally:
+        os.chdir(cwd); app.setStyleSheet(qss)
+    print("  PASS  test_container_styles_do_not_override_widgets")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

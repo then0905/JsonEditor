@@ -23,7 +23,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QAction, QColor, QKeySequence, QFont, QBrush,
-    QPainter, QPen, QLinearGradient, QPainterPath,
+    QPainter, QPen, QPainterPath,
     QIcon, QPixmap, QFontDatabase, QCursor,
     QSyntaxHighlighter, QTextCharFormat,
 )
@@ -108,8 +108,8 @@ APP_QSS = f"""
 QMainWindow, QDialog {{ background: {_C['bg']}; }}
 QWidget {{ background: transparent; }}
 
-QSplitter::handle:horizontal {{ background: {_C['border']}; width: 1px; }}
-QSplitter::handle:vertical   {{ background: {_C['border']}; height: 1px; }}
+QSplitter::handle:horizontal {{ background: transparent; width: 10px; }}
+QSplitter::handle:vertical   {{ background: transparent; height: 10px; }}
 
 /* ── Outer tab bar (table switcher) ── */
 QTabWidget#main-tabs::pane {{
@@ -118,7 +118,6 @@ QTabWidget#main-tabs::pane {{
 }}
 QTabWidget#main-tabs > QTabBar {{
     background: {_C['sidebar']};
-    border-bottom: 1px solid {_C['border']};
 }}
 QTabWidget#main-tabs > QTabBar::tab {{
     background: transparent;
@@ -165,7 +164,6 @@ QTabWidget#sub-tabs::pane {{
 }}
 QTabWidget#sub-tabs > QTabBar {{
     background: {_C['panel']};
-    border-bottom: 1px solid {_C['border']};
 }}
 QTabWidget#sub-tabs > QTabBar::tab {{
     background: transparent;
@@ -218,8 +216,8 @@ QListWidget#card-list::item {{
 /* ── Inputs ── */
 QLineEdit {{
     background: {_C['input']};
-    border: 1px solid {_C['border']};
-    border-radius: 7px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     padding: 7px 10px;
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
@@ -232,8 +230,8 @@ QLineEdit[invalid="true"] {{
 }}
 QTextEdit {{
     background: {_C['input']};
-    border: 1px solid {_C['border']};
-    border-radius: 7px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     padding: 6px 10px;
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
@@ -242,13 +240,13 @@ QTextEdit {{
 QTextEdit:focus {{ border-color: {_C['accent']}; }}
 QTextEdit#ref-text-box {{
     color: #FFFFFF; font-size: 13px; font-weight: 700;
-    background: {_C['code']}; border-radius: 4px;
+    background: {_C['code']}; border-radius: 9px;
 }}
 QTextEdit#ref-text-box[readOnly="true"] {{ color: {_C['txt2']}; font-weight: 500; }}
 QPlainTextEdit {{
     background: {_C['input']};
-    border: 1px solid {_C['border']};
-    border-radius: 7px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     padding: 6px 10px;
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
@@ -257,8 +255,8 @@ QPlainTextEdit {{
 QPlainTextEdit:focus {{ border-color: {_C['accent']}; }}
 QSpinBox {{
     background: {_C['input']};
-    border: 1px solid {_C['border']};
-    border-radius: 7px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     padding: 4px 6px;
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
@@ -303,17 +301,16 @@ QComboBox QLineEdit {{
 }}
 QTextEdit#code-view {{
     background: {_C['code']};
-    border: 1px solid {_C['border']};
     font-family: "Consolas", monospace;
     font-size: 11px;
     color: {_C['txt2']};
-    border-radius: 8px;
+    border-radius: 9px;
     padding: 10px 12px;
 }}
 QComboBox {{
     background: {_C['input']};
-    border: 1px solid {_C['border']};
-    border-radius: 7px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     padding: 6px 10px;
     color: {_C['txt']};
 }}
@@ -419,7 +416,6 @@ QPushButton[role="ghost"]:hover {{
 /* ── Table ── */
 QTableView {{
     background: {_C['panel']};
-    gridline-color: {_C['border']};
     border: none; outline: none;
     selection-background-color: rgba(124,140,248,0.2);
     color: {_C['txt']};
@@ -430,7 +426,6 @@ QHeaderView::section {{
     color: {_C['txt2']};
     padding: 5px 8px;
     border: none;
-    border-right: 1px solid {_C['border']};
     border-bottom: 1px solid {_C['border']};
     font-size: 11px;
     font-weight: 600;
@@ -533,18 +528,16 @@ def _mk_btn(text: str, role: str = "", icon: str = None,
 
 
 def _hsep() -> QFrame:
-    f = QFrame()
-    f.setFrameShape(QFrame.HLine)
-    f.setFixedHeight(1)
-    f.setStyleSheet(f"background: {_C['border']}; border: none;")
+    f = QFrame()                    # 不畫線，只留空隙
+    f.setFixedHeight(8)
+    f.setStyleSheet("background: transparent; border: none;")
     return f
 
 
 def _vsep() -> QFrame:
-    f = QFrame()
-    f.setFrameShape(QFrame.VLine)
-    f.setFixedWidth(1)
-    f.setStyleSheet(f"background: {_C['border']}; border: none;")
+    f = QFrame()                    # 不畫線，只留空隙
+    f.setFixedWidth(8)
+    f.setStyleSheet("background: transparent; border: none;")
     return f
 
 
@@ -766,7 +759,6 @@ class ItemCardDelegate(QStyledItemDelegate):
         cat_val  = index.data(self.R_CAT) or ""
         cat      = _cat_for(cat_val) if cat_val else _CAT[0]
         cat_qc   = QColor(cat["color"])
-        cat_bg   = QColor(cat["r"], cat["g"], cat["b"], 38)   # ~15% opacity
 
         selected = bool(option.state & QStyle.State_Selected)
         hovered  = bool(option.state & QStyle.State_MouseOver)
@@ -781,29 +773,17 @@ class ItemCardDelegate(QStyledItemDelegate):
         )
 
         # ── Card background ──
-        if selected:
-            grad = QLinearGradient(card.left(), 0, card.right(), 0)
-            grad.setColorAt(0.0, cat_bg)
-            grad.setColorAt(0.4, QColor(_C["card"]))
-            painter.setBrush(QBrush(grad))
-            border_c = QColor(cat["r"], cat["g"], cat["b"], 90)
-        elif hovered:
-            painter.setBrush(QBrush(QColor(_C["cardH"])))
-            border_c = QColor(_C["borderH"])
-        else:
-            painter.setBrush(QBrush(QColor(_C["card"])))
-            border_c = QColor(_C["border"])
-
-        painter.setPen(QPen(border_c, 1))
+        painter.setBrush(QBrush(QColor(_C["cardH" if selected or hovered else "card"])))
+        painter.setPen(Qt.NoPen)
         painter.drawRoundedRect(card, 10, 10)
 
-        # ── Left color strip (clipped to card shape) ──
+        # ── Left color strip (clipped to card shape)：選取時換成主色 ──
         clip = QPainterPath()
         clip.addRoundedRect(card, 10, 10)
         painter.setClipPath(clip)
         painter.fillRect(
-            QRectF(card.left(), card.top(), self.STRIP_W, card.height()),
-            cat_qc
+            QRectF(card.left(), card.top(), 3 if selected else self.STRIP_W, card.height()),
+            QColor(_C["accent"]) if selected else cat_qc
         )
         painter.setClipping(False)
 
@@ -1616,11 +1596,10 @@ class FieldEditorWidget(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setStyleSheet("background: transparent; border: none;")
+        scroll.setStyleSheet("QScrollArea{border:none; background:transparent;}")
         self._scroll = scroll
 
         self._content = QWidget()
-        self._content.setStyleSheet(f"background: {_C['panel']};")
         self._form_lo = QVBoxLayout(self._content)
         self._form_lo.setContentsMargins(0, 4, 0, 12)
         self._form_lo.setSpacing(0)
@@ -1682,7 +1661,6 @@ class FieldEditorWidget(QWidget):
                 for s in self._img_path_segments
             )
             prev_card = QWidget()
-            prev_card.setStyleSheet(f"background:{_C['panel']};")
             pclo = QVBoxLayout(prev_card)
             pclo.setContentsMargins(14, 10, 14, 6); pclo.setSpacing(4)
             lbl_img = QLabel(f"● IMAGE  [{_seg_desc}]")
@@ -1700,7 +1678,7 @@ class FieldEditorWidget(QWidget):
             pclo.addWidget(lbl_img)
             pclo.addWidget(self._img_preview_label)
             sep_img = QFrame(); sep_img.setFixedHeight(1)
-            sep_img.setStyleSheet(f"background:{_C['border']}; border:none;")
+            sep_img.setStyleSheet("background: transparent; border: none;")
             self._form_lo.addWidget(prev_card)
             self._form_lo.addWidget(sep_img)
 
@@ -1711,7 +1689,6 @@ class FieldEditorWidget(QWidget):
 
             # ── Field group ──
             grp = QWidget()
-            grp.setStyleSheet(f"background: {_C['panel']};")
             glo = QVBoxLayout(grp)
             glo.setContentsMargins(14, 8, 14, 4)
             glo.setSpacing(4)
@@ -1820,7 +1797,7 @@ class FieldEditorWidget(QWidget):
                                             "cap": cap, "scroll": sscroll,
                                             "ctx": sug_ctx, "chips": w}
                     sep = QFrame(); sep.setFixedHeight(1)
-                    sep.setStyleSheet(f"background: {_C['border']}; border: none;")
+                    sep.setStyleSheet("background: transparent; border: none;")
                     self._form_lo.addWidget(grp)
                     self._form_lo.addWidget(sep)
                     self._grp_widgets[col] = (grp, sep)
@@ -1861,7 +1838,7 @@ class FieldEditorWidget(QWidget):
                 glo.addWidget(shared_lbl)
                 self._widgets[col] = w
                 sep = QFrame(); sep.setFixedHeight(1)
-                sep.setStyleSheet(f"background: {_C['border']}; border: none;")
+                sep.setStyleSheet("background: transparent; border: none;")
                 self._form_lo.addWidget(grp)   # must parent grp or GC kills the child widgets
                 self._form_lo.addWidget(sep)
                 self._grp_widgets[col] = (grp, sep)
@@ -1891,7 +1868,7 @@ class FieldEditorWidget(QWidget):
             # Thin separator line below each field
             sep = QFrame()
             sep.setFixedHeight(1)
-            sep.setStyleSheet(f"background: {_C['border']}; border: none;")
+            sep.setStyleSheet("background: transparent; border: none;")
             self._form_lo.addWidget(grp)
             self._form_lo.addWidget(sep)
             self._grp_widgets[col] = (grp, sep)
@@ -2331,6 +2308,7 @@ class SubTablePanel(QWidget):
         self._view.horizontalHeader().setStretchLastSection(True)
         self._view.verticalHeader().setDefaultSectionSize(28)
         self._view.verticalHeader().hide()
+        self._view.setShowGrid(False)
         self._view.setContextMenuPolicy(Qt.CustomContextMenu)
         self._view.customContextMenuRequested.connect(self._ctx_menu)
         self._view.keyPressEvent = self._key_press
@@ -3669,20 +3647,22 @@ class TableEditor(QWidget):
 
     def _setup_ui(self):
         root = QHBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
+        root.setContentsMargins(10, 10, 10, 10)
+        root.setSpacing(10)
 
         # ══ LEFT SIDEBAR — classification groups (200px) ══════════════════════
         left = QWidget()
         left.setFixedWidth(200)
-        left.setStyleSheet(f"background: {_C['sidebar']};")
+        left.setObjectName("panel-left")
+        left.setStyleSheet(
+            f"QWidget#panel-left {{ background:{_C['panel']}; border-radius:12px; }}")
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
         lv.setSpacing(0)
 
         lv.addWidget(_sec_lbl(f"Groups · {self.cls_key}"))
 
-        _clsf_wrap = QWidget(); _clsf_wrap.setStyleSheet("background:transparent;")
+        _clsf_wrap = QWidget()
         _cfl = QHBoxLayout(_clsf_wrap); _cfl.setContentsMargins(8, 0, 8, 6); _cfl.setSpacing(0)
         self._cls_filter = QLineEdit()
         self._cls_filter.setPlaceholderText("篩選分類…")
@@ -3713,21 +3693,19 @@ class TableEditor(QWidget):
         lv.addLayout(cls_btns)
 
         root.addWidget(left)
-        root.addWidget(_vsep())
 
         # ══ MIDDLE — search + card list (flex) ════════════════════════════════
         mid = QWidget()
         mid.setMinimumWidth(240)
-        mid.setStyleSheet(f"background: {_C['bg']};")
+        mid.setObjectName("panel-mid")
+        mid.setStyleSheet(
+            f"QWidget#panel-mid {{ background:{_C['panel']}; border-radius:12px; }}")
         mv = QVBoxLayout(mid)
         mv.setContentsMargins(0, 0, 0, 0)
         mv.setSpacing(0)
 
         # Search + action bar
         action_bar = QWidget()
-        action_bar.setStyleSheet(
-            f"background: {_C['sidebar']}; border-bottom: 1px solid {_C['border']};"
-        )
         action_bar.setFixedHeight(50)
         alo = QHBoxLayout(action_bar)
         alo.setContentsMargins(10, 0, 10, 0)
@@ -3779,12 +3757,10 @@ class TableEditor(QWidget):
         self._action_bar = action_bar
         action_bar.installEventFilter(self)
 
-        items_page = QWidget(); items_page.setStyleSheet("background:transparent;")
+        items_page = QWidget()
         ipv = QVBoxLayout(items_page); ipv.setContentsMargins(0, 0, 0, 0); ipv.setSpacing(0)
         ipv.addWidget(action_bar)
         self._action_row2 = QWidget()
-        self._action_row2.setStyleSheet(
-            f"background: {_C['sidebar']}; border-bottom: 1px solid {_C['border']};")
         self._action_row2.setFixedHeight(44)
         self._row2_lo = QHBoxLayout(self._action_row2)
         self._row2_lo.setContentsMargins(10, 0, 10, 0)
@@ -3820,6 +3796,7 @@ class TableEditor(QWidget):
         # 項目 / 比較 tabs, with a float-out corner button
         self._mid_tabs = QTabWidget()
         self._mid_tabs.setDocumentMode(True)
+        self._mid_tabs.tabBar().setDrawBase(False)
         self._mid_tabs.addTab(items_page, "項目")
         self._compare_view = CompareView(self)
         self._mid_tabs.addTab(self._compare_view, "比較")
@@ -3836,18 +3813,17 @@ class TableEditor(QWidget):
         # ══ RIGHT — field editor + JSON preview + sub-tables ══════════════════
         right = QWidget()
         right.setMinimumWidth(320)
-        right.setStyleSheet(f"background: {_C['panel']};")
+        right.setObjectName("panel-right")
+        right.setStyleSheet(
+            f"QWidget#panel-right {{ background:{_C['panel']}; border-radius:12px; }}")
         self._right_panel = right
         rv = QVBoxLayout(right)
-        rv.setContentsMargins(0, 0, 0, 0)
+        rv.setContentsMargins(0, 0, 0, 12)      # 底部留出圓角，子表不會把它蓋成直角
         rv.setSpacing(0)
 
         # Panel header (item ID) + ⊞ 欄位 button
         _ph_widget = QWidget()
         _ph_widget.setFixedHeight(44)
-        _ph_widget.setStyleSheet(
-            f"background: {_C['panel']}; border-bottom: 1px solid {_C['border']};"
-        )
         _ph_lo = QHBoxLayout(_ph_widget)
         _ph_lo.setContentsMargins(14, 0, 8, 0)
         _ph_lo.setSpacing(6)
@@ -3868,18 +3844,15 @@ class TableEditor(QWidget):
 
         # Right splitter: field editor (top) / sub-tables (bottom)
         rsplit = QSplitter(Qt.Vertical)
-        rsplit.setHandleWidth(2)
-        rsplit.setStyleSheet(f"QSplitter::handle:vertical {{ background: {_C['border']}; }}")
+        rsplit.setHandleWidth(10)
 
         # ── Field + JSON area ──
         field_area = QWidget()
-        field_area.setStyleSheet(f"background: {_C['panel']};")
         fv = QVBoxLayout(field_area)
         fv.setContentsMargins(0, 0, 0, 0)
         fv.setSpacing(0)
 
         self._field_container = QWidget()
-        self._field_container.setStyleSheet(f"background: {_C['panel']};")
         fclo = QVBoxLayout(self._field_container)
         fclo.setContentsMargins(0, 0, 0, 0)
         fv.addWidget(self._field_container, 1)
@@ -3887,8 +3860,7 @@ class TableEditor(QWidget):
         # JSON Preview (collapsible)
         self._json_toggle = QPushButton("▶  JSON PREVIEW")
         self._json_toggle.setStyleSheet(
-            f"QPushButton {{ background:{_C['sidebar']}; border:none; "
-            f"border-top:1px solid {_C['border']}; border-bottom:1px solid {_C['border']}; "
+            f"QPushButton {{ background:transparent; border:none; "
             f"color:{_C['txt3']}; font-size:10px; font-weight:600; letter-spacing:1px; "
             f"text-align:left; padding:7px 14px; }}"
             f"QPushButton:hover {{ background:{_C['cardH']}; color:{_C['txt2']}; }}"
@@ -3905,7 +3877,6 @@ class TableEditor(QWidget):
 
         # ── Sub-tables area ──
         sub_area = QWidget()
-        sub_area.setStyleSheet(f"background: {_C['panel']};")
         sv = QVBoxLayout(sub_area)
         sv.setContentsMargins(0, 0, 0, 0)
         sv.setSpacing(0)
@@ -3913,9 +3884,6 @@ class TableEditor(QWidget):
         sub_hdr = QWidget()
         self._sub_hdr = sub_hdr
         sub_hdr.setFixedHeight(40)
-        sub_hdr.setStyleSheet(
-            f"background:{_C['sidebar']}; border-top:1px solid {_C['border']}; border-bottom:1px solid {_C['border']};"
-        )
         sh = QHBoxLayout(sub_hdr)
         sh.setContentsMargins(12, 0, 8, 0)
         sh.setSpacing(4)
@@ -3972,6 +3940,7 @@ class TableEditor(QWidget):
         self._sub_tabs = QTabWidget()
         self._sub_tabs.setObjectName("sub-tabs")
         self._sub_tabs.setDocumentMode(True)
+        self._sub_tabs.tabBar().setDrawBase(False)
         self._sub_tabs.currentChanged.connect(self._sync_sub_picker)
         sv.addWidget(self._sub_tabs, 1)
         self._multi_sub_lbl = QLabel("多選時不編輯子表")
@@ -3990,11 +3959,7 @@ class TableEditor(QWidget):
         # Draggable divider: middle list ↔ right panel (field editor + sub-tables)
         mid_right_split = QSplitter(Qt.Horizontal)
         mid_right_split.setObjectName("mid-right-split")
-        mid_right_split.setStyleSheet(
-            f"QSplitter#mid-right-split::handle:horizontal "
-            f"{{ background: {_C['border']}; width: 4px; }}"
-        )
-        mid_right_split.setHandleWidth(4)
+        mid_right_split.setHandleWidth(10)
         mid_right_split.setChildrenCollapsible(False)
         mid_right_split.addWidget(mid)
         mid_right_split.addWidget(right)
@@ -5397,7 +5362,7 @@ class TableEditor(QWidget):
         不跟新增／複製／刪除擠在同一排。編輯器本身不認得任何擴充。"""
         bar = QWidget()
         bar.setObjectName("plugin-bar")
-        bar.setStyleSheet(f"QWidget#plugin-bar{{background:{_C['panel']}; border-bottom:1px solid {_C['border']};}}")
+        bar.setStyleSheet(f"QWidget#plugin-bar{{background:{_C['panel']};}}")
         lo = QHBoxLayout(bar)
         lo.setContentsMargins(10, 6, 10, 6)
         lo.setSpacing(8)
@@ -5667,7 +5632,7 @@ class WelcomeWidget(QWidget):
             lo.addSpacing(20)
             sep = QFrame()
             sep.setFixedHeight(1)
-            sep.setStyleSheet(f"background:{_C['border']}; border:none;")
+            sep.setStyleSheet("background: transparent; border: none;")
             lo.addWidget(sep)
             lo.addSpacing(12)
 
@@ -6675,7 +6640,7 @@ class ValidationRulesDialog(QDialog):
 
         # ── left: rule list ──
         left = QWidget(); left.setFixedWidth(250)
-        left.setStyleSheet(f"background:{_C['sidebar']}; border-right:1px solid {_C['border']};")
+        left.setStyleSheet(f"background:{_C['sidebar']};")
         llo = QVBoxLayout(left); llo.setContentsMargins(10, 10, 10, 10); llo.setSpacing(8)
         self._list = QListWidget()
         self._list.setStyleSheet(
@@ -6841,7 +6806,7 @@ class ValidationRulesDialog(QDialog):
 
         # ── bottom bar ──
         bb = QWidget(); bb.setStyleSheet(
-            f"background:{_C['sidebar']}; border-top:1px solid {_C['border']};")
+            f"background:{_C['sidebar']};")
         bl = QHBoxLayout(bb); bl.setContentsMargins(16, 10, 16, 10)
         bl.addStretch(1)
         b_cancel = _mk_btn("取消"); b_cancel.setFixedHeight(32)
@@ -7267,7 +7232,8 @@ class App(QMainWindow):
 
     def _setup_content(self):
         central = QWidget()
-        central.setStyleSheet(f"background:{_C['bg']};")
+        central.setObjectName("app-central")    # 要帶選擇器：不然底色會蓋掉裡面所有按鈕、輸入框
+        central.setStyleSheet(f"QWidget#app-central {{ background:{_C['bg']}; }}")
         self.setCentralWidget(central)
         clo = QVBoxLayout(central)
         clo.setContentsMargins(0, 0, 0, 0)
@@ -7278,7 +7244,7 @@ class App(QMainWindow):
         topbar.setObjectName("topbar")
         topbar.setFixedHeight(54)
         topbar.setStyleSheet(
-            f"QWidget#topbar {{ background:{_C['sidebar']}; border-bottom:1px solid {_C['border']}; }}"
+            f"QWidget#topbar {{ background:{_C['sidebar']}; }}"
         )
         tlo = QHBoxLayout(topbar)
         tlo.setContentsMargins(16, 0, 16, 0)
@@ -7372,10 +7338,9 @@ class App(QMainWindow):
 
         # documents page = file tab bar (one tab per open json) + a stack of the
         # per-file table/note tab widgets
-        docs_page = QWidget(); docs_page.setStyleSheet("background:transparent;")
+        docs_page = QWidget()
         dpl = QVBoxLayout(docs_page); dpl.setContentsMargins(0, 0, 0, 0); dpl.setSpacing(0)
         file_row = QWidget()
-        file_row.setStyleSheet(f"background:{_C['bg']}; border-bottom:1px solid {_C['border']};")
         frl = QHBoxLayout(file_row); frl.setContentsMargins(6, 4, 6, 0); frl.setSpacing(6)
         self._file_bar = QTabBar()
         self._file_bar.setObjectName("file-bar")
@@ -7398,7 +7363,7 @@ class App(QMainWindow):
         self._park.hide()
         self._splitter = QSplitter(Qt.Horizontal)
         self._splitter.setChildrenCollapsible(False)
-        self._splitter.setHandleWidth(4)
+        self._splitter.setHandleWidth(10)
         self._panes = []
         for _ in range(2):
             frame = QFrame(); frame.setObjectName("doc-pane")
@@ -7425,9 +7390,7 @@ class App(QMainWindow):
         # ── Status strip ──
         status_bar = QWidget()
         status_bar.setFixedHeight(26)
-        status_bar.setStyleSheet(
-            f"background:{_C['sidebar']}; border-top:1px solid {_C['border']};"
-        )
+        status_bar.setStyleSheet(f"background:{_C['sidebar']};")
         slo = QHBoxLayout(status_bar)
         slo.setContentsMargins(14, 0, 14, 0)
         slo.setSpacing(0)
@@ -7592,6 +7555,7 @@ class App(QMainWindow):
         tabw = QTabWidget()
         tabw.setObjectName("main-tabs")
         tabw.setDocumentMode(True)
+        tabw.tabBar().setDrawBase(False)
         tabw.currentChanged.connect(self._on_tab_changed)
         tabw.tabBar().setContextMenuPolicy(Qt.CustomContextMenu)
         tabw.tabBar().customContextMenuRequested.connect(self._note_tab_menu)
@@ -8715,14 +8679,13 @@ class App(QMainWindow):
             + ("&nbsp;&nbsp;——&nbsp;錯誤必須修正後才能儲存" if errs else ""))
         hdr.setStyleSheet(
             f"color:{_C['txt']}; font-size:13px; font-weight:600; "
-            f"background:{_C['sidebar']}; padding:12px 16px; "
-            f"border-bottom:1px solid {_C['border']};")
+            f"background:{_C['sidebar']}; padding:12px 16px;")
         outer.addWidget(hdr)
 
         lst = QListWidget()
         lst.setStyleSheet(
             f"QListWidget{{background:{_C['panel']}; border:none;}}"
-            f"QListWidget::item{{padding:8px 12px; border-bottom:1px solid {_C['border']};}}"
+            f"QListWidget::item{{padding:8px 12px;}}"
             f"QListWidget::item:hover{{background:{_C['card']};}}")
         for it in items:
             sev_dot = "🔴" if it["severity"] == "error" else "🟡"
@@ -8745,7 +8708,7 @@ class App(QMainWindow):
         outer.addWidget(lst, 1)
 
         bb = QWidget(); bb.setStyleSheet(
-            f"background:{_C['sidebar']}; border-top:1px solid {_C['border']};")
+            f"background:{_C['sidebar']};")
         bl = QHBoxLayout(bb); bl.setContentsMargins(16, 10, 16, 10)
         bl.addStretch(1)
         result = {"save": False}
@@ -8782,8 +8745,7 @@ class App(QMainWindow):
         )
         hdr.setStyleSheet(
             f"color:{_C['green'] if not issues else _C['txt']}; font-size:13px; "
-            f"font-weight:600; background:{_C['sidebar']}; padding:12px 16px; "
-            f"border-bottom:1px solid {_C['border']};"
+            f"font-weight:600; background:{_C['sidebar']}; padding:12px 16px;"
         )
         outer.addWidget(hdr)
 
@@ -8808,7 +8770,7 @@ class App(QMainWindow):
         scroll.setWidget(content)
         outer.addWidget(scroll, 1)
 
-        bb = QWidget(); bb.setStyleSheet(f"background:{_C['sidebar']}; border-top:1px solid {_C['border']};")
+        bb = QWidget(); bb.setStyleSheet(f"background:{_C['sidebar']};")
         bl = QHBoxLayout(bb); bl.setContentsMargins(16, 10, 16, 10); bl.addStretch(1)
         btn = _mk_btn("關閉", "primary"); btn.setFixedHeight(32); btn.clicked.connect(dlg.accept)
         bl.addWidget(btn)
@@ -9204,7 +9166,7 @@ class App(QMainWindow):
         vlo.addWidget(_trs_hint)
 
         sep1 = QFrame(); sep1.setFixedHeight(1)
-        sep1.setStyleSheet(f"background:{_C['border']}; border:none;")
+        sep1.setStyleSheet("background: transparent; border: none;")
         vlo.addWidget(sep1)
         vlo.addWidget(_sec("主表欄位類型"))
 
@@ -9221,7 +9183,7 @@ class App(QMainWindow):
 
         if sub_keys:
             sep2 = QFrame(); sep2.setFixedHeight(1)
-            sep2.setStyleSheet(f"background:{_C['border']}; border:none;")
+            sep2.setStyleSheet("background: transparent; border: none;")
             vlo.addSpacing(4); vlo.addWidget(sep2)
             vlo.addWidget(_sec("從表設定"))
 
@@ -9270,7 +9232,7 @@ class App(QMainWindow):
         # ── Buttons ───────────────────────────────────────────────────────────
         bb_w = QWidget()
         bb_w.setStyleSheet(
-            f"background:{_C['sidebar']}; border-top:1px solid {_C['border']};"
+            f"background:{_C['sidebar']};"
         )
         bb_lo = QHBoxLayout(bb_w)
         bb_lo.setContentsMargins(16, 10, 16, 10)
