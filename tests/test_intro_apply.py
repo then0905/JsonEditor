@@ -418,6 +418,88 @@ def test_per_stack_damage_with_max_like_magister_12():
     assert c.unmatched == []
 
 
+def _comps(c, cid, status=None):
+    return [x for x in c.components if x["SkillComponentID"] == cid
+            and (status is None or x.get("InfluenceStatus") == status)]
+
+
+def _unread(c, word):
+    return [u for u in c.unmatched if word in u[2]]
+
+
+def test_smoke_soldier_summon_like_smokescout_3():
+    # 2026-12-21 使用者定：召喚物用 Summon，InfluenceStatus 寫召喚對象、秒數是存在時間、Bonus 是上限
+    c = _real_compose("使用菸斗吐出的煙霧，製作一個可受操作的煙兵，每個煙兵存在時間為5秒。"
+                      "每過冷卻時間可以儲存一個煙兵，上限為5個", Characteristic="True")
+    got = _comps(c, "Summon", "SmokeSoldier")
+    assert len(got) == 1, c.components
+    assert got[0]["EffectDurationTime"] == 5
+    assert str(got[0]["Bonus"]) in ("5", "5.0")
+    assert not _unread(c, "煙兵"), c.unmatched
+
+
+def test_summon_without_time_limit_like_smokescout_10():
+    c = _real_compose("召喚一個沒有存在時間限制的煙兵，不可對其進行任何操作，但是可以獲得其一定範圍內的視野，"
+                      "此煙兵受到任何攻擊後直接消失。", Characteristic="True")
+    got = _comps(c, "Summon", "SmokeSoldier")
+    assert len(got) == 1 and got[0]["EffectDurationTime"] == -1, c.components
+
+
+def test_needs_smoke_soldier_like_smokescout_11():
+    c = _real_compose("有存在在戰場上的煙兵才可以使用，對指定的煙兵進行爆炸操作，"
+                      "造成煙兵周為小範圍內的敵方目標最多3名傷害。", Characteristic="True", Damage=1.2)
+    hit = _comps(c, "Damage")[0]
+    assert "HasSummon_SmokeSoldier" in hit.get("ConditionOR", []), hit
+
+
+def test_needs_beast_like_beasttamer():
+    for name, code in (("厄俄斯", "Eos"), ("黑卡蒂", "Hecate"), ("雷亞", "Rhea"),
+                       ("塞勒涅", "Selene"), ("諾托斯", "Notos")):
+        c = _real_compose(f"召喚{name}才可以使用。對目標進行任何攻擊時，有一定的機率造成暈眩持續0.5秒",
+                          Characteristic="True")
+        cc = _comps(c, "CrowdControl", "Stun")
+        assert cc and f"HasSummon_{code}" in cc[0].get("ConditionOR", []), (name, c.components)
+        assert not _unread(c, "召喚"), (name, c.unmatched)
+
+
+def test_mine_limit_like_hunter_14():
+    # 地雷照陷阱寫（PlaceTrap 那一套）：Hunter_14「可以安裝持有的陷阱，最多安裝10個」
+    c = _real_compose("可以安裝持有的地雷，最多安裝10個", Characteristic="False")
+    got = _comps(c, "PassiveBuff", "TrapLimit")
+    assert len(got) == 1 and got[0]["EffectValue"] == 10, c.components
+    assert c.unmatched == [], c.unmatched
+
+
+def test_mine_dismantle_like_hunter_15():
+    c = _real_compose("拆除自己安裝並未觸發、以及偵測到的地雷", Characteristic="True")
+    assert _comps(c, "Utility", "Dismantle"), c.components
+    assert c.unmatched == [], c.unmatched
+
+
+def test_mine_place_is_trap():
+    c = _real_compose("對指定區域埋藏推疊的地雷3個，當有目標觸發地雷時，造成3次爆炸傷害。", Characteristic="True")
+    assert _comps(c, "PlaceTrap"), c.components
+    assert not _unread(c, "地雷"), c.unmatched
+
+
+def test_curse_mark_spreads_like_voodoo_3():
+    # 2026-12-21 使用者定：增傷疊在被詛咒的目標身上；詛咒技能打中才觸發；擴散用 Utility:Spread
+    c = _real_compose("施放任何詛咒類型的技能對目標造成傷害時，附上此負面狀態，當接收下次的詛咒傷害時每層增加25%傷害最多4層，"
+                      "並向一定距離內的最多2名敵方單位擴散1層此狀態（若數量眾多以生命最高的敵方玩家單位優先）",
+                      Characteristic="False", Job="Voodoo")
+    trig = _comps(c, "EventTrigger")
+    assert trig and "OnHit_Curse" in trig[0].get("ConditionOR", []), c.components
+    mark = _comps(c, "AdditiveBuff")
+    assert len(mark) == 1, c.components
+    m = mark[0]
+    assert m["InfluenceStatus"] == "Branded" and m["EffectReceive"] == -1 and m["TargetCount"] == 1, m
+    assert abs(m["EffectValue"] - 0.25) < 1e-9 and m["AddType"] == "Rate" and str(m["Bonus"]) in ("4", "4.0"), m
+    sp = _comps(c, "Utility", "Spread")
+    assert len(sp) == 1, c.components
+    assert sp[0]["TargetCount"] == 2 and sp[0]["EffectValue"] == 1 and sp[0]["Bonus"] == "HighestHp", sp[0]
+    assert c.unmatched == [], c.unmatched
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

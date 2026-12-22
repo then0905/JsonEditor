@@ -204,6 +204,22 @@ def test_repo_plugins_folder_loads_hlo_extension():
         [(p.id, p.status, p.error) for p in host.plugins]
 
 
+def test_text_highlight_spans_follow_when_and_errors_are_swallowed():
+    base = tempfile.mkdtemp()
+    hl, bad = uid("hl"), uid("hlbad")
+    make_plugin(base, hl, '''
+import re
+def register(api):
+    api.add_text_highlight(lambda text: [(m.start(), m.end() - m.start(), "#22C55E") for m in re.finditer(r"\\{[^{}]+\\}", text)],
+                           when=lambda ed: ed.table_name == "SkillData")
+''')
+    make_plugin(base, bad, "def register(api):\n    api.add_text_highlight(lambda text: 1 / 0)\n")
+    host = PluginHost([base]); host.load()
+    spans = host.text_highlight_spans(FakeEditor("SkillData"), "造成{150%:Damage}傷害")
+    assert spans == [(2, 13, "#22C55E")], spans
+    assert host.text_highlight_spans(FakeEditor("Item"), "造成{150%:Damage}傷害") == []
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

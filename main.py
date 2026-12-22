@@ -25,6 +25,7 @@ from PySide6.QtGui import (
     QAction, QColor, QKeySequence, QFont, QBrush,
     QPainter, QPen, QLinearGradient, QPainterPath,
     QIcon, QPixmap, QFontDatabase, QCursor,
+    QSyntaxHighlighter, QTextCharFormat,
 )
 
 from json_data_manager import JsonDataManager, new_row_defaults
@@ -1535,6 +1536,36 @@ class ArrayDelegate(QStyledItemDelegate):
 
 # ── FieldEditorWidget ─────────────────────────────────────────────────────────
 
+class _PluginTextHighlighter(QSyntaxHighlighter):
+    """表單文字框：依擴充回傳的區段上字色（plugin_host.text_highlight_spans）。"""
+
+    def __init__(self, doc, ctx):
+        super().__init__(doc)
+        self._ctx = ctx
+
+    def highlightBlock(self, text):
+        for start, length, color in plugin_host.get_host().text_highlight_spans(self._ctx, text):
+            fmt = QTextCharFormat()
+            fmt.setForeground(QColor(color))
+            fmt.setFontWeight(QFont.Bold)
+            self.setFormat(start, length, fmt)
+
+
+class _HighlightCtx:
+    """給擴充 when(editor) 用：和 TableEditor 一樣有 manager / table_name。"""
+
+    def __init__(self, panel):
+        self._panel = panel
+
+    @property
+    def manager(self):
+        return self._panel._manager
+
+    @property
+    def table_name(self):
+        return self._panel._table_name
+
+
 class FieldEditorWidget(QWidget):
     """Build-once field form with indigo ● dots and dirty-state highlighting."""
     field_changed = Signal(str, object)
@@ -1797,6 +1828,7 @@ class FieldEditorWidget(QWidget):
                 box.setMaximumHeight(76)
                 box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
                 box.setToolTip("文字內容：直接修改會寫進外部文字檔（存檔時一起存）")
+                _PluginTextHighlighter(box.document(), _HighlightCtx(self))
                 shared_lbl = QLabel("")
                 shared_lbl.setStyleSheet(
                     f"color:{_C['yellow']}; font-size:11px; background:transparent;")
@@ -1829,6 +1861,7 @@ class FieldEditorWidget(QWidget):
                 w = QTextEdit()
                 w.setMaximumHeight(76)
                 w.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+                _PluginTextHighlighter(w.document(), _HighlightCtx(self))
                 w.textChanged.connect(
                     lambda c=col, widget=w: self.field_changed.emit(c, widget.toPlainText())
                 )

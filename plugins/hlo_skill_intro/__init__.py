@@ -32,5 +32,8 @@ def register(api) -> None:
                        "說明裡的數字改成會跟資料連動的寫法。\n視窗上方「處理範圍」可切換：這一招／清單多選／還沒有資料的技能（批次）。沒選技能也能開。視窗開著也能繼續編輯")
     api.add_action("說明公式化健檢", _reconcile, when=_is_skill_table, icon="note", color=CHECK_COLOR,
                    tip="整張表檢查：說明哪些句子看不懂、說明和資料哪裡不一致、哪些技能還沒有資料。\n視窗開著也能繼續編輯")
+    from .intro_placeholders import highlight_spans
+    if hasattr(api, "add_text_highlight"):                        # 舊版編輯器沒有這個 API：不上色、其他照常
+        api.add_text_highlight(highlight_spans, when=_is_skill_table)   # 說明裡的連動數字換色
     from .intro_sync import on_cell_changed
     api.on_cell_changed(on_cell_changed)          # 改 Data 自動同步說明裡的 {顯示:參照}

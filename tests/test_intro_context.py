@@ -42,9 +42,9 @@ class ContextTests(unittest.TestCase):
             c = parse(text)
             self.assertFalse(c.components, text)
             self.assertTrue(c.review, text)
-        # Voodoo_3：「每層增加25%傷害」照 Magister_12 組成疊層增傷（2026-12-20），但「詛咒傷害」不是多打一下
+        # Voodoo_3：增傷疊在被詛咒的目標身上（2026-12-21 使用者定，原本 12-20 是施法者的 IncreaseDmg），「詛咒傷害」不是多打一下
         c = parse("當接收下次的詛咒傷害時每層增加25%傷害")
-        self.assertEqual(stats(c), ["IncreaseDmg"])
+        self.assertEqual(stats(c), ["Branded"])
         self.assertNotIn("Damage", [x["SkillComponentID"] for x in c.components])
 
     def test_actor_and_condition_scopes(self):
@@ -77,7 +77,9 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(stats(c), ["TrapLimit"])
         self.assertEqual(c.components[0]["EffectValue"], 20)
         self.assertEqual(c.numbers[0].field, "EffectValue")
-        self.assertFalse(parse("可以安裝持有的地雷，最多安裝20個", False).components)
+        c = parse("可以安裝持有的地雷，最多安裝20個", False)     # 地雷照陷阱寫（2026-12-21 使用者定）
+        self.assertEqual(stats(c), ["TrapLimit"])
+        self.assertEqual(c.components[0]["EffectValue"], 20)
         self.assertFalse(parse("安裝陷阱。最多安裝20個", False).components)
         self.assertEqual(parse("可以選擇一項信仰技能作使用", False).components[0]["EffectValue"], 1)
         c = parse("裝備兩把單手劍時，有機率格檔傷害", False)

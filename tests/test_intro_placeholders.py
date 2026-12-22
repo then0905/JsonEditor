@@ -157,6 +157,33 @@ def test_external_ref_reads_other_table():
     assert parse_ref("技能.ChantTime", "2秒").is_skill
 
 
+def test_highlight_spans_mark_display_and_reference_parts():
+    from hlo_skill_intro.intro_placeholders import highlight_spans, DISPLAY_COLOR, REF_COLOR
+    text = "造成{150%:Damage}傷害，{5名:Damage}"
+    assert highlight_spans(text) == [(2, 1, REF_COLOR), (3, 4, DISPLAY_COLOR), (7, 8, REF_COLOR),
+                                     (18, 1, REF_COLOR), (19, 2, DISPLAY_COLOR), (21, 8, REF_COLOR)], highlight_spans(text)
+    assert highlight_spans("沒有連動數字{不完整") == []
+    assert DISPLAY_COLOR != REF_COLOR
+
+
+def test_plugin_registers_highlight_only_on_skill_tables():
+    import hlo_skill_intro as pkg
+
+    class API:
+        def __init__(self):
+            self.hl = []
+        def add_action(self, *a, **k):
+            pass
+        def on_cell_changed(self, fn):
+            pass
+        def add_text_highlight(self, fn, when=None):
+            self.hl.append((fn, when))
+
+    api = API(); pkg.register(api)
+    assert len(api.hl) == 1 and api.hl[0][1] is pkg._is_skill_table
+    assert api.hl[0][0]("{2秒:Debuff}")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

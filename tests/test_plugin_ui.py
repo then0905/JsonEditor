@@ -62,6 +62,35 @@ def test_app_has_plugins_button_and_wires_cell_changed():
     win.close()
 
 
+def _fmt_ranges(box):
+    blk = box.document().firstBlock()
+    return [(r.start, r.length, r.format.foreground().color().name()) for r in blk.layout().formats()]
+
+
+def test_form_text_boxes_colored_by_plugin_highlight():
+    from test_copy_rename_ui import Env
+    base = tempfile.mkdtemp()
+    _plugin(base, "ui_hl_plugin", "import re\n"
+            "def register(api):\n"
+            "    api.add_text_highlight(lambda t: [(m.start(), m.end() - m.start(), '#22c55e')"
+            " for m in re.finditer(r'\\{[^{}]+\\}', t)], when=lambda ed: ed.table_name == 'Item')\n")
+    h = plugin_host.PluginHost([base]); h.load()
+    old = plugin_host._HOST
+    plugin_host.set_host(h)
+    try:
+        env = Env()
+        ed = env.editor()
+        ed.current_cls_val = M._ALL_GROUPS
+        ed._load_cls_list(); ed._load_item_list(); ed._load_editor(0)
+        box = ed._field_panel._ref_boxes["Name"]
+        box.setPlainText("造成{150%:Damage}傷害")
+        assert (2, 13, "#22c55e") in _fmt_ranges(box), _fmt_ranges(box)
+        box.setPlainText("沒有連動數字")
+        assert _fmt_ranges(box) == []
+    finally:
+        plugin_host.set_host(old)
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

@@ -3035,7 +3035,7 @@
       "Word": "最多安裝{N}個",
       "Kind": "效果",
       "Value": "PassiveBuff:TrapLimit",
-      "Extra": "AddType=Value,_NumberTo=EffectValue,_Requires=陷阱",
+      "Extra": "AddType=Value,_NumberTo=EffectValue,_Requires=陷阱|地雷",
       "Note": ""
     },
     {
@@ -4416,6 +4416,160 @@
       "Value": "ComboSystem",
       "Extra": "_OnDamage=Interval_{N},_Hosts=ComboSystem",
       "Note": "Swashbuckler_12 指令間隔（寫進 ComboSystem 的 Bonus；使用者 2026-12-17：間隔內使用技能不出指令）"
+    },
+    {
+      "Word": "製作一個可受操作的煙兵",
+      "Kind": "效果",
+      "Value": "Summon:SmokeSoldier",
+      "Extra": "",
+      "Note": "召喚物用 Summon：InfluenceStatus＝召喚對象、EffectDurationTime＝存在秒數（-1 沒有時間限制）、Bonus＝上限（2026-12-21 使用者定）；SmokeScout_3"
+    },
+    {
+      "Word": "召喚一個沒有存在時間限制的煙兵",
+      "Kind": "效果",
+      "Value": "Summon:SmokeSoldier",
+      "Extra": "EffectDurationTime=-1",
+      "Note": "召喚物用 Summon：InfluenceStatus＝召喚對象、EffectDurationTime＝存在秒數（-1 沒有時間限制）、Bonus＝上限（2026-12-21 使用者定）；SmokeScout_10"
+    },
+    {
+      "Word": "每個煙兵存在時間為{N}秒",
+      "Kind": "秒",
+      "Value": "",
+      "Extra": "",
+      "Note": "SmokeScout_3：煙兵存在時間寫進 Summon 的 EffectDurationTime"
+    },
+    {
+      "Word": "可以儲存一個煙兵",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "SmokeScout_3：儲存上限由「上限為{N}個」寫進 Bonus"
+    },
+    {
+      "Word": "上限為{N}個",
+      "Kind": "疊加",
+      "Value": "Summon>Summon",
+      "Extra": "_NumberTo=Bonus",
+      "Note": "SmokeScout_3：召喚上限寫在 Summon 的 Bonus（2026-12-21 使用者定）"
+    },
+    {
+      "Word": "有存在在戰場上的煙兵並且非偵查產生才可以使用",
+      "Kind": "條件",
+      "Value": "HasSummon_SmokeSoldier",
+      "Extra": "",
+      "Note": "施放條件：場上要有這個召喚物（照 TargetHas_ 的寫法，2026-12-21 使用者定）；「非偵查產生」（SmokeScout_10 的偵查煙兵不算）還沒有代碼"
+    },
+    {
+      "Word": "有存在在戰場上的煙兵才可以使用",
+      "Kind": "條件",
+      "Value": "HasSummon_SmokeSoldier",
+      "Extra": "",
+      "Note": "施放條件：場上要有這個召喚物（照 TargetHas_ 的寫法，2026-12-21 使用者定）"
+    },
+    {
+      "Word": "有存在在戰場上的煙兵",
+      "Kind": "條件",
+      "Value": "HasSummon_SmokeSoldier",
+      "Extra": "",
+      "Note": "施放條件：場上要有這個召喚物（照 TargetHas_ 的寫法，2026-12-21 使用者定）"
+    },
+    {
+      "Word": "召喚厄俄斯才可以使用",
+      "Kind": "條件",
+      "Value": "HasSummon_Eos",
+      "Extra": "",
+      "Note": "施放條件：場上要有這個召喚物（照 TargetHas_ 的寫法，2026-12-21 使用者定）；BeastTamer"
+    },
+    {
+      "Word": "召喚黑卡蒂才可以使用",
+      "Kind": "條件",
+      "Value": "HasSummon_Hecate",
+      "Extra": "",
+      "Note": "施放條件：場上要有這個召喚物（照 TargetHas_ 的寫法，2026-12-21 使用者定）；BeastTamer"
+    },
+    {
+      "Word": "召喚雷亞才可以使用",
+      "Kind": "條件",
+      "Value": "HasSummon_Rhea",
+      "Extra": "",
+      "Note": "施放條件：場上要有這個召喚物（照 TargetHas_ 的寫法，2026-12-21 使用者定）；BeastTamer"
+    },
+    {
+      "Word": "召喚塞勒涅才可以使用",
+      "Kind": "條件",
+      "Value": "HasSummon_Selene",
+      "Extra": "",
+      "Note": "施放條件：場上要有這個召喚物（照 TargetHas_ 的寫法，2026-12-21 使用者定）；BeastTamer"
+    },
+    {
+      "Word": "召喚諾托斯才可以使用",
+      "Kind": "條件",
+      "Value": "HasSummon_Notos",
+      "Extra": "",
+      "Note": "施放條件：場上要有這個召喚物（照 TargetHas_ 的寫法，2026-12-21 使用者定）；BeastTamer"
+    },
+    {
+      "Word": "持有的地雷",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "地雷照陷阱寫（PlaceTrap 那一套，2026-12-21 使用者定）；MineArtisan_3／17：上限由「最多安裝{N}個」寫進 TrapLimit"
+    },
+    {
+      "Word": "偵測到的地雷",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "地雷照陷阱寫（PlaceTrap 那一套，2026-12-21 使用者定）；MineArtisan_4：拆除用 Utility:Dismantle（Bonus=Trap）"
+    },
+    {
+      "Word": "埋藏推疊的地雷",
+      "Kind": "效果",
+      "Value": "PlaceTrap",
+      "Extra": "_Review=一次埋好幾個地雷，個數要寫在哪個欄位請確認",
+      "Note": "地雷照陷阱寫（PlaceTrap 那一套，2026-12-21 使用者定）；MineArtisan_15"
+    },
+    {
+      "Word": "觸發地雷時",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "地雷照陷阱寫（PlaceTrap 那一套，2026-12-21 使用者定）；比照「若有敵方目標觸發」"
+    },
+    {
+      "Word": "詛咒類型的技能對目標造成傷害時",
+      "Kind": "效果",
+      "Value": "EventTrigger",
+      "Extra": "ConditionOR+=OnHit_Curse",
+      "Note": "Voodoo_3（2026-12-21 使用者定）：詛咒技能（Tags 有 Curse）打中時觸發，照 OnHit_RemoteDamage 的寫法"
+    },
+    {
+      "Word": "附上此負面狀態",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "Voodoo_3（2026-12-21 使用者定）：負面狀態本身由後面的疊層組件表示"
+    },
+    {
+      "Word": "當接收下次的詛咒傷害時每層增加{x}%傷害",
+      "Kind": "效果",
+      "Value": "AdditiveBuff:Branded",
+      "Extra": "EffectReceive=-1,TargetCount=1,AddType=Rate,_NumberTo=EffectValue,_Review=只算詛咒傷害、受到一次就用掉：Branded 的 Bonus 已用在層數，類型限制要另外確認寫法",
+      "Note": "Voodoo_3（2026-12-21 使用者定）：增傷疊在被詛咒的目標身上（照 Marksman_11 疊在敵人身上的 AdditiveBuff、Chaser_13 的 Branded）；層數上限由「最多{N}層」寫進 Bonus"
+    },
+    {
+      "Word": "擴散{N}層此狀態",
+      "Kind": "效果",
+      "Value": "Utility:Spread",
+      "Extra": "Bonus=HighestHp,_NumberTo=EffectValue",
+      "Note": "Voodoo_3（2026-12-21 使用者定）：擴散用 Utility:Spread，EffectValue＝擴散層數、TargetCount＝擴散人數、Bonus=HighestHp 生命最高的優先"
+    },
+    {
+      "Word": "若數量眾多以生命最高的敵方玩家單位優先",
+      "Kind": "忽略",
+      "Value": "",
+      "Extra": "",
+      "Note": "Voodoo_3（2026-12-21 使用者定）：寫在 Utility:Spread 的 Bonus=HighestHp"
     }
   ],
   "組合": [
@@ -5024,7 +5178,7 @@
       "Before": "",
       "After": "",
       "Whole": "",
-      "Exclude": "",
+      "Exclude": "^召喚(?:厄俄斯|黑卡蒂|雷亞|塞勒涅|諾托斯)才可以使用$",
       "Reason": "請確認所需的召喚獸與施放主體",
       "Note": "施放條件（沒有對應的條件代碼）"
     },

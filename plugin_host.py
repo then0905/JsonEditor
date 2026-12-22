@@ -53,6 +53,13 @@ class _Action:
     color: str = ""
 
 
+@dataclass
+class _Highlight:
+    plugin: str
+    spans: Callable
+    when: Callable | None = None
+
+
 class PluginAPI:
     """交給擴充 register(api) 用的介面。"""
 
@@ -60,6 +67,7 @@ class PluginAPI:
         self._info = info
         self._actions: list[_Action] = []
         self._cell_listeners: list[Callable] = []
+        self._highlights: list[_Highlight] = []
 
     @property
     def plugin_id(self) -> str:
@@ -80,6 +88,10 @@ class PluginAPI:
         """任何一格改了就呼叫 fn(manager, 表名, 列, 欄, 新值)。"""
         self._cell_listeners.append(fn)
 
+    def add_text_highlight(self, spans: Callable, *, when: Callable | None = None) -> None:
+        """表單文字框上色：spans(一行文字) 回傳 [(起點, 長度, 字色)]；when(editor) 同 add_action。"""
+        self._highlights.append(_Highlight(self._info.id, spans, when))
+
 
 class PluginHost:
     def __init__(self, dirs: list[str]):
@@ -87,10 +99,11 @@ class PluginHost:
         self.plugins: list[PluginInfo] = []
         self._actions: list[_Action] = []
         self._cell_listeners: list[tuple[str, Callable]] = []
+        self._highlights: list[_Highlight] = []
 
     # ── 載入 ──
     def load(self) -> list[PluginInfo]:
-        self.plugins, self._actions, self._cell_listeners = [], [], []
+        self.plugins, self._actions, self._cell_listeners, self._highlights = [], [], [], []
         for base in self.dirs:
             if not os.path.isdir(base):
                 continue
@@ -139,6 +152,7 @@ class PluginHost:
             return                          # 註冊到一半的按鈕、監聽都不留
         self._actions += api._actions
         self._cell_listeners += [(info.id, fn) for fn in api._cell_listeners]
+        self._highlights += api._highlights
         info.status = "loaded"
 
     @staticmethod
@@ -199,6 +213,18 @@ class PluginHost:
                 if sig is not None:
                     sig.emit(f"擴充出錯（{a.text}）：{e}", ERROR_COLOR)
         return run
+
+    def text_highlight_spans(self, editor, text: str) -> list[tuple[int, int, str]]:
+        """所有擴充對這行文字的上色區段；when 不符或出錯的擴充略過。"""
+        out = []
+        for h in self._highlights:
+            try:
+                if h.when is not None and not h.when(editor):
+                    continue
+                out += [(int(a), int(n), str(c)) for a, n, c in (h.spans(text) or [])]
+            except Exception:
+                traceback.print_exc(file=sys.stderr)
+        return out
 
     def dispatch_cell_changed(self, manager, table, row, col, value) -> None:
         for _pid, fn in list(self._cell_listeners):

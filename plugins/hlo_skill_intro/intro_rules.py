@@ -1193,8 +1193,10 @@ def _compose(text: str, rules: RuleSet, combos: list[Combo], master=None) -> tup
                     continue
                 meta = _meta(t.word)
                 required = meta.get("_Requires")
-                if required and required not in _BREAK.split(text[:t.start])[-1]:
-                    _review(c, t, f"請確認作用對象，前文未明寫「{required}」")
+                # _Requires=陷阱|地雷：前文寫了其中一個就算（地雷照陷阱寫，2026-12-21）
+                if required and not any(r and r in _BREAK.split(text[:t.start])[-1]
+                                        for r in str(required).split("|")):
+                    _review(c, t, f"請確認作用對象，前文未明寫「{'／'.join(str(required).split('|'))}」")
                     continue
                 if meta.get("_OnDamage"):
                     # 「此傷害必定暴擊」：改的是同一句前面那個傷害（中間隔著觸發就不算），寫進它的 Bonus
@@ -1601,6 +1603,9 @@ def _stack(c, t: Token, pool: list[dict], pending: list):
     """「最多疊加3次」：把最近一個可換的效果（Value 的原組件）換成新組件，次數寫進 _NumberTo 欄位。"""
     swap = {o.strip(): n.strip() for o, _, n in (p.partition(">") for p in t.word.value.split(",")) if n.strip()}
     target = next((x for x in reversed(pool) if x.get("SkillComponentID") in swap), None)
+    if target is None and any(o == n for o, n in swap.items()):
+        # 「上限為5個」只補數字、不換組件時，可以找前面句子的（SmokeScout_3：煙兵存在5秒。…上限為5個，2026-12-21）
+        target = next((x for x in reversed(c.components) if swap.get(x.get("SkillComponentID")) == x.get("SkillComponentID")), None)
     if target is None:
         _review(c, t, "請確認疊加的是哪個效果")
         return

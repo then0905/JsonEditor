@@ -206,11 +206,12 @@ def _effect_candidates(comp: dict, rules: RuleSet, master: dict, loose: bool = F
                     continue
                 text = _NUM_SLOT.sub(x, text, count=1)
             if _extra_ok(word, comp, x, loose):
-                need = _meta(word).get("_Requires")
-                if need and need not in text:
+                needs = [n for n in str(_meta(word).get("_Requires") or "").split("|") if n]   # 陷阱|地雷：任一個
+                if needs and not any(n in text for n in needs):
                     # 詞要求前文有某個字（減少冷卻要「擊中」）：用詞庫裡含這個字的忽略詞寫在前面，沒有就直接寫那個字
-                    out += [([word], g.word + text) for g in rules.words if g.kind == "忽略" and need in g.word]
-                    out.append(([word], need + text))      # 沒有那種詞：直接寫要求的字（陷阱最多安裝10個）
+                    for need in needs:
+                        out += [([word], g.word + text) for g in rules.words if g.kind == "忽略" and need in g.word]
+                        out.append(([word], need + text))  # 沒有那種詞：直接寫要求的字（陷阱最多安裝10個）
                 out.append(([word], text))
     return out
 

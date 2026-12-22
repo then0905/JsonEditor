@@ -302,3 +302,16 @@ def insert(raw: str, items: list[tuple[int, int, str]]) -> str:
     for s, e, ref in sorted(ok, reverse=True):
         out = f"{out[:s]}{{{out[s:e]}:{ref}}}{out[e:]}"
     return out
+
+
+DISPLAY_COLOR = "#38BDF8"    # 亮藍：遊戲裡會看到的數字
+REF_COLOR = "#64748B"        # 灰藍：括號與參照（遊戲裡不顯示）
+
+
+def highlight_spans(text: str) -> list[tuple[int, int, str]]:
+    """編輯器文字框上色用：每個 {顯示:參照} → [(起點, 長度, 字色)]，顯示文字亮、其餘暗。"""
+    out = []
+    for m in PH_RX.finditer(text or ""):
+        a, b = m.span(1)
+        out += [(m.start(), 1, REF_COLOR), (a, b - a, DISPLAY_COLOR), (b, m.end() - b, REF_COLOR)]
+    return out
