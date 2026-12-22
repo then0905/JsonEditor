@@ -1,0 +1,86 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1600px;height:950px;overflow:hidden;background:#16171b;color:#e4e5e9;font:13px "Microsoft JhengHei UI","Microsoft JhengHei",sans-serif;display:flex;flex-direction:column}
+.mut{color:#8a8e99}.sm{font-size:11.5px}
+.top{height:50px;display:flex;align-items:center;padding:0 16px;gap:10px;background:#1b1c21}
+.logo{width:28px;height:28px;border-radius:8px;background:#7c8cf8;display:grid;place-items:center;font-weight:700;color:#16171b}
+.file{padding:6px 12px;border-radius:8px;background:#26282f;display:flex;gap:8px;align-items:center}
+.dot{width:7px;height:7px;border-radius:50%;background:#5ec27a}
+.tabs{display:flex;gap:2px;margin-left:14px}
+.tabs div{padding:7px 12px;border-radius:8px;color:#8a8e99}
+.tabs .on{color:#e4e5e9;background:#26282f}
+.sp{flex:1}
+.gb{padding:7px 12px;border-radius:8px;color:#b7bac3;border:1px solid #30333b;background:transparent}
+.pb{padding:7px 16px;border-radius:8px;background:#7c8cf8;color:#14151a;font-weight:700}
+.main{flex:1;display:flex;gap:10px;padding:10px;min-height:0}
+.pane{background:#1d1e24;border-radius:12px;display:flex;flex-direction:column;min-height:0}
+.jobs{width:176px;padding:10px 8px}
+.jobs .h{padding:4px 8px 8px;display:flex}
+.job{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:7px;color:#c3c6ce}
+.job i{width:8px;height:8px;border-radius:50%}.job b{margin-left:auto;font-weight:400;color:#6f7380;font-size:11.5px}
+.job.on{background:#2a2c35;color:#fff}
+.list{width:312px;padding:10px}
+.search{display:flex;gap:6px;margin-bottom:8px}
+.inp{flex:1;background:#16171b;border-radius:8px;padding:8px 10px;color:#6f7380}
+.row{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;height:44px}
+.row img{width:32px;height:32px;border-radius:6px}
+.row .n{flex:1;min-width:0}.row .n div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv{font-size:11px;color:#8a8e99;background:#26282f;padding:2px 7px;border-radius:10px}
+.row.on{background:#2a2c35;box-shadow:inset 3px 0 0 #7c8cf8}
+.det{flex:1;padding:18px 22px;gap:14px;position:relative}
+.hd{display:flex;gap:16px;align-items:center}
+.hd img{width:68px;height:68px;border-radius:12px}
+.hd h1{font-size:21px;font-weight:700;letter-spacing:.5px}
+.chip{display:inline-block;font-size:11.5px;padding:2px 9px;border-radius:10px;background:#26282f;color:#a9adb8;margin-right:6px}
+.intro{background:#16171b;border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.7}
+.d{color:#38BDF8;font-weight:700}.r{color:#64748B}
+.sec{font-size:12px;color:#8a8e99;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.f{background:#24262d;border-radius:9px;padding:8px 12px}
+.f label{display:block;font-size:11.5px;color:#8a8e99;margin-bottom:3px}
+.f span{font-size:14px}.f em{font-style:normal;color:#6f7380;font-size:11.5px;margin-left:4px}
+.tog{display:inline-block;width:32px;height:18px;border-radius:9px;background:#5ec27a;position:relative;vertical-align:middle}
+.tog:after{content:"";position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.fold{background:#202228;border-radius:9px;padding:9px 12px;color:#8a8e99}
+.eff{background:#24262d;border-radius:10px;padding:12px 14px;margin-bottom:8px}
+.eff .s{font-size:14px;margin-bottom:10px;display:flex;align-items:center;gap:10px}
+.num{width:20px;height:20px;border-radius:50%;background:#33363f;display:grid;place-items:center;font-size:11.5px;color:#b7bac3}
+.cells{display:grid;grid-template-columns:1.3fr 1.2fr .9fr 1.2fr .8fr .9fr;gap:6px}
+.c{background:#1b1c21;border-radius:7px;padding:6px 10px}
+.c label{display:block;font-size:11px;color:#7d818c}.c em{font-style:normal;color:#6f7380;font-size:11px;margin-left:4px}
+.et{display:flex;gap:4px;align-items:center;margin-bottom:10px}
+.et div{padding:6px 12px;border-radius:8px;color:#8a8e99}.et .on{background:#26282f;color:#e4e5e9}
+.mk{position:absolute;width:22px;height:22px;border-radius:50%;background:#f5b84a;color:#16171b;font-weight:700;display:grid;place-items:center;font-size:12px;z-index:5}
+.status{height:26px;display:flex;align-items:center;padding:0 16px;font-size:11.5px;color:#6f7380}
+</style></head><body>
+<div class="top"><div class="logo">{}</div><b>JsonEditor</b>
+<div class="file"><span class="dot"></span>SkillData.json</div><div class="gb" style="border:0">＋</div>
+<div class="tabs"><div class="on">技能資料</div><div>名詞定義</div><div>技能組件筆記</div><div>技能備註</div><div>Operation 條件</div><div>能力值</div></div>
+<div class="sp"></div><div class="gb">搜尋　Ctrl+F</div><div class="gb">健檢</div><div class="gb">驗證規則</div><div class="gb">更多 ▾</div><div class="pb">儲存</div></div>
+<div class="main">
+<div class="pane jobs"><div class="h mut sm">職業<span class="sp"></span>581 招</div>
+<div class="job"><i style="background:#f5b84a"></i>Sword<b>5</b></div><div class="job"><i style="background:#a78bfa"></i>Warrior<b>7</b></div><div class="job"><i style="background:#60a5fa"></i>Knight<b>8</b></div><div class="job"><i style="background:#f87171"></i>Berserker<b>16</b></div><div class="job on"><i style="background:#fbbf24"></i>Paladin<b>17</b></div><div class="job"><i style="background:#fb923c"></i>Praetorian<b>16</b></div><div class="job"><i style="background:#38bdf8"></i>Mage<b>6</b></div><div class="job"><i style="background:#34d399"></i>Monk<b>8</b></div><div class="job"><i style="background:#c084fc"></i>Wizard<b>8</b></div><div class="job"><i style="background:#f472b6"></i>Priest<b>16</b></div><div class="job"><i style="background:#f5b84a"></i>Magister<b>15</b></div><div class="job"><i style="background:#a78bfa"></i>Prophet<b>17</b></div><div class="job"><i style="background:#60a5fa"></i>Archer<b>5</b></div><div class="job"><i style="background:#f87171"></i>Shooter<b>10</b></div><div class="job"><i style="background:#fbbf24"></i>Hunter<b>15</b></div><div class="job"><i style="background:#fb923c"></i>Marksman<b>19</b></div><div class="job"><i style="background:#38bdf8"></i>Chaser<b>22</b></div><div class="job"><i style="background:#34d399"></i>Rogue<b>5</b></div><div class="job"><i style="background:#c084fc"></i>Ranger<b>9</b></div><div class="job"><i style="background:#f472b6"></i>Thieves<b>9</b></div><div class="job"><i style="background:#f5b84a"></i>Swashbuckler<b>17</b></div><div class="job"><i style="background:#a78bfa"></i>Assassin<b>17</b></div><div class="job"><i style="background:#60a5fa"></i>Battlemage<b>17</b></div><div class="job"><i style="background:#f87171"></i>Dragonknight<b>18</b></div><div class="job"><i style="background:#fbbf24"></i>Archangel<b>17</b></div>
+</div>
+<div class="pane list"><div class="search"><div class="inp">搜尋名稱或 ID…</div><div class="gb">條件</div><div class="gb" style="color:#7c8cf8;border-color:#3b4170">＋ 新增</div></div>
+<div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_1.png"><div class="n"><div>聖騎士的砍擊</div><div class="mut sm">Paladin_1</div></div><span class="lv">Lv 30</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_2.png"><div class="n"><div>無情嘲諷</div><div class="mut sm">Paladin_2</div></div><span class="lv">Lv 30</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_3.png"><div class="n"><div>神聖之力的祝福</div><div class="mut sm">Paladin_3</div></div><span class="lv">Lv 33</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_4.png"><div class="n"><div>神聖之力的保護</div><div class="mut sm">Paladin_4</div></div><span class="lv">Lv 35</span></div><div class="row on"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_5.png"><div class="n"><div>神聖之力的奉獻</div><div class="mut sm">Paladin_5</div></div><span class="lv">Lv 38</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_6.png"><div class="n"><div>神聖的盾擊</div><div class="mut sm">Paladin_6</div></div><span class="lv">Lv 36</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_7.png"><div class="n"><div>祭司授權的治癒術</div><div class="mut sm">Paladin_7</div></div><span class="lv">Lv 35</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_8.png"><div class="n"><div>神聖之力是什麼</div><div class="mut sm">Paladin_8</div></div><span class="lv">Lv 40</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_9.png"><div class="n"><div>聖騎士無所畏懼</div><div class="mut sm">Paladin_9</div></div><span class="lv">Lv 43</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_10.png"><div class="n"><div>拿好久的單手武器</div><div class="mut sm">Paladin_10</div></div><span class="lv">Lv 30</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_11.png"><div class="n"><div>拿好久的盾牌</div><div class="mut sm">Paladin_11</div></div><span class="lv">Lv 30</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_12.png"><div class="n"><div>穿好久的重甲</div><div class="mut sm">Paladin_12</div></div><span class="lv">Lv 30</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_13.png"><div class="n"><div>聖騎士的權力</div><div class="mut sm">Paladin_13</div></div><span class="lv">Lv 38</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_14.png"><div class="n"><div>聖光啊！</div><div class="mut sm">Paladin_14</div></div><span class="lv">Lv 42</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_15.png"><div class="n"><div>神聖之力的庇佑</div><div class="mut sm">Paladin_15</div></div><span class="lv">Lv 45</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_16.png"><div class="n"><div>擊潰資本主義的高牆</div><div class="mut sm">Paladin_16</div></div><span class="lv">Lv 46</span></div><div class="row"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_17.png"><div class="n"><div>聖主保佑</div><div class="mut sm">Paladin_17</div></div><span class="lv">Lv 48</span></div>
+</div>
+<div class="pane det">
+<div class="hd"><img src="file:///D:/HLO/HolyLand/engine/HLO/Assets/AddressablesAssets/Skill/Icon/Paladin/Paladin_5.png"><div><h1>神聖之力的奉獻</h1><div style="margin-top:8px"><span class="chip">Paladin_5</span><span class="chip">聖騎士</span><span class="chip">增益</span><span class="chip">需求等級 38</span></div></div>
+<div class="sp"></div><div class="gb">說明公式化</div><div class="gb">複製　Ctrl+D</div><div class="gb">更多 ▾</div></div>
+<div><div class="sec">說明</div><div class="intro"><span class="r">{</span><span class="d">180秒</span><span class="r">:ContinuanceBuff}</span>內，隊友受到傷害時，其中<span class="r">{</span><span class="d">25%</span><span class="r">:ContinuanceBuff}</span>改由自身承受</div></div>
+<div><div class="sec">基本</div><div class="grid">
+<div class="f"><label>需求等級</label><span>38</span></div><div class="f"><label>耗魔</label><span>70</span></div><div class="f"><label>冷卻</label><span>1.0</span><em>秒</em></div><div class="f"><label>詠唱</label><span>0</span><em>秒</em></div><div class="f"><label>類型</label><span>增益</span><em>Buff</em></div>
+<div class="f"><label>特效</label><span>Holy</span></div><div class="f"><label>動作觸發</label><span>5</span></div><div class="f"><label>自動上狀態</label><span>維持</span><em>Maintain</em></div><div class="f"><label>特性技能</label><span class="tog"></span></div><div class="f"><label>標籤</label><span class="mut">（無）</span></div>
+</div></div>
+<div class="fold">▸ 範圍與傷害　<span class="sm">距離、寬、高、圓形範圍、傷害 — 這一招全部是 0，自動收起</span></div>
+<div style="flex:1;min-height:0"><div class="et"><div class="on">效果　2</div><div>額外消耗　0</div><span class="sp"></span><div class="gb" style="color:#b7bac3">格子檢視</div><div class="gb" style="color:#7c8cf8;border-color:#3b4170">＋ 新增效果</div></div>
+<div class="eff"><div class="s"><span class="num">1</span>對<b>隊友（含自己）</b>加上「轉移傷害」<b>25%</b>，持續 <b>180 秒</b></div><div class="cells">
+<div class="c"><label>組件</label>持續增益<em>ContinuanceBuff</em></div><div class="c"><label>影響狀態</label>TransferDmg</div><div class="c"><label>數值</label>0.25<em>比率</em></div><div class="c"><label>作用對象</label>隊友（含自己）<em>-3</em></div><div class="c"><label>目標數</label>不限<em>-1</em></div><div class="c"><label>持續</label>180<em>秒</em></div></div></div>
+<div class="eff"><div class="s"><span class="num">2</span>對<b>自身</b>加上「承受轉移傷害」，持續 <b>180 秒</b></div><div class="cells">
+<div class="c"><label>組件</label>持續增益<em>ContinuanceBuff</em></div><div class="c"><label>影響狀態</label>BeTransferDmg</div><div class="c"><label>數值</label>0<em>數值</em></div><div class="c"><label>作用對象</label>自身<em>0</em></div><div class="c"><label>目標數</label>不限<em>-1</em></div><div class="c"><label>持續</label>180<em>秒</em></div></div></div>
+</div>
+<div class="mk" style="left:-4px;top:8px">4</div><div class="mk" style="left:-4px;top:196px">5</div><div class="mk" style="left:-4px;top:392px">6</div>
+</div></div>
+<div class="status">已儲存<span class="sp"></span>D:\HLO\HolyLand\engine\HLO\Assets\AddressablesAssets\Json\SkillData.json</div>
+<div class="mk" style="left:250px;top:40px">1</div><div class="mk" style="left:180px;top:62px">2</div><div class="mk" style="left:196px;top:290px">3</div>
+</body></html>
