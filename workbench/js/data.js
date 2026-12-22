@@ -9,6 +9,8 @@
     mapImages: 'Assets/Art/Maps',
     portalScriptMeta: 'Assets/script/Common/TeleportCommon.cs.meta',
     model: 'Assets/script/CommonToolScript/GameDataModel.cs',
+    formulaDoc: 'docs/遊戲公式總表.md',
+    formulaCalc: 'docs/公式試算.html',
   };
   const TABLES = ['Area', 'Monster', 'NpcData', 'LvAndExp', 'DropItem', 'Item', 'Armor', 'Weapon', 'CardDraw', 'CardBonus', 'SkillData', 'GameSetting', 'Quest'];
   // 每張表：ID 欄、名稱欄（名稱欄的值是文字表的 key）
@@ -137,6 +139,7 @@
       catch (e) { /* 文字表壞了只是顯示 ID，不擋其他功能 */ }
     }
     step('讀欄位型別'); raw.model = parseModel(await fs.readText(PATHS.model));
+    step('讀公式文件'); raw.docs = { formula: await fs.readText(PATHS.formulaDoc), calc: await fs.readText(PATHS.formulaCalc) };
     const meta = await fs.readText(PATHS.portalScriptMeta);
     const g = meta && /guid: ([0-9a-f]+)/.exec(meta);
     raw.portalGuid = g ? g[1] : null;

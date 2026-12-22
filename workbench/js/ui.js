@@ -5,7 +5,7 @@
   const COLORS = ['#7c8cf8', '#34d399', '#fbbf24', '#f472b6', '#38bdf8', '#fb923c', '#a78bfa', '#f87171', '#4ade80', '#facc15'];
   const STAT_COLOR = { accent: '#7c8cf8', good: '#5ec27a', warn: '#f5b84a', bad: '#f06b6b', blue: '#38bdf8' };
   let W = null, fsNow = null, rawNow = null, session = null, page = 'home', mapArea = null;
-  const state = { dropAdd: { item: '', p: '', lo: '', hi: '' }, sel: null, addFor: null, msg: null, dropTab: 'monster', dropMonster: null, dropQuery: '', forgeId: null, forgeQuery: '', cardId: null, skillId: null, skillQuery: '', hidden: new Set(), layers: { spawn: true, npc: true, portal: true, zone: true, names: false } };
+  const state = { shapeView: 'map', shapeArea: null, shapeAt: {}, shapeSpan: null, formulaTab: 'doc', formulaQuery: '', dropAdd: { item: '', p: '', lo: '', hi: '' }, sel: null, addFor: null, msg: null, dropTab: 'monster', dropMonster: null, dropQuery: '', forgeId: null, forgeQuery: '', cardId: null, skillId: null, skillQuery: '', hidden: new Set(), layers: { spawn: true, npc: true, portal: true, zone: true, names: false } };
 
   // ── 小工具 ──
   function h(tag, attrs, ...kids) {
@@ -94,7 +94,7 @@
   const rowAt = (list, key, value) => (list || []).findIndex((r) => r && C.num(r[key], NaN) === value);
 
   // ── 外框 ──
-  const PAGES = [['home', '總覽'], ['graph', '世界連接'], ['map', '地圖俯視'], [null, '數值'], ['growth', '成長曲線'], ['drop', '掉落總覽'], ['forge', '強化曲線'], ['card', '抽卡機率'], ['shape', '技能範圍']];
+  const PAGES = [['home', '總覽'], ['graph', '世界連接'], ['map', '地圖俯視'], [null, '數值'], ['growth', '成長曲線'], ['drop', '掉落總覽'], ['forge', '強化曲線'], ['card', '抽卡機率'], ['shape', '技能範圍'], [null, '規則'], ['formula', '公式總表']];
   const app = () => document.getElementById('app');
   function go(p, arg) { page = p; if (p === 'map' && arg) mapArea = arg; render(); }
 
@@ -116,7 +116,7 @@
           dirty.length ? [h('span', { class: 'warn', style: 'font-size:12px' }, '還沒存：' + dirty.map((f) => f + '.json').join('、')),
             h('button', { class: 'gb', disabled: !session.canUndo(), onclick: undo }, '復原'), h('button', { class: 'gb', onclick: revertAll }, '全部還原'), h('button', { class: 'pb', onclick: save }, '存檔')] : null,
           h('button', { class: 'gb', onclick: () => { if (okToDrop()) load(fsNow); } }, '重新讀取'), h('button', { class: 'gb', onclick: () => { if (okToDrop()) { W = null; session = null; render(); } } }, '換專案')),
-        ({ home, graph, map, growth, drop, forge, card, shape })[page]()));
+        ({ home, graph, map, growth, drop, forge, card, shape, formula })[page]()));
     if (page === 'map') mapMount();
     for (const on of root.querySelectorAll('.list button.on')) on.scrollIntoView({ block: 'nearest' });
     root.querySelectorAll('.scroll, .list').forEach((e, i) => { if (scrolls[i]) e.scrollTop = scrolls[i]; });
@@ -189,7 +189,7 @@
 
   // ── 世界連接 ──
   function graphLayout() {
-    let saved = {}; try { saved = JSON.parse(localStorage.getItem('hlo-wb-nodes') || '{}'); } catch (e) { /* 壞掉就重排 */ }
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem('hlo-wb-nodes2') || '{}'); } catch (e) { /* 壞掉就重排 */ }
     const pos = {}, depth = {}; let band = 0;
     const linked = (a, b) => a.portals.some((p) => p.targetMap === b.id) || b.portals.some((p) => p.targetMap === a.id);
     for (const start of W.areas) {
@@ -197,7 +197,7 @@
       const queue = [start]; depth[start.id] = 0; const rows = {}; let maxRow = 0;
       while (queue.length) {
         const a = queue.shift(), d = depth[a.id], r = rows[d] || 0; rows[d] = r + 1; maxRow = Math.max(maxRow, r);
-        pos[a.id] = saved[a.id] || [36 + d * 310, 40 + (band + r) * 150];
+        pos[a.id] = saved[a.id] || [24 + d * 300, 24 + (band + r) * 240];
         for (const o of W.areas) if (!(o.id in depth) && linked(a, o)) { depth[o.id] = d + 1; queue.push(o); }
       }
       band += maxRow + 1;
@@ -205,7 +205,27 @@
     return pos;
   }
   function graph() {
-    const NW = 200, NH = 86, pos = graphLayout();
+    const NW = 210, NH = 206, TH = 112, pos = graphLayout();
+    /** 方塊裡的地圖縮圖：有俯視圖就放圖，沒有就只畫點（生怪點、NPC、傳送門） */
+    function thumb(a) {
+      const pts = [], mons = W.monsters.filter((m) => m.areaID === a.id), npcs = W.npcs.filter((n) => n.areaID === a.id);
+      for (const m of mons) for (const q of m.points) pts.push([q.x, q.z]);
+      for (const n of npcs) pts.push([n.x, n.z]);
+      for (const q of a.portals) pts.push([q.x, q.z]);
+      let b = a.image ? [a.image.min[0], a.image.min[1], a.image.max[0], a.image.max[1]] : pts.length ? [Math.min(...pts.map((q) => q[0])), Math.min(...pts.map((q) => q[1])), Math.max(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[1]))] : null;
+      const box = svgEl('svg', { x: 12, y: 84, width: NW - 24, height: TH, style: 'pointer-events:none' });
+      box.append(svgEl('rect', { width: '100%', height: '100%', rx: 6, fill: '#16171b' }));
+      if (!b) { box.append(svgEl('text', { x: (NW - 24) / 2, y: TH / 2 + 4, fill: '#8a8e99', 'font-size': 11, 'text-anchor': 'middle' }, '還沒有圖，也沒有點')); return box; }
+      if (!a.image) { const px = Math.max(10, (b[2] - b[0]) * 0.08), pz = Math.max(10, (b[3] - b[1]) * 0.08); b = [b[0] - px, b[1] - pz, b[2] + px, b[3] + pz]; }
+      const bw = b[2] - b[0], bh = b[3] - b[1], r = Math.max(bw / (NW - 24), bh / TH) * 2.2;
+      const inner = svgEl('svg', { width: '100%', height: '100%', viewBox: `${b[0]} ${-b[3]} ${bw} ${bh}`, preserveAspectRatio: 'xMidYMid meet' });
+      if (a.image && a.image.url) inner.append(svgEl('image', { href: a.image.url, x: b[0], y: -b[3], width: bw, height: bh, preserveAspectRatio: 'none' }));
+      for (const m of mons) for (const q of m.points) inner.append(svgEl('circle', { cx: q.x, cy: -q.z, r, fill: monColor(m.index) }));
+      for (const n of npcs) inner.append(svgEl('rect', { x: n.x - r * 1.3, y: -n.z - r * 1.3, width: r * 2.6, height: r * 2.6, fill: '#ffd479', transform: `rotate(45 ${n.x} ${-n.z})` }));
+      for (const q of a.portals) inner.append(svgEl('circle', { cx: q.x, cy: -q.z, r: r * 1.8, fill: '#16171b', stroke: '#9aa6ff', 'stroke-width': r * 0.9 }));
+      box.append(inner);
+      return box;
+    }
     const svg = svgEl('svg', { width: '100%', height: '100%' });
     const defs = svgEl('defs', {});
     for (const [id, col] of [['a', STAT_COLOR.accent], ['w', STAT_COLOR.warn], ['m', '#8a8e99']]) defs.append(svgEl('marker', { id: 'arr-' + id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerUnits: 'userSpaceOnUse', markerWidth: 11, markerHeight: 11, orient: 'auto-start-reverse' }, svgEl('path', { d: 'M0,0 L10,5 L0,10 z', fill: col })));
@@ -238,17 +258,17 @@
         svgEl('text', { x: 16, y: 24, fill: '#e4e5e9', 'font-size': 14, 'font-weight': 700 }, a.name + (a.isDungeon ? '　副本' : '')),
         svgEl('text', { x: 16, y: 42, fill: '#8a8e99', 'font-size': 11 }, a.id),
         svgEl('text', { x: 16, y: 59, fill: '#8a8e99', 'font-size': 11 }, `怪 ${here.length} 種・生怪點 ${here.reduce((s, m) => s + m.points.length, 0)}・NPC ${W.npcs.filter((n) => n.areaID === a.id).length}`),
-        svgEl('text', { x: 16, y: 76, fill: '#8a8e99', 'font-size': 11 }, extra));
+        svgEl('text', { x: 16, y: 76, fill: '#8a8e99', 'font-size': 11 }, extra), thumb(a));
       let drag = null;
       g.addEventListener('pointerdown', (e) => { drag = [e.clientX - pos[a.id][0], e.clientY - pos[a.id][1]]; g.setPointerCapture(e.pointerId); });
       g.addEventListener('pointermove', (e) => { if (!drag) return; pos[a.id] = [e.clientX - drag[0], e.clientY - drag[1]]; g.setAttribute('transform', `translate(${pos[a.id][0]},${pos[a.id][1]})`); drawEdges(); });
-      g.addEventListener('pointerup', () => { drag = null; try { localStorage.setItem('hlo-wb-nodes', JSON.stringify(pos)); } catch (e) { /* 存不了就算了 */ } });
+      g.addEventListener('pointerup', () => { drag = null; try { localStorage.setItem('hlo-wb-nodes2', JSON.stringify(pos)); } catch (e) { /* 存不了就算了 */ } });
       g.addEventListener('dblclick', () => go('map', a.id));
       nodeLayer.append(g);
     }
     drawEdges();
     const mapIssues = W.issues.filter((i) => i.areaID && i.warn);
-    return h('div', { class: 'page' }, h('div', { class: 'stage grow' }, svg, h('div', { class: 'hint' }, '拖曳方塊可以自己排位置・按兩下看那張地圖的俯視圖')),
+    return h('div', { class: 'page' }, h('div', { class: 'stage grow' }, svg, h('div', { class: 'hint' }, '拖曳方塊可以自己排位置・按兩下看那張地圖的俯視圖　｜　縮圖：圓點＝生怪點・黃色＝NPC・圓圈＝傳送門')),
       h('div', { class: 'panel scroll', style: 'width:300px' }, h('h2', {}, mapIssues.length ? `查到 ${mapIssues.length} 個問題` : '沒有查到問題'),
         mapIssues.map((i) => h('div', { class: 'issue w link', onclick: () => go('map', i.areaID) }, h('div', { class: 'mut sm' }, (W.area(i.areaID) || {}).name || i.areaID), i.text)),
         h('div', { class: 'legend', style: 'margin-top:14px;flex-direction:column;gap:6px' }, h('span', {}, h('i', { style: `background:${STAT_COLOR.accent}` }), '雙向傳送門'), h('span', {}, h('i', { style: `background:${STAT_COLOR.warn}` }), '單向傳送門'), h('span', {}, h('i', { style: 'background:#8a8e99' }), '死亡回城（虛線）'))));
@@ -517,20 +537,107 @@
       h('div', { class: 'panel scroll grow' }, h('h2', {}, `卡池 ${odds.length} 張（點一張看升階需求）`), table(['卡片', '>等級', '>權重', '>每一抽機率'], [...odds].sort((a, b) => b.chance - a.chance).map((o) => { const di = draw.findIndex((d) => String(d.CardID) === o.card); return [W.label(o.card), o.lv, cell('CardDraw', [[di, 'CardID', o.card]], 'Weight', 'CardDrawDataModel', di >= 0 ? draw[di].Weight : undefined, { width: 64 }), pct(o.chance)]; }), { onPick: (i) => { state.cardId = [...odds].sort((a, b) => b.chance - a.chance)[i].card; render(); } })));
   }
 
-  // ── 技能範圍 ──
-  function shapeSvg(s) {
-    const size = 520, c = size / 2, pad = 34, svg = svgEl('svg', { viewBox: `0 0 ${size} ${size}`, width: '100%', style: 'max-width:620px;max-height:100%;margin:0 auto;display:block' });
-    const reach = Math.max(1, s.kind === 'circle_self' ? s.radius : s.kind === 'circle_target' ? s.castRange + s.radius : s.kind === 'box' ? Math.max(s.length, s.width / 2) : s.kind === 'cone' ? s.radius : s.castRange);
-    // 一格多大：挑 1、2、5 開頭的整數，讓半邊大約 4～8 格
-    const raw = reach / 5, pow = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 5, 10].map((m) => m * pow).find((v) => v >= raw) || raw;
-    const span = Math.ceil(reach * 1.08 / step) * step, k = (c - pad) / span, fill = 'rgba(124,140,248,.28)', stroke = '#9aa6ff', dim = '#ffd479';
-    svg.append(svgEl('rect', { x: pad, y: pad, width: size - pad * 2, height: size - pad * 2, rx: 6, fill: '#2b2e37' }));
-    for (let v = -span; v <= span + step / 2; v += step) {
-      const q = c + v * k, mid = Math.abs(v) < step / 2;
-      svg.append(svgEl('line', { x1: q, y1: pad, x2: q, y2: size - pad, stroke: mid ? '#6b7080' : '#3f4350', 'stroke-width': mid ? 1.5 : 1 }), svgEl('line', { x1: pad, y1: q, x2: size - pad, y2: q, stroke: mid ? '#6b7080' : '#3f4350', 'stroke-width': mid ? 1.5 : 1 }));
-      if (!mid) svg.append(svgEl('text', { x: q, y: size - pad + 15, fill: '#a9adb8', 'font-size': 11, 'text-anchor': 'middle' }, fmt(Math.abs(v))), svgEl('text', { x: pad - 6, y: c - v * k + 4, fill: '#a9adb8', 'font-size': 11, 'text-anchor': 'end' }, fmt(Math.abs(v))));
+  // ── 公式總表（讀專案 docs 裡的文件，不是另外抄一份） ──
+  const mdJump = (id) => { const el = document.getElementById('md-' + id); if (el) el.scrollIntoView({ block: 'start' }); };
+  function mdInline(t) {
+    const out = [], re = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)]+)\)/g; let last = 0, m;
+    while ((m = re.exec(t))) {
+      if (m.index > last) out.push(t.slice(last, m.index));
+      if (m[1] !== undefined) out.push(h('code', {}, m[1]));
+      else if (m[2] !== undefined) out.push(h('b', {}, mdInline(m[2])));
+      else if (m[4].startsWith('#')) { const id = m[4].slice(1); out.push(h('a', { class: 'link', onclick: () => mdJump(id) }, mdInline(m[3]))); }
+      else if (/公式試算/.test(m[4])) out.push(h('a', { class: 'link', onclick: () => { state.formulaTab = 'calc'; render(); } }, mdInline(m[3])));
+      else out.push(mdInline(m[3]));
+      last = re.lastIndex;
     }
-    svg.append(svgEl('text', { x: pad, y: pad - 10, fill: '#a9adb8', 'font-size': 12 }, `一格 = ${fmt(step)}　數字是離自己的距離`));
+    if (last < t.length) out.push(t.slice(last));
+    return out;
+  }
+  /** 很小的 Markdown 顯示：標題、程式區塊、表格、清單、引言、分隔線。回傳 { nodes, toc:[{id, level, title, text}] } */
+  function mdRender(text) {
+    const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/), nodes = [], toc = [];
+    let i = 0, nextId = null, auto = 0, para = [], sec = null;
+    const flush = () => { if (para.length) { nodes.push(h('p', {}, para.map((l, n) => [n ? h('br') : null, mdInline(l)]))); para = []; } };
+    const note = (l) => { if (sec) sec.text += '\n' + l.toLowerCase(); };
+    while (i < lines.length) {
+      const line = lines[i], t = line.trim();
+      if (/^```/.test(t)) { flush(); const buf = []; i++; while (i < lines.length && !/^```/.test(lines[i].trim())) { buf.push(lines[i]); i++; } i++; const ind = Math.min(...buf.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length), 99); nodes.push(h('pre', {}, buf.map((l) => l.slice(ind === 99 ? 0 : ind)).join('\n'))); note(buf.join('\n')); continue; }
+      const anchor = /^<a id="([^"]+)"><\/a>$/.exec(t); if (anchor) { nextId = anchor[1]; i++; continue; }
+      if (t === '') { flush(); i++; continue; }
+      if (/^-{3,}$/.test(t)) { flush(); nodes.push(h('hr')); i++; continue; }
+      const hd = /^(#{1,4})\s+(.*)$/.exec(t);
+      if (hd) { flush(); const id = nextId || 'h' + (++auto); nextId = null; const lv = hd[1].length; nodes.push(h('h' + Math.min(4, lv + 1), { id: 'md-' + id, class: 'mh' + lv }, mdInline(hd[2]))); if (/^\d/.test(hd[2])) { sec = { id, level: /^\d+\.\d/.test(hd[2]) ? 2 : 1, title: hd[2], text: hd[2].toLowerCase() }; toc.push(sec); } i++; continue; }
+      if (t.startsWith('|')) { flush(); const rows = []; while (i < lines.length && lines[i].trim().startsWith('|')) { rows.push(lines[i].trim().replace(/^\||\|$/g, '').split('|').map((x) => x.trim())); note(lines[i]); i++; } const body = rows.filter((r, n) => !(n === 1 && r.every((x) => /^:?-+:?$/.test(x)))); nodes.push(h('table', { class: 'mdt' }, h('thead', {}, h('tr', {}, body[0].map((x) => h('th', {}, mdInline(x))))), h('tbody', {}, body.slice(1).map((r) => h('tr', {}, r.map((x) => h('td', { class: 'wrap' }, mdInline(x)))))))); continue; }
+      if (t.startsWith('>')) { flush(); const buf = []; while (i < lines.length && lines[i].trim().startsWith('>')) { buf.push(lines[i].trim().replace(/^>\s?/, '')); i++; } nodes.push(h('div', { class: 'note', style: 'margin:8px 0' }, buf.map((l, n) => [n ? h('br') : null, mdInline(l)]))); note(buf.join('\n')); continue; }
+      const li = /^(\s*)([-*]|\d+\.)\s+(.*)$/.exec(line);
+      if (li) { flush(); nodes.push(h('div', { class: 'mli', style: `padding-left:${18 + li[1].length * 8}px` }, h('span', { class: 'mut', style: 'position:absolute;margin-left:-16px' }, /\d/.test(li[2]) ? li[2] : '・'), mdInline(li[3]))); note(li[3]); i++; continue; }
+      para.push(t); note(t); i++;
+    }
+    flush();
+    return { nodes, toc };
+  }
+  let mdCache = null;
+  function formula() {
+    const docs = (rawNow && rawNow.docs) || {};
+    if (!docs.formula && !docs.calc) return h('div', { class: 'page' }, h('div', { class: 'panel grow' }, h('h2', {}, '這個專案資料夾裡沒有公式文件'), h('div', { class: 'mut' }, `要有這兩個檔才會顯示：${WB.data.PATHS.formulaDoc}、${WB.data.PATHS.formulaCalc}`)));
+    const tab = state.formulaTab === 'calc' && docs.calc ? 'calc' : docs.formula ? 'doc' : 'calc';
+    const tabs = h('div', { class: 'seg', style: 'flex:none;align-self:flex-start' }, docs.formula ? h('button', { class: tab === 'doc' ? 'on' : null, onclick: () => { state.formulaTab = 'doc'; render(); } }, '公式總表') : null, docs.calc ? h('button', { class: tab === 'calc' ? 'on' : null, onclick: () => { state.formulaTab = 'calc'; render(); } }, '填數字試算') : null);
+    if (tab === 'calc') return h('div', { class: 'page' }, h('div', { class: 'col grow' }, tabs, h('iframe', { class: 'grow', sandbox: 'allow-scripts', style: 'border:0;border-radius:12px;background:#fff;width:100%', srcdoc: docs.calc.replace(/href="[^"#]*\.md"/g, 'href="#"') })));
+    if (!mdCache || mdCache.src !== docs.formula) mdCache = Object.assign({ src: docs.formula }, mdRender(docs.formula));
+    const q = state.formulaQuery.trim().toLowerCase(), shown = mdCache.toc.filter((x) => !q || x.text.includes(q));
+    return h('div', { class: 'page' },
+      h('div', { class: 'panel col', style: 'width:290px' },
+        h('input', { placeholder: '搜尋公式、欄位名、關鍵字…', value: state.formulaQuery, style: 'width:100%;margin-bottom:8px', oninput: (e) => { state.formulaQuery = e.target.value; keepScroll = true; refocus(); } }),
+        h('div', { class: 'list grow' }, shown.map((x) => h('button', { title: x.title, style: x.level === 2 ? 'padding-left:24px;font-size:12px' : 'font-weight:700', onclick: () => mdJump(x.id) }, x.title)), shown.length === 0 ? h('div', { class: 'mut sm', style: 'padding:8px' }, '找不到') : null),
+        h('div', { class: 'mut sm', style: 'flex:none;margin-top:8px' }, q ? `內容有「${state.formulaQuery.trim()}」的 ${shown.length} 節` : `來源：專案的 ${WB.data.PATHS.formulaDoc}`)),
+      h('div', { class: 'col grow' }, tabs, h('div', { class: 'panel scroll grow md' }, mdCache.nodes)));
+  }
+
+  // ── 技能範圍 ──
+  const niceStep = (raw) => { const pow = Math.pow(10, Math.floor(Math.log10(raw))); return [1, 2, 5, 10].map((m) => m * pow).find((v) => v >= raw) || raw; };
+  /** 站在這張地圖的哪裡看：先找 NPC（通常在村子裡），再來安全區、生怪點、圖的正中間 */
+  function shapeHome(a) {
+    const n = W.npcs.find((x) => x.areaID === a.id); if (n) return [n.x, n.z];
+    if (a.safeZones.length) return [a.safeZones[0].x, a.safeZones[0].z];
+    const m = W.monsters.find((x) => x.areaID === a.id && x.points.length); if (m) return [m.points[0].x, m.points[0].z];
+    return a.image ? [(a.image.min[0] + a.image.max[0]) / 2, (a.image.min[1] + a.image.max[1]) / 2] : [0, 0];
+  }
+  const SHAPE_REFS = [['MeleeAttackRange', '近戰普攻'], ['RemoteAttackRange', '弓弩普攻'], ['ViewDistance', '視野']];
+  /** view = null：畫格線；view = { a, at:[x,z], span }：把範圍照 1:1 放到那張地圖上 */
+  function shapeSvg(s, view) {
+    const size = 520, c = size / 2, pad = 34, svg = svgEl('svg', { viewBox: `0 0 ${size} ${size}`, width: '100%', style: 'max-width:620px;max-height:100%;margin:0 auto;display:block' + (view ? ';cursor:crosshair' : '') });
+    const reach = Math.max(1, s.kind === 'circle_self' ? s.radius : s.kind === 'circle_target' ? s.castRange + s.radius : s.kind === 'box' ? Math.max(s.length, s.width / 2) : s.kind === 'cone' ? s.radius : s.castRange);
+    const fill = 'rgba(124,140,248,.30)', stroke = '#aab4ff', dim = '#ffd479';
+    let k;
+    if (!view) {
+      // 一格多大：挑 1、2、5 開頭的整數，讓半邊大約 4～8 格
+      const step = niceStep(reach / 5), span = Math.ceil(reach * 1.08 / step) * step; k = (c - pad) / span;
+      svg.append(svgEl('rect', { x: pad, y: pad, width: size - pad * 2, height: size - pad * 2, rx: 6, fill: '#2b2e37' }));
+      for (let v = -span; v <= span + step / 2; v += step) {
+        const q = c + v * k, mid = Math.abs(v) < step / 2;
+        svg.append(svgEl('line', { x1: q, y1: pad, x2: q, y2: size - pad, stroke: mid ? '#6b7080' : '#3f4350', 'stroke-width': mid ? 1.5 : 1 }), svgEl('line', { x1: pad, y1: q, x2: size - pad, y2: q, stroke: mid ? '#6b7080' : '#3f4350', 'stroke-width': mid ? 1.5 : 1 }));
+        if (!mid) svg.append(svgEl('text', { x: q, y: size - pad + 15, fill: '#a9adb8', 'font-size': 11, 'text-anchor': 'middle' }, fmt(Math.abs(v))), svgEl('text', { x: pad - 6, y: c - v * k + 4, fill: '#a9adb8', 'font-size': 11, 'text-anchor': 'end' }, fmt(Math.abs(v))));
+      }
+      svg.append(svgEl('text', { x: pad, y: pad - 10, fill: '#a9adb8', 'font-size': 12 }, `一格 = ${fmt(step)}　數字是離自己的距離`));
+    } else {
+      const a = view.a, at = view.at, span = view.span; k = (c - pad) / span;
+      const X = (x) => c + (x - at[0]) * k, Y = (z) => c - (z - at[1]) * k, near = (x, z, m) => Math.abs(x - at[0]) <= span + (m || 0) && Math.abs(z - at[1]) <= span + (m || 0);
+      svg.append(svgEl('defs', {}, svgEl('clipPath', { id: 'shapeClip' }, svgEl('rect', { x: pad, y: pad, width: size - pad * 2, height: size - pad * 2, rx: 6 }))));
+      const g = svgEl('g', { 'clip-path': 'url(#shapeClip)' });
+      g.append(svgEl('rect', { x: pad, y: pad, width: size - pad * 2, height: size - pad * 2, fill: '#262931' }));
+      if (a.image && a.image.url) g.append(svgEl('image', { href: a.image.url, x: X(a.image.min[0]), y: Y(a.image.max[1]), width: (a.image.max[0] - a.image.min[0]) * k, height: (a.image.max[1] - a.image.min[1]) * k, preserveAspectRatio: 'none' }), svgEl('rect', { x: pad, y: pad, width: size - pad * 2, height: size - pad * 2, fill: 'rgba(0,0,0,.28)' }));
+      for (const z of a.safeZones) g.append(svgEl('circle', { cx: X(z.x), cy: Y(z.z), r: z.radius * k, fill: 'none', stroke: '#6fdc8c', 'stroke-dasharray': '8 6' }));
+      for (const m of W.monsters) if (m.areaID === a.id) for (const q of m.points) if (near(q.x, q.z)) g.append(svgEl('circle', { cx: X(q.x), cy: Y(q.z), r: 5, fill: monColor(m.index), stroke: '#16171b' }, svgEl('title', {}, `${m.name} 的生怪點`)));
+      for (const q of a.portals) if (near(q.x, q.z)) g.append(svgEl('circle', { cx: X(q.x), cy: Y(q.z), r: 7, fill: '#16171b', stroke: '#9aa6ff', 'stroke-width': 3 }));
+      for (const [key, name] of SHAPE_REFS) { const v = W.setting(key); if (v && v <= span * 1.4) { const r = v * k; g.append(svgEl('circle', { cx: c, cy: c, r, fill: 'none', stroke: '#e4e5e9', 'stroke-width': 1, 'stroke-dasharray': '2 5', opacity: .8 }), svgEl('text', { x: c - r * 0.707 - 4, y: c + r * 0.707 + 12, fill: '#e4e5e9', 'font-size': 10.5, 'text-anchor': 'end', opacity: .9 }, `${name} ${fmt(v)}`)); } }
+      for (const n of W.npcs) if (n.areaID === a.id && near(n.x, n.z)) g.append(svgEl('rect', { x: X(n.x) - 5, y: Y(n.z) - 5, width: 10, height: 10, fill: '#ffd479', stroke: '#16171b', transform: `rotate(45 ${X(n.x)} ${Y(n.z)})` }), svgEl('text', { x: X(n.x) + 10, y: Y(n.z) + 4, fill: '#fff', 'font-size': 11, stroke: '#16171b', 'stroke-width': 3, 'paint-order': 'stroke' }, n.name));
+      const bar = niceStep(span / 3);
+      g.append(svgEl('rect', { x: pad + 10, y: size - pad - 34, width: bar * k + 16, height: 26, rx: 5, fill: '#16171b', opacity: .85 }), svgEl('path', { d: `M${pad + 18},${size - pad - 22} v8 h${bar * k} v-8`, fill: 'none', stroke: '#fff', 'stroke-width': 1.5 }), svgEl('text', { x: pad + 18 + bar * k / 2, y: size - pad - 20, fill: '#fff', 'font-size': 11, 'text-anchor': 'middle' }, fmt(bar)));
+      svg.append(g, svgEl('text', { x: pad, y: pad - 10, fill: '#a9adb8', 'font-size': 12 }, `${a.name}　站在 X ${fmt(Math.round(at[0]))}・Z ${fmt(Math.round(at[1]))}　畫面寬 ${fmt(Math.round(span * 2))}${a.image ? '' : '　（這張地圖還沒有俯視圖，只畫點）'}`));
+      const world = (e) => { const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [at[0] + (q.x - c) / k, at[1] - (q.y - c) / k, q.x >= pad && q.x <= size - pad && q.y >= pad && q.y <= size - pad]; };
+      svg.addEventListener('click', (e) => { const w = world(e); if (!w[2]) return; state.shapeAt[a.id] = [Math.round(w[0] * 10) / 10, Math.round(w[1] * 10) / 10]; render(); });
+      svg.addEventListener('wheel', (e) => { e.preventDefault(); state.shapeSpan = Math.min(4000, Math.max(8, span * (e.deltaY > 0 ? 1.25 : 0.8))); render(); }, { passive: false });
+    }
     const label = (x, y, text, anchor) => { const w = String(text).length * 7.5 + 12, x0 = anchor === 'middle' ? x - w / 2 : x; return [svgEl('rect', { x: x0, y: y - 13, width: w, height: 18, rx: 4, fill: '#16171b', opacity: .88 }), svgEl('text', { x: x0 + w / 2, y, fill: dim, 'font-size': 12, 'font-weight': 700, 'text-anchor': 'middle' }, text)]; };
     const measure = (x1, y1, x2, y2) => svgEl('line', { x1, y1, x2, y2, stroke: dim, 'stroke-width': 1.5, 'stroke-dasharray': '4 3' });
     const marks = [];
@@ -546,7 +653,7 @@
       marks.push(measure(c, c, c, c - r), label(c + 8, c - r / 2, '半徑 ' + fmt(s.radius)), label(c, c - r - 8, '角度 ' + fmt(s.angle) + '°', 'middle'));
     }
     if (s.kind === 'single') { svg.append(svgEl('circle', { cx: c, cy: c, r: s.castRange * k, fill: 'rgba(124,140,248,.10)', stroke: '#c3c7d1', 'stroke-dasharray': '6 5' }), svgEl('circle', { cx: c, cy: c - s.castRange * k, r: 6, fill: stroke })); marks.push(measure(c, c, c, c - s.castRange * k), label(c + 8, c - s.castRange * k / 2, '施放距離 ' + fmt(s.castRange))); }
-    svg.append(...marks.flat(), svgEl('circle', { cx: c, cy: c, r: 6, fill: '#fff', stroke: '#16171b', 'stroke-width': 2 }), svgEl('text', { x: c + 10, y: c + 18, fill: '#e4e5e9', 'font-size': 12 }, '自己（面朝上）'));
+    svg.append(...marks.flat(), svgEl('circle', { cx: c, cy: c, r: 6, fill: '#fff', stroke: '#16171b', 'stroke-width': 2 }), svgEl('text', { x: c - 10, y: c + 20, fill: '#fff', 'font-size': 12, 'text-anchor': 'end', stroke: '#16171b', 'stroke-width': 3, 'paint-order': 'stroke' }, '自己（面朝上）'));
     return svg;
   }
   function shape() {
@@ -561,9 +668,20 @@
     if (s.kind === 'cone') facts.push(['半徑', fmt(s.radius)], ['角度', fmt(s.angle) + '°']);
     if (s.kind === 'single') facts.push(['施放距離', fmt(s.castRange)]);
     const bad = skills.filter((x) => C.skillShape(x).problems.length > 0);
+    const places = W.areas.filter((x) => x.image || W.npcs.some((n) => n.areaID === x.id) || W.monsters.some((m) => m.areaID === x.id && m.points.length));
+    const place = places.find((x) => x.id === state.shapeArea) || places.find((x) => x.image) || places[0], onMap = state.shapeView === 'map' && !!place;
+    const reach = s.kind === 'circle_self' ? s.radius : s.kind === 'circle_target' ? s.castRange + s.radius : s.kind === 'box' ? Math.max(s.length, s.width / 2) : s.kind === 'cone' ? s.radius : s.castRange;
+    const at = place ? state.shapeAt[place.id] || shapeHome(place) : [0, 0], span = state.shapeSpan || Math.max(60, Math.ceil(reach * 1.3));
     return h('div', { class: 'page' },
       h('div', { class: 'panel col', style: 'width:270px' }, searchList(skills.map((x) => ({ id: x.SkillID, label: W.label(x.SkillID) })), state.skillQuery, cur.SkillID, (id) => { state.skillId = id; render(); }, (q) => { state.skillQuery = q; refocus(); }, '搜尋技能…')),
-      h('div', { class: 'panel grow col' }, h('h2', { style: 'font-size:15px' }, W.label(cur.SkillID)), s.problems.map((p) => h('div', { class: 'warn' }, '⚠ ' + p)), s.kind === 'none' ? h('div', { class: 'mut', style: 'margin:auto' }, '這一招沒有範圍可以畫') : shapeSvg(s), h('div', { class: 'mut sm' }, '俯視圖，不含技能強化的加成。')),
+      h('div', { class: 'panel grow col' }, h('h2', { style: 'font-size:15px' }, W.label(cur.SkillID)), s.problems.map((p) => h('div', { class: 'warn' }, '⚠ ' + p)), s.kind === 'none' ? h('div', { class: 'mut', style: 'margin:auto' }, '這一招沒有範圍可以畫') : [
+          h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:none' },
+            h('div', { class: 'seg' }, h('button', { class: onMap ? 'on' : null, onclick: () => { state.shapeView = 'map'; render(); } }, '放在地圖上'), h('button', { class: onMap ? null : 'on', onclick: () => { state.shapeView = 'grid'; render(); } }, '格線')),
+            onMap ? [h('div', { class: 'seg' }, places.map((x) => h('button', { class: x.id === place.id ? 'on' : null, title: x.id, onclick: () => { state.shapeArea = x.id; render(); } }, x.name))),
+              h('button', { class: 'gb', title: '看遠一點', onclick: () => { state.shapeSpan = Math.min(4000, span * 1.5); render(); } }, '－'), h('button', { class: 'gb', title: '看近一點', onclick: () => { state.shapeSpan = Math.max(8, span / 1.5); render(); } }, '＋'),
+              h('button', { class: 'gb', onclick: () => { state.shapeSpan = null; delete state.shapeAt[place.id]; render(); } }, '回預設')] : null),
+          h('div', { class: 'grow', style: 'display:flex;min-height:0' }, shapeSvg(s, onMap ? { a: place, at, span } : null)),
+          h('div', { class: 'mut sm', style: 'flex:none' }, onMap ? '底圖是真的地圖，比例 1:1：白點是自己（面朝上），紫色是這一招的範圍。點地圖＝換站的位置・滾輪＝縮放。細虛線圈是普攻距離與視野，拿來比。不含技能強化的加成。' : '俯視圖，不含技能強化的加成。')]),
       h('div', { class: 'col', style: 'width:300px' },
         h('div', { class: 'panel', style: 'flex:none' }, h('h2', {}, '數值'), facts.map(([k, v]) => h('div', { style: 'display:flex;justify-content:space-between;padding:4px 0' }, h('span', { class: 'mut' }, k), h('span', {}, v))),
           h('div', { class: 'mut sm', style: 'margin-top:8px' }, `資料欄位：Distance ${cur.Distance ?? '—'}・Width ${cur.Width ?? '—'}・Height ${cur.Height ?? '—'}・CircleDistance ${cur.CircleDistance ?? '—'}`)),
