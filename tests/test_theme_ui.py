@@ -185,6 +185,97 @@ def test_container_styles_do_not_override_widgets():
     print("  PASS  test_container_styles_do_not_override_widgets")
 
 
+def test_no_english_caps_ui_labels():
+    from PySide6.QtWidgets import QLabel, QPushButton
+    ed = Env().editor()
+    ed.current_cls_val = M._ALL_GROUPS
+    ed._load_cls_list(); ed._load_item_list(); ed._load_editor(0)
+    texts = [w.text() for w in ed.findChildren(QLabel)] + [w.text() for w in ed.findChildren(QPushButton)]
+    bad = [t for t in texts if re.search(r"GROUPS|SUB-TABLES|JSON PREVIEW|IMAGE", t)]
+    assert not bad, bad
+    assert any(t.startswith("分類") for t in texts)
+    assert any("子表" == t.strip() for t in texts)
+    assert any("JSON 預覽" in t for t in texts)
+    print("  PASS  test_no_english_caps_ui_labels")
+
+
+def test_ids_not_monospace():
+    src = open(M.__file__, encoding="utf-8").read()
+    # 只允許 JSON 預覽的程式碼區塊和 QSS 的 code 區塊用等寬字
+    assert src.count("Consolas") <= 2, src.count("Consolas")
+    print("  PASS  test_ids_not_monospace")
+
+
+def test_list_action_buttons_keep_global_style():
+    """清單上方那排按鈕的容器不可帶裸樣式，否則按鈕的描邊會被蓋掉。"""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QPushButton
+    from json_data_manager import JsonDataManager
+    env = Env()
+    cwd, qss = os.getcwd(), app.styleSheet()
+    os.chdir(env.tmp)
+    app.setStyleSheet(M.APP_QSS)
+    win = None
+    try:
+        win = M.App(); win.resize(1400, 850)
+        mgr = JsonDataManager(shared=win._shared)
+        mgr.load_json(env.item); mgr.config.update(env.mgr.config)
+        win._add_document(mgr); win.show()
+        win._ensure_editor(0)
+        ed = next(iter(win._editors.values()))
+        ed.current_cls_val = M._ALL_GROUPS
+        ed._load_cls_list(); ed._load_item_list(); ed._load_editor(0)
+        for _ in range(20): app.processEvents()
+        box_qss = ed._btn_box.styleSheet()
+        assert not box_qss or "{" in box_qss, box_qss
+        btns = [b for b in ed._btn_box.findChildren(QPushButton) if b.property("role") != "primary"]
+        assert btns
+        assert not [b.styleSheet() for b in btns if b.styleSheet()]
+        plain = [b for b in btns if not b.property("role") and b.isVisible()][0]
+        img = win.grab().toImage()
+        edge = img.pixelColor(plain.mapTo(win, QPoint(0, plain.height() // 2))).name().upper()
+        assert edge == M._C["border"].upper(), edge
+    finally:
+        if win is not None:
+            win.close()
+        os.chdir(cwd); app.setStyleSheet(qss)
+    print("  PASS  test_list_action_buttons_keep_global_style")
+
+
+def test_compare_and_welcome_keep_widget_styles():
+    """CompareView／歡迎頁自己有底色，但樣式要帶選擇器，裡面的按鈕照全域樣式畫。"""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QPushButton, QWidget
+    ed = Env().editor()
+    qss = app.styleSheet()
+    app.setStyleSheet(M.APP_QSS)
+    try:
+        cases = [(M.CompareView(ed), "panel", "清空"),
+                 (M.WelcomeWidget(ed.manager), "bg", "新建")]
+        for w, key, btn_text in cases:
+            w.resize(700, 500); w.show()
+            for _ in range(10): app.processEvents()
+            for box in [w] + [c for c in w.findChildren(QWidget) if type(c) is QWidget]:
+                assert not box.styleSheet() or "{" in box.styleSheet() or \
+                    box.styleSheet().strip() == "background:transparent;", box.styleSheet()
+            img = w.grab().toImage()
+            assert img.pixelColor(2, 2).name().upper() == M._C[key].upper(), (key, img.pixelColor(2, 2).name())
+            btn = [b for b in w.findChildren(QPushButton) if btn_text in b.text()][0]
+            edge = img.pixelColor(btn.mapTo(w, QPoint(0, btn.height() // 2))).name().upper()
+            assert edge == M._C["border"].upper(), (btn.text(), edge)
+            w.close()
+    finally:
+        app.setStyleSheet(qss)
+    print("  PASS  test_compare_and_welcome_keep_widget_styles")
+
+
+def test_table_gridline_uses_border_color():
+    m = re.search(r"\nQTableView \{(.*?)\}", M.APP_QSS, re.S)
+    assert m
+    assert "gridline-color: %s;" % M._C["border"] in m.group(1), m.group(1)
+    print("  PASS  test_table_gridline_uses_border_color")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

@@ -416,6 +416,7 @@ QPushButton[role="ghost"]:hover {{
 /* ── Table ── */
 QTableView {{
     background: {_C['panel']};
+    gridline-color: {_C['border']};
     border: none; outline: none;
     selection-background-color: rgba(124,140,248,0.2);
     color: {_C['txt']};
@@ -542,10 +543,10 @@ def _vsep() -> QFrame:
 
 
 def _sec_lbl(text: str) -> QLabel:
-    lbl = QLabel(text.upper())
+    lbl = QLabel(text)
     lbl.setStyleSheet(
-        f"color: {_C['txt3']}; font-size: 10px; font-weight: 600; "
-        f"letter-spacing: 1px; padding: 10px 12px 5px; background: transparent;"
+        f"color: {_C['txt2']}; font-size: 12px; font-weight: 600; "
+        f"padding: 10px 12px 5px; background: transparent;"
     )
     return lbl
 
@@ -793,8 +794,8 @@ class ItemCardDelegate(QStyledItemDelegate):
         ct = int(card.top())
         ch = int(card.height())
 
-        # ID — monospace, bold, category text color
-        id_font = QFont("Consolas", 10, QFont.Bold)
+        # ID — bold, category text color
+        id_font = QFont("Segoe UI", 10, QFont.Bold)
         painter.setFont(id_font)
         painter.setPen(QColor(cat["text"]))
         painter.drawText(QRect(tx, ct + 9, tw, 22), Qt.AlignLeft | Qt.AlignVCenter, pk_val)
@@ -1663,7 +1664,7 @@ class FieldEditorWidget(QWidget):
             prev_card = QWidget()
             pclo = QVBoxLayout(prev_card)
             pclo.setContentsMargins(14, 10, 14, 6); pclo.setSpacing(4)
-            lbl_img = QLabel(f"● IMAGE  [{_seg_desc}]")
+            lbl_img = QLabel(f"● 圖片  [{_seg_desc}]")
             lbl_img.setStyleSheet(
                 f"color:{_C['txt3']}; font-size:10px; font-weight:600; "
                 f"letter-spacing:1px; background:transparent;"
@@ -2548,7 +2549,9 @@ class CompareView(QWidget):
         super().__init__(parent)
         self._editor = editor
         self._pks = []          # primary-key values being compared
-        self.setStyleSheet(f"background:{_C['panel']};")
+        self.setObjectName("compare-view")    # 要帶選擇器：不然會蓋掉裡面按鈕的樣式
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setStyleSheet(f"QWidget#compare-view {{ background:{_C['panel']}; }}")
         v = QVBoxLayout(self); v.setContentsMargins(8, 6, 8, 8); v.setSpacing(6)
         bar = QHBoxLayout(); bar.setSpacing(8)
         self._info = QLabel("尚未加入項目")
@@ -3660,7 +3663,7 @@ class TableEditor(QWidget):
         lv.setContentsMargins(0, 0, 0, 0)
         lv.setSpacing(0)
 
-        lv.addWidget(_sec_lbl(f"Groups · {self.cls_key}"))
+        lv.addWidget(_sec_lbl(f"分類 · {self.cls_key}"))
 
         _clsf_wrap = QWidget()
         _cfl = QHBoxLayout(_clsf_wrap); _cfl.setContentsMargins(8, 0, 8, 6); _cfl.setSpacing(0)
@@ -3727,7 +3730,6 @@ class TableEditor(QWidget):
         alo.addWidget(_vsep())
         # 動作按鈕放在獨立容器：寬度連「只留圖示」都放不下時，整組移到第二列
         self._btn_box = QWidget()
-        self._btn_box.setStyleSheet("background:transparent; border:none;")
         blo = QHBoxLayout(self._btn_box)
         blo.setContentsMargins(0, 0, 0, 0); blo.setSpacing(6)
         alo.addWidget(self._btn_box)
@@ -3858,7 +3860,7 @@ class TableEditor(QWidget):
         fv.addWidget(self._field_container, 1)
 
         # JSON Preview (collapsible)
-        self._json_toggle = QPushButton("▶  JSON PREVIEW")
+        self._json_toggle = QPushButton("▶  JSON 預覽")
         self._json_toggle.setStyleSheet(
             f"QPushButton {{ background:transparent; border:none; "
             f"color:{_C['txt3']}; font-size:10px; font-weight:600; letter-spacing:1px; "
@@ -3887,7 +3889,7 @@ class TableEditor(QWidget):
         sh = QHBoxLayout(sub_hdr)
         sh.setContentsMargins(12, 0, 8, 0)
         sh.setSpacing(4)
-        lbl_sub = QLabel("SUB-TABLES")
+        lbl_sub = QLabel("子表")
         lbl_sub.setStyleSheet(
             f"color:{_C['txt3']}; font-size:10px; font-weight:600; letter-spacing:1px; background:transparent;"
         )
@@ -3976,7 +3978,7 @@ class TableEditor(QWidget):
         visible = self._json_preview.isVisible()
         self._json_preview.setVisible(not visible)
         self._json_toggle.setText(
-            ("▼" if not visible else "▶") + "  JSON PREVIEW"
+            ("▼" if not visible else "▶") + "  JSON 預覽"
         )
 
     def _update_json(self, row_data):
@@ -4639,7 +4641,7 @@ class TableEditor(QWidget):
         cat = _cat_for(str(self.current_cls_val))
         self._panel_hdr.setText(f"{self.current_master_pk}")
         self._panel_hdr.setStyleSheet(
-            f"color:{cat['text']}; font-family:Consolas; font-size:13px; "
+            f"color:{cat['text']}; font-size:13px; "
             f"font-weight:700; background:transparent;"
         )
 
@@ -5568,7 +5570,9 @@ class WelcomeWidget(QWidget):
     def __init__(self, manager: JsonDataManager, parent=None):
         super().__init__(parent)
         self._manager = manager
-        self.setStyleSheet(f"background: {_C['bg']};")
+        self.setObjectName("welcome")          # 要帶選擇器：不然會蓋掉裡面按鈕的樣式
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setStyleSheet(f"QWidget#welcome {{ background:{_C['bg']}; }}")
         self._setup_ui()
 
     def _setup_ui(self):
@@ -5577,9 +5581,10 @@ class WelcomeWidget(QWidget):
 
         card = QWidget()
         card.setFixedWidth(440)
+        card.setObjectName("welcome-card")
         card.setStyleSheet(
-            f"background:{_C['card']}; border-radius:12px; "
-            f"border:1px solid {_C['border']};"
+            f"QWidget#welcome-card {{ background:{_C['card']}; border-radius:12px; "
+            f"border:1px solid {_C['border']}; }}"
         )
         lo = QVBoxLayout(card)
         lo.setContentsMargins(40, 36, 40, 36)
@@ -5590,7 +5595,7 @@ class WelcomeWidget(QWidget):
         logo.setAlignment(Qt.AlignCenter)
         logo.setFixedSize(60, 60)
         logo.setStyleSheet(
-            f"font-family:Consolas; font-size:22px; font-weight:bold; color:{_C_ON_ACCENT}; "
+            f"font-size:22px; font-weight:bold; color:{_C_ON_ACCENT}; "
             f"background:{_C['accent']}; border-radius:12px; border:none;"
         )
         logo_wrap = QHBoxLayout()
@@ -7255,7 +7260,7 @@ class App(QMainWindow):
         logo_box.setFixedSize(34, 34)
         logo_box.setAlignment(Qt.AlignCenter)
         logo_box.setStyleSheet(
-            f"font-family:Consolas; font-size:14px; font-weight:bold; color:{_C_ON_ACCENT}; "
+            f"font-size:14px; font-weight:bold; color:{_C_ON_ACCENT}; "
             f"background:{_C['accent']}; border-radius:9px;"
         )
         tlo.addWidget(logo_box)
@@ -7266,11 +7271,6 @@ class App(QMainWindow):
         )
         tlo.addWidget(app_name)
 
-        app_sub = QLabel("Pro")
-        app_sub.setStyleSheet(
-            f"font-size:11px; color:{_C['txt2']}; background:transparent;"
-        )
-        tlo.addWidget(app_sub)
         tlo.addStretch(1)
 
         # Action buttons
@@ -9026,7 +9026,7 @@ class App(QMainWindow):
 
         # ── Main table keys ───────────────────────────────────────────────────
         def _sec(text):
-            lbl = QLabel(text.upper())
+            lbl = QLabel(text)
             lbl.setStyleSheet(
                 f"color:{_C['txt3']}; font-size:10px; font-weight:600; "
                 f"letter-spacing:1px; background:transparent;"
