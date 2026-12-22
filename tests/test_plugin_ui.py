@@ -14,7 +14,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from test_copy_rename_ui import M  # noqa: E402
 import plugin_host  # noqa: E402
 from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtWidgets import QPushButton  # noqa: E402
 
 
 def _plugin(base, pid, code, **manifest):
@@ -55,8 +54,7 @@ def test_dialog_lists_status_and_toggle_writes_manifest():
 
 def test_app_has_plugins_button_and_wires_cell_changed():
     win = M.App()
-    tips = [b.toolTip() for b in win.findChildren(QPushButton)]
-    assert any(t.startswith("擴充") for t in tips)
+    assert any(a.text() == "擴充" for a in win._more_menu.actions())
     hooks = win._boot_mgr.hooks.get("cell_changed") or []
     assert plugin_host.get_host().dispatch_cell_changed in hooks
     win.close()

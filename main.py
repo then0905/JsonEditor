@@ -23,7 +23,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QAction, QColor, QKeySequence, QFont, QBrush,
-    QPainter, QPen, QLinearGradient, QPainterPath,
+    QPainter, QPen, QPainterPath,
     QIcon, QPixmap, QFontDatabase, QCursor,
     QSyntaxHighlighter, QTextCharFormat,
 )
@@ -50,25 +50,26 @@ from validation import (new_rule as _v_new_rule, normalize_rule as _v_norm,
 # ═══════════════════════════════════════════════════════════════
 
 _C = {
-    "bg":      "#0F0F1A",
-    "sidebar": "#14141F",
-    "panel":   "#17172A",
-    "card":    "#1E1E32",
-    "cardH":   "#252540",
-    "input":   "#1C1C30",
-    "code":    "#12121F",
-    "border":  "#2A2A40",
-    "borderH": "#3A3A54",
-    "accent":  "#6366F1",
-    "txt":     "#F0F0F5",
-    "txt2":    "#8B8BA3",
-    "txt3":    "#5A5A72",
-    "txtAcc":  "#A5B4FC",
+    "bg":      "#16171B",
+    "sidebar": "#1B1C21",
+    "panel":   "#1D1E24",
+    "card":    "#24262D",
+    "cardH":   "#2A2C35",
+    "input":   "#16171B",
+    "code":    "#16171B",
+    "border":  "#30333B",
+    "borderH": "#3D414B",
+    "accent":  "#7C8CF8",
+    "txt":     "#E4E5E9",
+    "txt2":    "#8A8E99",
+    "txt3":    "#6F7380",
+    "txtAcc":  "#AEB8FB",
     "green":   "#10B981",
     "yellow":  "#EAB308",
     "red":     "#EF4444",
     "cyan":    "#0891B2",
 }
+_C_ON_ACCENT = "#14151A"   # 放在主色底上的字色
 
 _CAT = [
     {"color": "#F59E0B", "r": 245, "g": 158, "b": 11,  "text": "#FDE68A"},
@@ -107,8 +108,8 @@ APP_QSS = f"""
 QMainWindow, QDialog {{ background: {_C['bg']}; }}
 QWidget {{ background: transparent; }}
 
-QSplitter::handle:horizontal {{ background: {_C['border']}; width: 1px; }}
-QSplitter::handle:vertical   {{ background: {_C['border']}; height: 1px; }}
+QSplitter::handle:horizontal {{ background: transparent; width: 10px; }}
+QSplitter::handle:vertical   {{ background: transparent; height: 10px; }}
 
 /* ── Outer tab bar (table switcher) ── */
 QTabWidget#main-tabs::pane {{
@@ -117,21 +118,22 @@ QTabWidget#main-tabs::pane {{
 }}
 QTabWidget#main-tabs > QTabBar {{
     background: {_C['sidebar']};
-    border-bottom: 1px solid {_C['border']};
 }}
 QTabWidget#main-tabs > QTabBar::tab {{
     background: transparent;
     color: {_C['txt2']};
-    padding: 9px 20px;
+    height: 32px;
+    padding: 0 14px;
+    margin: 4px 2px;
     border: none;
-    border-bottom: 2px solid transparent;
+    border-radius: 8px;
     font-size: 12px;
     font-weight: 500;
     min-width: 60px;
 }}
 QTabWidget#main-tabs > QTabBar::tab:selected {{
     color: {_C['txt']};
-    border-bottom: 2px solid {_C['accent']};
+    background: {_C['cardH']};
     font-weight: 600;
 }}
 QTabWidget#main-tabs > QTabBar::tab:hover:!selected {{
@@ -139,23 +141,24 @@ QTabWidget#main-tabs > QTabBar::tab:hover:!selected {{
     background: rgba(255,255,255,0.03);
 }}
 
-/* ── 檔案列（多開 JSON）── */
+/* ── 檔案列（多開 JSON，放在頂列）── */
 QTabBar#file-bar::tab {{
     background: transparent;
     color: {_C['txt2']};
-    padding: 5px 10px;
-    border: 1px solid transparent;
-    border-bottom: none;
-    border-top-left-radius: 6px; border-top-right-radius: 6px;
+    height: 32px;
+    padding: 0 10px;
+    margin: 0 1px;
+    border: none;
+    border-radius: 8px;
     font-size: 12px;
 }}
 QTabBar#file-bar::tab:selected {{
     color: {_C['txt']};
-    background: {_C['panel']};
-    border-color: {_C['border']};
+    background: {_C['cardH']};
     font-weight: 600;
 }}
 QTabBar#file-bar::tab:hover:!selected {{ color: {_C['txt']}; }}
+QTabBar#file-bar QToolButton {{ background: {_C['sidebar']}; border: none; border-radius: 6px; }}
 
 /* ── Sub-table tab bar ── */
 QTabWidget#sub-tabs::pane {{
@@ -164,7 +167,6 @@ QTabWidget#sub-tabs::pane {{
 }}
 QTabWidget#sub-tabs > QTabBar {{
     background: {_C['panel']};
-    border-bottom: 1px solid {_C['border']};
 }}
 QTabWidget#sub-tabs > QTabBar::tab {{
     background: transparent;
@@ -195,7 +197,7 @@ QListWidget#cls-list::item {{
     margin: 1px 0;
 }}
 QListWidget#cls-list::item:selected {{
-    background: rgba(99,102,241,0.18);
+    background: rgba(124,140,248,0.18);
 }}
 QListWidget#cls-list::item:hover:!selected {{
     background: rgba(255,255,255,0.04);
@@ -217,11 +219,12 @@ QListWidget#card-list::item {{
 /* ── Inputs ── */
 QLineEdit {{
     background: {_C['input']};
-    border: 1px solid {_C['border']};
-    border-radius: 7px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     padding: 7px 10px;
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
+    selection-color: {_C_ON_ACCENT};
 }}
 QLineEdit:focus {{ border-color: {_C['accent']}; }}
 QLineEdit[invalid="true"] {{
@@ -230,34 +233,37 @@ QLineEdit[invalid="true"] {{
 }}
 QTextEdit {{
     background: {_C['input']};
-    border: 1px solid {_C['border']};
-    border-radius: 7px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     padding: 6px 10px;
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
+    selection-color: {_C_ON_ACCENT};
 }}
 QTextEdit:focus {{ border-color: {_C['accent']}; }}
 QTextEdit#ref-text-box {{
     color: #FFFFFF; font-size: 13px; font-weight: 700;
-    background: {_C['code']}; border-radius: 4px;
+    background: {_C['code']}; border-radius: 9px;
 }}
 QTextEdit#ref-text-box[readOnly="true"] {{ color: {_C['txt2']}; font-weight: 500; }}
 QPlainTextEdit {{
     background: {_C['input']};
-    border: 1px solid {_C['border']};
-    border-radius: 7px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     padding: 6px 10px;
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
+    selection-color: {_C_ON_ACCENT};
 }}
 QPlainTextEdit:focus {{ border-color: {_C['accent']}; }}
 QSpinBox {{
     background: {_C['input']};
-    border: 1px solid {_C['border']};
-    border-radius: 7px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     padding: 4px 6px;
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
+    selection-color: {_C_ON_ACCENT};
 }}
 QSpinBox:focus {{ border-color: {_C['accent']}; }}
 QSpinBox::up-button, QSpinBox::down-button {{
@@ -298,17 +304,16 @@ QComboBox QLineEdit {{
 }}
 QTextEdit#code-view {{
     background: {_C['code']};
-    border: 1px solid {_C['border']};
     font-family: "Consolas", monospace;
     font-size: 11px;
     color: {_C['txt2']};
-    border-radius: 8px;
+    border-radius: 9px;
     padding: 10px 12px;
 }}
 QComboBox {{
     background: {_C['input']};
-    border: 1px solid {_C['border']};
-    border-radius: 7px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     padding: 6px 10px;
     color: {_C['txt']};
 }}
@@ -327,7 +332,7 @@ QComboBox QAbstractItemView {{
     border: 1px solid {_C['borderH']};
     color: {_C['txt']};
     selection-background-color: {_C['accent']};
-    selection-color: #FFFFFF;
+    selection-color: {_C_ON_ACCENT};
     outline: none;
     padding: 2px;
 }}
@@ -343,7 +348,7 @@ QComboBox QAbstractItemView::item:hover {{
 }}
 QComboBox QAbstractItemView::item:selected {{
     background-color: {_C['accent']};
-    color: #FFFFFF;
+    color: {_C_ON_ACCENT};
 }}
 QCheckBox::indicator {{
     width: 15px; height: 15px;
@@ -358,9 +363,9 @@ QCheckBox::indicator:checked {{
 
 /* ── Buttons ── */
 QPushButton {{
-    background: {_C['card']};
+    background: transparent;
     border: 1px solid {_C['border']};
-    border-radius: 7px;
+    border-radius: 8px;
     padding: 6px 14px;
     color: {_C['txt2']};
     font-weight: 500;
@@ -370,40 +375,44 @@ QPushButton:hover {{
     border-color: {_C['borderH']};
     color: {_C['txt']};
 }}
-QPushButton:pressed {{ background: rgba(99,102,241,0.15); }}
+QPushButton:pressed {{ background: rgba(124,140,248,0.15); }}
 QPushButton[role="primary"] {{
     background: {_C['accent']};
-    border-color: {_C['accent']};
-    color: white;
+    border: none;
+    color: {_C_ON_ACCENT};
     font-weight: 600;
 }}
-QPushButton[role="primary"]:hover {{ background: #5558E0; border-color: #5558E0; }}
+QPushButton[role="primary"]:hover {{ background: #8E9CFA; color: {_C_ON_ACCENT}; }}
 QPushButton[role="danger"] {{
-    color: {_C['red']};
-    border-color: rgba(239,68,68,0.35);
     background: transparent;
+    border: 1px solid {_C['border']};
+    color: {_C['red']};
 }}
 QPushButton[role="danger"]:hover {{
-    background: rgba(239,68,68,0.12);
-    border-color: {_C['red']};
+    background: {_C['cardH']};
+    border-color: {_C['borderH']};
     color: {_C['red']};
 }}
 QPushButton[role="success"] {{
-    background: {_C['green']};
-    border-color: {_C['green']};
-    color: white;
+    background: transparent;
+    border: 1px solid {_C['border']};
+    color: {_C['txtAcc']};
     font-weight: 600;
 }}
-QPushButton[role="success"]:hover {{ background: #0ea371; }}
+QPushButton[role="success"]:hover {{
+    background: {_C['cardH']};
+    border-color: {_C['borderH']};
+    color: {_C['txtAcc']};
+}}
 QPushButton[role="ghost"] {{
     background: transparent;
-    border: none;
+    border: 1px solid {_C['border']};
     color: {_C['txt2']};
     padding: 4px 10px;
-    border-radius: 6px;
 }}
 QPushButton[role="ghost"]:hover {{
-    background: rgba(255,255,255,0.06);
+    background: {_C['cardH']};
+    border-color: {_C['borderH']};
     color: {_C['txt']};
 }}
 
@@ -412,7 +421,7 @@ QTableView {{
     background: {_C['panel']};
     gridline-color: {_C['border']};
     border: none; outline: none;
-    selection-background-color: rgba(99,102,241,0.2);
+    selection-background-color: rgba(124,140,248,0.2);
     color: {_C['txt']};
 }}
 QTableView::item:hover:!selected {{ background: rgba(255,255,255,0.04); }}
@@ -421,13 +430,13 @@ QHeaderView::section {{
     color: {_C['txt2']};
     padding: 5px 8px;
     border: none;
-    border-right: 1px solid {_C['border']};
     border-bottom: 1px solid {_C['border']};
     font-size: 11px;
     font-weight: 600;
 }}
+QHeaderView#sub-header::section {{ padding-left: 3px; }}   /* 子表：表頭與資料格左緣對齊 */
 QHeaderView::section:hover {{ color: {_C['txt']}; }}
-QHeaderView::section:pressed {{ background: rgba(99,102,241,0.15); color: {_C['accent']}; }}
+QHeaderView::section:pressed {{ background: rgba(124,140,248,0.15); color: {_C['accent']}; }}
 
 /* ── Scrollbars ── */
 QScrollBar:vertical   {{ background: transparent; width: 8px; border: none; margin: 0; }}
@@ -446,7 +455,7 @@ QMenu {{
     padding: 4px;
 }}
 QMenu::item {{ padding: 6px 20px; border-radius: 5px; color: {_C['txt2']}; }}
-QMenu::item:selected {{ background: rgba(99,102,241,0.15); color: {_C['txt']}; }}
+QMenu::item:selected {{ background: rgba(124,140,248,0.15); color: {_C['txt']}; }}
 QMenu::separator {{ height: 1px; background: {_C['border']}; margin: 3px 8px; }}
 
 /* ── Dialogs ── */
@@ -511,7 +520,7 @@ def _ti_icon(name: str, color: str = None, px: int = 18) -> QIcon:
     _ti_cache[key] = ic
     return ic
 
-_ROLE_ICON_COLOR = {"success": "#10B981", "danger": "#EF4444", "primary": "white"}
+_ROLE_ICON_COLOR = {"success": _C["txtAcc"], "danger": "#EF4444", "primary": _C_ON_ACCENT}
 
 def _mk_btn(text: str, role: str = "", icon: str = None,
             icon_color: str = None) -> QPushButton:
@@ -524,26 +533,24 @@ def _mk_btn(text: str, role: str = "", icon: str = None,
 
 
 def _hsep() -> QFrame:
-    f = QFrame()
-    f.setFrameShape(QFrame.HLine)
-    f.setFixedHeight(1)
-    f.setStyleSheet(f"background: {_C['border']}; border: none;")
+    f = QFrame()                    # 不畫線，只留空隙
+    f.setFixedHeight(8)
+    f.setStyleSheet("background: transparent; border: none;")
     return f
 
 
 def _vsep() -> QFrame:
-    f = QFrame()
-    f.setFrameShape(QFrame.VLine)
-    f.setFixedWidth(1)
-    f.setStyleSheet(f"background: {_C['border']}; border: none;")
+    f = QFrame()                    # 不畫線，只留空隙
+    f.setFixedWidth(8)
+    f.setStyleSheet("background: transparent; border: none;")
     return f
 
 
-def _sec_lbl(text: str) -> QLabel:
-    lbl = QLabel(text.upper())
+def _sec_lbl(text: str, padding: str = "10px 12px 5px") -> QLabel:
+    lbl = QLabel(text)
     lbl.setStyleSheet(
-        f"color: {_C['txt3']}; font-size: 10px; font-weight: 600; "
-        f"letter-spacing: 1px; padding: 10px 12px 5px; background: transparent;"
+        f"color: {_C['txt2']}; font-size: 12px; font-weight: 600; "
+        f"padding: {padding}; border: none; background: transparent;"
     )
     return lbl
 
@@ -601,7 +608,7 @@ def _update_img_thumb(path_str: str, label: "QLabel", base_dir: "str | None") ->
     from PySide6.QtGui import QPixmap
     if not path_str:
         label.setPixmap(QPixmap())
-        label.setText("No Image")
+        label.setText("沒有圖片")
         return
     p = path_str if os.path.isabs(path_str) else (
         os.path.join(base_dir, path_str) if base_dir else path_str
@@ -643,7 +650,7 @@ _POPUP_QSS = (
     f"}}"
     f"QListView::item:selected {{"
     f"  background-color: {_C['accent']};"
-    f"  color: #FFFFFF;"
+    f"  color: {_C_ON_ACCENT};"
     f"}}"
 )
 
@@ -685,7 +692,7 @@ class _SuggestSourcesEditor(QWidget):
         self._rows = []            # [(row_widget, combo)]
         lo = QVBoxLayout(self)
         lo.setContentsMargins(0, 0, 0, 0); lo.setSpacing(4)
-        self._rows_host = QWidget(); self._rows_host.setStyleSheet("background:transparent;")
+        self._rows_host = QWidget()
         self._rows_lo = QVBoxLayout(self._rows_host)
         self._rows_lo.setContentsMargins(0, 0, 0, 0); self._rows_lo.setSpacing(4)
         lo.addWidget(self._rows_host)
@@ -697,7 +704,7 @@ class _SuggestSourcesEditor(QWidget):
             self._add_row(c)
 
     def _add_row(self, data):
-        row = QWidget(); row.setStyleSheet("background:transparent;")
+        row = QWidget()
         h = QHBoxLayout(row); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(4)
         combo = _NoscrollCombo(); combo.setMinimumWidth(150)
         for label, d in self._options:
@@ -757,7 +764,6 @@ class ItemCardDelegate(QStyledItemDelegate):
         cat_val  = index.data(self.R_CAT) or ""
         cat      = _cat_for(cat_val) if cat_val else _CAT[0]
         cat_qc   = QColor(cat["color"])
-        cat_bg   = QColor(cat["r"], cat["g"], cat["b"], 38)   # ~15% opacity
 
         selected = bool(option.state & QStyle.State_Selected)
         hovered  = bool(option.state & QStyle.State_MouseOver)
@@ -772,29 +778,21 @@ class ItemCardDelegate(QStyledItemDelegate):
         )
 
         # ── Card background ──
-        if selected:
-            grad = QLinearGradient(card.left(), 0, card.right(), 0)
-            grad.setColorAt(0.0, cat_bg)
-            grad.setColorAt(0.4, QColor(_C["card"]))
-            painter.setBrush(QBrush(grad))
-            border_c = QColor(cat["r"], cat["g"], cat["b"], 90)
-        elif hovered:
-            painter.setBrush(QBrush(QColor(_C["cardH"])))
-            border_c = QColor(_C["borderH"])
-        else:
-            painter.setBrush(QBrush(QColor(_C["card"])))
-            border_c = QColor(_C["border"])
-
-        painter.setPen(QPen(border_c, 1))
+        painter.setBrush(QBrush(QColor(_C["cardH" if hovered and not selected else "card"])))
+        painter.setPen(Qt.NoPen)
         painter.drawRoundedRect(card, 10, 10)
+        if selected:                          # 主色淡底（同左側分類清單的選取）
+            tint = QColor(_C["accent"]); tint.setAlphaF(0.18)
+            painter.setBrush(QBrush(tint))
+            painter.drawRoundedRect(card, 10, 10)
 
-        # ── Left color strip (clipped to card shape) ──
+        # ── Left color strip (clipped to card shape)：選取時換成主色 ──
         clip = QPainterPath()
         clip.addRoundedRect(card, 10, 10)
         painter.setClipPath(clip)
         painter.fillRect(
-            QRectF(card.left(), card.top(), self.STRIP_W, card.height()),
-            cat_qc
+            QRectF(card.left(), card.top(), 3 if selected else self.STRIP_W, card.height()),
+            QColor(_C["accent"]) if selected else cat_qc
         )
         painter.setClipping(False)
 
@@ -804,8 +802,8 @@ class ItemCardDelegate(QStyledItemDelegate):
         ct = int(card.top())
         ch = int(card.height())
 
-        # ID — monospace, bold, category text color
-        id_font = QFont("Consolas", 10, QFont.Bold)
+        # ID — bold, category text color
+        id_font = QFont("Segoe UI", 10, QFont.Bold)
         painter.setFont(id_font)
         painter.setPen(QColor(cat["text"]))
         painter.drawText(QRect(tx, ct + 9, tw, 22), Qt.AlignLeft | Qt.AlignVCenter, pk_val)
@@ -841,8 +839,8 @@ class ItemCardDelegate(QStyledItemDelegate):
 # ── SubTableModel ─────────────────────────────────────────────────────────────
 
 _DIRTY_BG = QColor(234, 179, 8, 30)
-_ROW_EVEN = QColor(0x17, 0x17, 0x2A)
-_ROW_ODD  = QColor(0x1E, 0x1E, 0x32)
+_ROW_EVEN = QColor(_C['panel'])
+_ROW_ODD  = QColor(_C['card'])
 
 
 class SubTableModel(QAbstractTableModel):
@@ -1349,9 +1347,9 @@ class ChipsEdit(QWidget):
         sp = self._chip_box.sizePolicy()
         sp.setHeightForWidth(True)
         self._chip_box.setSizePolicy(sp)
+        self._chip_box.setObjectName("chip-box")
         self._chip_box.setStyleSheet(
-            f"background:{_C['code']}; border:1px solid {_C['border']}; border-radius:6px;"
-        )
+            f"QWidget#chip-box {{ background:{_C['code']}; border:1px solid {_C['border']}; border-radius:6px; }}")
         self._flow = FlowLayout(self._chip_box, spacing=4)
 
         scroll = QScrollArea()
@@ -1470,9 +1468,10 @@ class ArrayEditDialog(QDialog):
                 f"padding-top:4px;")
             lo.addWidget(cap)
             sug_box = QWidget()
+            sug_box.setObjectName("sug-box")
             sug_box.setStyleSheet(
-                f"background:{_C['panel']}; border:1px solid {_C['border']}; "
-                f"border-radius:6px;")
+                f"QWidget#sug-box {{ background:{_C['panel']}; border:1px solid {_C['border']}; "
+                f"border-radius:6px; }}")
             sflow = FlowLayout(sug_box, spacing=4)
             for tok in suggestions:
                 sflow.addWidget(_suggest_chip_btn(tok, self._chips.add_token))
@@ -1607,11 +1606,10 @@ class FieldEditorWidget(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setStyleSheet("background: transparent; border: none;")
+        scroll.setStyleSheet("QScrollArea{border:none; background:transparent;}")
         self._scroll = scroll
 
         self._content = QWidget()
-        self._content.setStyleSheet(f"background: {_C['panel']};")
         self._form_lo = QVBoxLayout(self._content)
         self._form_lo.setContentsMargins(0, 4, 0, 12)
         self._form_lo.setSpacing(0)
@@ -1673,15 +1671,10 @@ class FieldEditorWidget(QWidget):
                 for s in self._img_path_segments
             )
             prev_card = QWidget()
-            prev_card.setStyleSheet(f"background:{_C['panel']};")
             pclo = QVBoxLayout(prev_card)
             pclo.setContentsMargins(14, 10, 14, 6); pclo.setSpacing(4)
-            lbl_img = QLabel(f"● IMAGE  [{_seg_desc}]")
-            lbl_img.setStyleSheet(
-                f"color:{_C['txt3']}; font-size:10px; font-weight:600; "
-                f"letter-spacing:1px; background:transparent;"
-            )
-            self._img_preview_label = QLabel("No Image")
+            lbl_img = _sec_lbl(f"● 圖片  [{_seg_desc}]", padding="0")
+            self._img_preview_label = QLabel("沒有圖片")
             self._img_preview_label.setAlignment(Qt.AlignCenter)
             self._img_preview_label.setFixedHeight(160)
             self._img_preview_label.setStyleSheet(
@@ -1691,7 +1684,7 @@ class FieldEditorWidget(QWidget):
             pclo.addWidget(lbl_img)
             pclo.addWidget(self._img_preview_label)
             sep_img = QFrame(); sep_img.setFixedHeight(1)
-            sep_img.setStyleSheet(f"background:{_C['border']}; border:none;")
+            sep_img.setStyleSheet("background: transparent; border: none;")
             self._form_lo.addWidget(prev_card)
             self._form_lo.addWidget(sep_img)
 
@@ -1702,14 +1695,12 @@ class FieldEditorWidget(QWidget):
 
             # ── Field group ──
             grp = QWidget()
-            grp.setStyleSheet(f"background: {_C['panel']};")
             glo = QVBoxLayout(grp)
             glo.setContentsMargins(14, 8, 14, 4)
             glo.setSpacing(4)
 
             # Label row: ● ColName
             lbl_row = QWidget()
-            lbl_row.setStyleSheet("background: transparent;")
             lrlo = QHBoxLayout(lbl_row)
             lrlo.setContentsMargins(0, 0, 0, 0)
             lrlo.setSpacing(5)
@@ -1792,9 +1783,10 @@ class FieldEditorWidget(QWidget):
                     cap.setStyleSheet(
                         f"color:{_C['txt3']}; font-size:11px; background:transparent;")
                     sug_box = QWidget()
+                    sug_box.setObjectName("sug-box")
                     sug_box.setStyleSheet(
-                        f"background:{_C['code']}; border:1px solid {_C['border']}; "
-                        f"border-radius:6px;")
+                        f"QWidget#sug-box {{ background:{_C['code']}; border:1px solid {_C['border']}; "
+                        f"border-radius:6px; }}")
                     sflow = FlowLayout(sug_box, spacing=4)
                     sscroll = QScrollArea()
                     sscroll.setWidgetResizable(True)
@@ -1811,7 +1803,7 @@ class FieldEditorWidget(QWidget):
                                             "cap": cap, "scroll": sscroll,
                                             "ctx": sug_ctx, "chips": w}
                     sep = QFrame(); sep.setFixedHeight(1)
-                    sep.setStyleSheet(f"background: {_C['border']}; border: none;")
+                    sep.setStyleSheet("background: transparent; border: none;")
                     self._form_lo.addWidget(grp)
                     self._form_lo.addWidget(sep)
                     self._grp_widgets[col] = (grp, sep)
@@ -1852,7 +1844,7 @@ class FieldEditorWidget(QWidget):
                 glo.addWidget(shared_lbl)
                 self._widgets[col] = w
                 sep = QFrame(); sep.setFixedHeight(1)
-                sep.setStyleSheet(f"background: {_C['border']}; border: none;")
+                sep.setStyleSheet("background: transparent; border: none;")
                 self._form_lo.addWidget(grp)   # must parent grp or GC kills the child widgets
                 self._form_lo.addWidget(sep)
                 self._grp_widgets[col] = (grp, sep)
@@ -1882,7 +1874,7 @@ class FieldEditorWidget(QWidget):
             # Thin separator line below each field
             sep = QFrame()
             sep.setFixedHeight(1)
-            sep.setStyleSheet(f"background: {_C['border']}; border: none;")
+            sep.setStyleSheet("background: transparent; border: none;")
             self._form_lo.addWidget(grp)
             self._form_lo.addWidget(sep)
             self._grp_widgets[col] = (grp, sep)
@@ -1976,7 +1968,7 @@ class FieldEditorWidget(QWidget):
             base = (f"color: {_C['txt2']}; font-size: 11px; font-weight: 500; "
                     f"background: transparent;")
             flash = (f"color: {_C['accent']}; font-size: 11px; font-weight: 700; "
-                     f"background: rgba(99,102,241,0.20); border-radius: 3px;")
+                     f"background: rgba(124,140,248,0.20); border-radius: 3px;")
             lbl.setStyleSheet(flash)
             QTimer.singleShot(900, lambda l=lbl, b=base: l.setStyleSheet(b))
 
@@ -2320,8 +2312,11 @@ class SubTablePanel(QWidget):
             QAbstractItemView.DoubleClicked | QAbstractItemView.SelectedClicked)
         self._view.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         self._view.horizontalHeader().setStretchLastSection(True)
+        self._view.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self._view.horizontalHeader().setObjectName("sub-header")
         self._view.verticalHeader().setDefaultSectionSize(28)
         self._view.verticalHeader().hide()
+        self._view.setShowGrid(False)
         self._view.setContextMenuPolicy(Qt.CustomContextMenu)
         self._view.customContextMenuRequested.connect(self._ctx_menu)
         self._view.keyPressEvent = self._key_press
@@ -2483,7 +2478,7 @@ class EffectCompareDialog(QDialog):
         self._cols = [c for c in self._SHOW if c in sub_df.columns]
 
         outer = QVBoxLayout(self)
-        frow = QWidget(); frow.setStyleSheet("background:transparent;")
+        frow = QWidget()
         fl = QHBoxLayout(frow); fl.setContentsMargins(10, 8, 10, 2); fl.setSpacing(12)
         fl.addWidget(QLabel("篩選："))
         self._filters = {}
@@ -2561,7 +2556,9 @@ class CompareView(QWidget):
         super().__init__(parent)
         self._editor = editor
         self._pks = []          # primary-key values being compared
-        self.setStyleSheet(f"background:{_C['panel']};")
+        self.setObjectName("compare-view")    # 要帶選擇器：不然會蓋掉裡面按鈕的樣式
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setStyleSheet(f"QWidget#compare-view {{ background:{_C['panel']}; }}")
         v = QVBoxLayout(self); v.setContentsMargins(8, 6, 8, 8); v.setSpacing(6)
         bar = QHBoxLayout(); bar.setSpacing(8)
         self._info = QLabel("尚未加入項目")
@@ -2572,7 +2569,7 @@ class CompareView(QWidget):
         bar.addWidget(self._info, 1); bar.addWidget(self._diff_only); bar.addWidget(clr)
         v.addLayout(bar)
         # removable chips (one per compared item) — click ✕ to drop it
-        self._chips_box = QWidget(); self._chips_box.setStyleSheet("background:transparent;")
+        self._chips_box = QWidget()
         self._chips_flow = FlowLayout(self._chips_box, spacing=4)
         v.addWidget(self._chips_box)
         self._tbl = QTableWidget()
@@ -2792,7 +2789,8 @@ class RenamePreviewDialog(QDialog):
         hdr.setStyleSheet(f"color:{_C['txt']}; font-size:13px; background:transparent;")
         lo.addWidget(hdr)
 
-        body = QWidget(); body.setStyleSheet(f"background:{_C['panel']};")
+        body = QWidget(); body.setObjectName("rename-body")
+        body.setStyleSheet(f"QWidget#rename-body {{ background:{_C['panel']}; }}")
         blo = QVBoxLayout(body); blo.setContentsMargins(10, 8, 10, 8); blo.setSpacing(4)
 
         def _cap(text):
@@ -2982,7 +2980,7 @@ class FillRuleDialog(QDialog):
         il = QLabel("放入來源的值")
         il.setStyleSheet(f"color:{_C['txt3']}; font-size:11px; font-weight:600; background:transparent;")
         ins.addWidget(il, 0, Qt.AlignTop)
-        self._fields_bar = QWidget(); self._fields_bar.setStyleSheet("background:transparent;")
+        self._fields_bar = QWidget()
         self._fields_flow = FlowLayout(self._fields_bar, spacing=4)
         ins.addWidget(self._fields_bar, 1)
         lo.addLayout(ins)
@@ -3006,7 +3004,7 @@ class FillRuleDialog(QDialog):
         mode_row = QHBoxLayout(); mode_row.setSpacing(6)
         seg = (f"QPushButton{{background:{_C['card']}; border:1px solid {_C['border']}; color:{_C['txt2']};"
                f" border-radius:6px; padding:4px 12px;}}"
-               f"QPushButton:checked{{background:{_C['accent']}; border-color:{_C['accent']}; color:white;}}")
+               f"QPushButton:checked{{background:{_C['accent']}; border-color:{_C['accent']}; color:{_C_ON_ACCENT};}}")
         self._mode = "create"
         self._mode_create = QPushButton("建立還缺的"); self._mode_update = QPushButton("更新已存在的")
         for b in (self._mode_create, self._mode_update):
@@ -3660,20 +3658,22 @@ class TableEditor(QWidget):
 
     def _setup_ui(self):
         root = QHBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
+        root.setContentsMargins(10, 10, 10, 10)
+        root.setSpacing(10)
 
         # ══ LEFT SIDEBAR — classification groups (200px) ══════════════════════
         left = QWidget()
         left.setFixedWidth(200)
-        left.setStyleSheet(f"background: {_C['sidebar']};")
+        left.setObjectName("panel-left")
+        left.setStyleSheet(
+            f"QWidget#panel-left {{ background:{_C['panel']}; border-radius:12px; }}")
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
         lv.setSpacing(0)
 
-        lv.addWidget(_sec_lbl(f"Groups · {self.cls_key}"))
+        lv.addWidget(_sec_lbl(f"分類 · {self.cls_key}"))
 
-        _clsf_wrap = QWidget(); _clsf_wrap.setStyleSheet("background:transparent;")
+        _clsf_wrap = QWidget()
         _cfl = QHBoxLayout(_clsf_wrap); _cfl.setContentsMargins(8, 0, 8, 6); _cfl.setSpacing(0)
         self._cls_filter = QLineEdit()
         self._cls_filter.setPlaceholderText("篩選分類…")
@@ -3704,21 +3704,19 @@ class TableEditor(QWidget):
         lv.addLayout(cls_btns)
 
         root.addWidget(left)
-        root.addWidget(_vsep())
 
         # ══ MIDDLE — search + card list (flex) ════════════════════════════════
         mid = QWidget()
         mid.setMinimumWidth(240)
-        mid.setStyleSheet(f"background: {_C['bg']};")
+        mid.setObjectName("panel-mid")
+        mid.setStyleSheet(
+            f"QWidget#panel-mid {{ background:{_C['panel']}; border-radius:12px; }}")
         mv = QVBoxLayout(mid)
         mv.setContentsMargins(0, 0, 0, 0)
         mv.setSpacing(0)
 
         # Search + action bar
         action_bar = QWidget()
-        action_bar.setStyleSheet(
-            f"background: {_C['sidebar']}; border-bottom: 1px solid {_C['border']};"
-        )
         action_bar.setFixedHeight(50)
         alo = QHBoxLayout(action_bar)
         alo.setContentsMargins(10, 0, 10, 0)
@@ -3740,7 +3738,6 @@ class TableEditor(QWidget):
         alo.addWidget(_vsep())
         # 動作按鈕放在獨立容器：寬度連「只留圖示」都放不下時，整組移到第二列
         self._btn_box = QWidget()
-        self._btn_box.setStyleSheet("background:transparent; border:none;")
         blo = QHBoxLayout(self._btn_box)
         blo.setContentsMargins(0, 0, 0, 0); blo.setSpacing(6)
         alo.addWidget(self._btn_box)
@@ -3770,12 +3767,10 @@ class TableEditor(QWidget):
         self._action_bar = action_bar
         action_bar.installEventFilter(self)
 
-        items_page = QWidget(); items_page.setStyleSheet("background:transparent;")
+        items_page = QWidget()
         ipv = QVBoxLayout(items_page); ipv.setContentsMargins(0, 0, 0, 0); ipv.setSpacing(0)
         ipv.addWidget(action_bar)
         self._action_row2 = QWidget()
-        self._action_row2.setStyleSheet(
-            f"background: {_C['sidebar']}; border-bottom: 1px solid {_C['border']};")
         self._action_row2.setFixedHeight(44)
         self._row2_lo = QHBoxLayout(self._action_row2)
         self._row2_lo.setContentsMargins(10, 0, 10, 0)
@@ -3786,7 +3781,6 @@ class TableEditor(QWidget):
 
         # 條件標籤列（有條件時才顯示）＋計數
         self._chip_bar = QWidget()
-        self._chip_bar.setStyleSheet("background:transparent;")
         self._chip_flow = FlowLayout(self._chip_bar, spacing=6)
         self._chip_flow.setContentsMargins(10, 6, 10, 4)
         self._count_lbl = QLabel("")
@@ -3811,6 +3805,7 @@ class TableEditor(QWidget):
         # 項目 / 比較 tabs, with a float-out corner button
         self._mid_tabs = QTabWidget()
         self._mid_tabs.setDocumentMode(True)
+        self._mid_tabs.tabBar().setDrawBase(False)
         self._mid_tabs.addTab(items_page, "項目")
         self._compare_view = CompareView(self)
         self._mid_tabs.addTab(self._compare_view, "比較")
@@ -3827,18 +3822,17 @@ class TableEditor(QWidget):
         # ══ RIGHT — field editor + JSON preview + sub-tables ══════════════════
         right = QWidget()
         right.setMinimumWidth(320)
-        right.setStyleSheet(f"background: {_C['panel']};")
+        right.setObjectName("panel-right")
+        right.setStyleSheet(
+            f"QWidget#panel-right {{ background:{_C['panel']}; border-radius:12px; }}")
         self._right_panel = right
         rv = QVBoxLayout(right)
-        rv.setContentsMargins(0, 0, 0, 0)
+        rv.setContentsMargins(0, 0, 0, 12)      # 底部留出圓角，子表不會把它蓋成直角
         rv.setSpacing(0)
 
         # Panel header (item ID) + ⊞ 欄位 button
         _ph_widget = QWidget()
         _ph_widget.setFixedHeight(44)
-        _ph_widget.setStyleSheet(
-            f"background: {_C['panel']}; border-bottom: 1px solid {_C['border']};"
-        )
         _ph_lo = QHBoxLayout(_ph_widget)
         _ph_lo.setContentsMargins(14, 0, 8, 0)
         _ph_lo.setSpacing(6)
@@ -3850,7 +3844,7 @@ class TableEditor(QWidget):
         _col_btn.setFixedHeight(28)
         _col_menu = QMenu(_col_btn)
         _col_menu.addAction(_ti_icon("plus", "#10B981"), "新增欄位", self.add_master_column)
-        _col_menu.addAction(_ti_icon("pencil", "#A5B4FC"), "重新命名", self.rename_master_column)
+        _col_menu.addAction(_ti_icon("pencil", _C["txtAcc"]), "重新命名", self.rename_master_column)
         _col_menu.addAction(_ti_icon("trash", "#EF4444"), "刪除欄位", self.delete_master_column)
         _col_btn.setMenu(_col_menu)
         _ph_lo.addWidget(self._panel_hdr, 1)
@@ -3859,30 +3853,26 @@ class TableEditor(QWidget):
 
         # Right splitter: field editor (top) / sub-tables (bottom)
         rsplit = QSplitter(Qt.Vertical)
-        rsplit.setHandleWidth(2)
-        rsplit.setStyleSheet(f"QSplitter::handle:vertical {{ background: {_C['border']}; }}")
+        rsplit.setHandleWidth(10)
 
         # ── Field + JSON area ──
         field_area = QWidget()
-        field_area.setStyleSheet(f"background: {_C['panel']};")
         fv = QVBoxLayout(field_area)
         fv.setContentsMargins(0, 0, 0, 0)
         fv.setSpacing(0)
 
         self._field_container = QWidget()
-        self._field_container.setStyleSheet(f"background: {_C['panel']};")
         fclo = QVBoxLayout(self._field_container)
         fclo.setContentsMargins(0, 0, 0, 0)
         fv.addWidget(self._field_container, 1)
 
         # JSON Preview (collapsible)
-        self._json_toggle = QPushButton("▶  JSON PREVIEW")
+        self._json_toggle = QPushButton("▶  JSON 預覽")
         self._json_toggle.setStyleSheet(
-            f"QPushButton {{ background:{_C['sidebar']}; border:none; "
-            f"border-top:1px solid {_C['border']}; border-bottom:1px solid {_C['border']}; "
-            f"color:{_C['txt3']}; font-size:10px; font-weight:600; letter-spacing:1px; "
+            f"QPushButton {{ background:transparent; border:none; "
+            f"color:{_C['txt2']}; font-size:12px; font-weight:600; "
             f"text-align:left; padding:7px 14px; }}"
-            f"QPushButton:hover {{ background:{_C['cardH']}; color:{_C['txt2']}; }}"
+            f"QPushButton:hover {{ background:{_C['cardH']}; color:{_C['txt']}; }}"
         )
         self._json_toggle.clicked.connect(self._toggle_json)
         self._json_preview = QTextEdit()
@@ -3896,7 +3886,6 @@ class TableEditor(QWidget):
 
         # ── Sub-tables area ──
         sub_area = QWidget()
-        sub_area.setStyleSheet(f"background: {_C['panel']};")
         sv = QVBoxLayout(sub_area)
         sv.setContentsMargins(0, 0, 0, 0)
         sv.setSpacing(0)
@@ -3904,16 +3893,10 @@ class TableEditor(QWidget):
         sub_hdr = QWidget()
         self._sub_hdr = sub_hdr
         sub_hdr.setFixedHeight(40)
-        sub_hdr.setStyleSheet(
-            f"background:{_C['sidebar']}; border-top:1px solid {_C['border']}; border-bottom:1px solid {_C['border']};"
-        )
         sh = QHBoxLayout(sub_hdr)
         sh.setContentsMargins(12, 0, 8, 0)
         sh.setSpacing(4)
-        lbl_sub = QLabel("SUB-TABLES")
-        lbl_sub.setStyleSheet(
-            f"color:{_C['txt3']}; font-size:10px; font-weight:600; letter-spacing:1px; background:transparent;"
-        )
+        lbl_sub = _sec_lbl("子表", padding="0")
         sh.addWidget(lbl_sub)
         self._sub_picker = _NoscrollCombo()
         self._sub_picker.setFixedWidth(150)
@@ -3945,10 +3928,10 @@ class TableEditor(QWidget):
         _scol_btn = _mk_btn("欄位 ▾", "ghost", icon="columns"); _scol_btn.setFixedHeight(28)
         _scol_menu = QMenu(_scol_btn)
         _scol_menu.addAction(_ti_icon("plus", "#10B981"), "新增欄位", self.add_sub_column)
-        _scol_menu.addAction(_ti_icon("pencil", "#A5B4FC"), "重新命名", self.rename_sub_column)
+        _scol_menu.addAction(_ti_icon("pencil", _C["txtAcc"]), "重新命名", self.rename_sub_column)
         _scol_menu.addAction(_ti_icon("trash", "#EF4444"), "刪除欄位", self.delete_sub_column)
         _scol_menu.addSeparator()
-        _scol_menu.addAction(_ti_icon("columns", "#A5B4FC"), "照規律填值…", lambda: self.open_series_fill())
+        _scol_menu.addAction(_ti_icon("columns", _C["txtAcc"]), "照規律填值…", lambda: self.open_series_fill())
         _scol_btn.setMenu(_scol_menu)
         sh.addWidget(_scol_btn)
 
@@ -3963,6 +3946,7 @@ class TableEditor(QWidget):
         self._sub_tabs = QTabWidget()
         self._sub_tabs.setObjectName("sub-tabs")
         self._sub_tabs.setDocumentMode(True)
+        self._sub_tabs.tabBar().setDrawBase(False)
         self._sub_tabs.currentChanged.connect(self._sync_sub_picker)
         sv.addWidget(self._sub_tabs, 1)
         self._multi_sub_lbl = QLabel("多選時不編輯子表")
@@ -3981,11 +3965,7 @@ class TableEditor(QWidget):
         # Draggable divider: middle list ↔ right panel (field editor + sub-tables)
         mid_right_split = QSplitter(Qt.Horizontal)
         mid_right_split.setObjectName("mid-right-split")
-        mid_right_split.setStyleSheet(
-            f"QSplitter#mid-right-split::handle:horizontal "
-            f"{{ background: {_C['border']}; width: 4px; }}"
-        )
-        mid_right_split.setHandleWidth(4)
+        mid_right_split.setHandleWidth(10)
         mid_right_split.setChildrenCollapsible(False)
         mid_right_split.addWidget(mid)
         mid_right_split.addWidget(right)
@@ -4002,7 +3982,7 @@ class TableEditor(QWidget):
         visible = self._json_preview.isVisible()
         self._json_preview.setVisible(not visible)
         self._json_toggle.setText(
-            ("▼" if not visible else "▶") + "  JSON PREVIEW"
+            ("▼" if not visible else "▶") + "  JSON 預覽"
         )
 
     def _update_json(self, row_data):
@@ -4665,7 +4645,7 @@ class TableEditor(QWidget):
         cat = _cat_for(str(self.current_cls_val))
         self._panel_hdr.setText(f"{self.current_master_pk}")
         self._panel_hdr.setStyleSheet(
-            f"color:{cat['text']}; font-family:Consolas; font-size:13px; "
+            f"color:{cat['text']}; font-size:13px; "
             f"font-weight:700; background:transparent;"
         )
 
@@ -5384,11 +5364,11 @@ class TableEditor(QWidget):
         return False
 
     def _build_plugin_bar(self) -> QWidget:
-        """擴充列：插件主機問各擴充「這張表要不要掛按鈕」，有就獨立一列顯示（擴充名稱＋上色按鈕），
+        """擴充列：插件主機問各擴充「這張表要不要掛按鈕」，有就獨立一列顯示（擴充名稱＋按鈕），
         不跟新增／複製／刪除擠在同一排。編輯器本身不認得任何擴充。"""
         bar = QWidget()
         bar.setObjectName("plugin-bar")
-        bar.setStyleSheet(f"QWidget#plugin-bar{{background:{_C['panel']}; border-bottom:1px solid {_C['border']};}}")
+        bar.setStyleSheet(f"QWidget#plugin-bar{{background:{_C['panel']};}}")
         lo = QHBoxLayout(bar)
         lo.setContentsMargins(10, 6, 10, 6)
         lo.setSpacing(8)
@@ -5401,15 +5381,10 @@ class TableEditor(QWidget):
         for name, acts in plugin_host.get_host().action_groups_for(self):
             names.append(name)
             for text, icon, tip, color, slot in acts:
-                b = _mk_btn(text, "" if color else "ghost", icon=icon, icon_color="white" if color else None)
+                b = _mk_btn(text, "ghost", icon=icon, icon_color=color or None)
                 b.setFixedHeight(34)
                 b.setToolTip(tip)
                 b.setCursor(Qt.PointingHandCursor)
-                if color:
-                    b.setStyleSheet(
-                        f"QPushButton{{background:{color}; color:white; border:1px solid {color};"
-                        f" border-radius:6px; padding:0 14px; font-weight:600; font-size:13px;}}"
-                        f"QPushButton:hover{{border:1px solid white;}}")
                 b.clicked.connect(lambda _=False, f=slot: f())
                 lo.addWidget(b)
                 self._plugin_btns.append(b)
@@ -5599,7 +5574,9 @@ class WelcomeWidget(QWidget):
     def __init__(self, manager: JsonDataManager, parent=None):
         super().__init__(parent)
         self._manager = manager
-        self.setStyleSheet(f"background: {_C['bg']};")
+        self.setObjectName("welcome")          # 要帶選擇器：不然會蓋掉裡面按鈕的樣式
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setStyleSheet(f"QWidget#welcome {{ background:{_C['bg']}; }}")
         self._setup_ui()
 
     def _setup_ui(self):
@@ -5608,9 +5585,10 @@ class WelcomeWidget(QWidget):
 
         card = QWidget()
         card.setFixedWidth(440)
+        card.setObjectName("welcome-card")
         card.setStyleSheet(
-            f"background:{_C['card']}; border-radius:12px; "
-            f"border:1px solid {_C['border']};"
+            f"QWidget#welcome-card {{ background:{_C['card']}; border-radius:12px; "
+            f"border:1px solid {_C['border']}; }}"
         )
         lo = QVBoxLayout(card)
         lo.setContentsMargins(40, 36, 40, 36)
@@ -5621,9 +5599,8 @@ class WelcomeWidget(QWidget):
         logo.setAlignment(Qt.AlignCenter)
         logo.setFixedSize(60, 60)
         logo.setStyleSheet(
-            f"font-family:Consolas; font-size:22px; font-weight:bold; color:white; "
-            f"background:qlineargradient(x1:0,y1:0,x2:1,y2:1,"
-            f"stop:0 {_C['accent']},stop:1 #8B5CF6); border-radius:12px; border:none;"
+            f"font-size:22px; font-weight:bold; color:{_C_ON_ACCENT}; "
+            f"background:{_C['accent']}; border-radius:12px; border:none;"
         )
         logo_wrap = QHBoxLayout()
         logo_wrap.addStretch()
@@ -5649,7 +5626,7 @@ class WelcomeWidget(QWidget):
 
         btn_row = QHBoxLayout()
         btn_row.setSpacing(10)
-        b_open = _mk_btn("📂  開啟 JSON", "primary")
+        b_open = _mk_btn("📂  開啟 JSON", "success")
         b_open.setFixedHeight(38)
         b_open.clicked.connect(self.open_file)
         b_new = _mk_btn("📄  新建 JSON")
@@ -5664,15 +5641,11 @@ class WelcomeWidget(QWidget):
             lo.addSpacing(20)
             sep = QFrame()
             sep.setFixedHeight(1)
-            sep.setStyleSheet(f"background:{_C['border']}; border:none;")
+            sep.setStyleSheet("background: transparent; border: none;")
             lo.addWidget(sep)
             lo.addSpacing(12)
 
-            hdr = QLabel("最近開啟")
-            hdr.setStyleSheet(
-                f"color:{_C['txt3']}; font-size:10px; font-weight:600; "
-                f"letter-spacing:1px; background:transparent; border:none;"
-            )
+            hdr = _sec_lbl("最近開啟", padding="0")
             lo.addWidget(hdr)
             lo.addSpacing(6)
 
@@ -6440,9 +6413,7 @@ class _BindingTab(QWidget):
 
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
-        self._scroll.setStyleSheet("background:transparent; border:none;")
         self._cards_host = QWidget()
-        self._cards_host.setStyleSheet("background:transparent;")
         self._cards_lo = QVBoxLayout(self._cards_host)
         self._cards_lo.setContentsMargins(0, 2, 0, 2)
         self._cards_lo.setSpacing(8)
@@ -6666,13 +6637,14 @@ class ValidationRulesDialog(QDialog):
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(0)
-        rules_page = QWidget(); rules_page.setStyleSheet("background:transparent;")
+        rules_page = QWidget()
         body = QHBoxLayout(rules_page)
         body.setContentsMargins(0, 0, 0, 0); body.setSpacing(0)
 
         # ── left: rule list ──
         left = QWidget(); left.setFixedWidth(250)
-        left.setStyleSheet(f"background:{_C['sidebar']}; border-right:1px solid {_C['border']};")
+        left.setObjectName("rule-list-pane")
+        left.setStyleSheet(f"QWidget#rule-list-pane {{ background:{_C['sidebar']}; }}")
         llo = QVBoxLayout(left); llo.setContentsMargins(10, 10, 10, 10); llo.setSpacing(8)
         self._list = QListWidget()
         self._list.setStyleSheet(
@@ -6693,17 +6665,14 @@ class ValidationRulesDialog(QDialog):
         body.addWidget(left)
 
         # ── right: rule form ──
-        right = QWidget(); right.setStyleSheet(f"background:{_C['panel']};")
+        right = QWidget(); right.setObjectName("rule-form-pane")
+        right.setStyleSheet(f"QWidget#rule-form-pane {{ background:{_C['panel']}; }}")
         rscroll = QScrollArea(); rscroll.setWidgetResizable(True)
-        rscroll.setStyleSheet("background:transparent; border:none;")
         rscroll.setWidget(right)
         rlo = QVBoxLayout(right); rlo.setContentsMargins(16, 14, 16, 14); rlo.setSpacing(10)
 
         def _cap(text):
-            lb = QLabel(text)
-            lb.setStyleSheet(f"color:{_C['txt3']}; font-size:10px; font-weight:600;"
-                             f"letter-spacing:1px; background:transparent;")
-            return lb
+            return _sec_lbl(text, padding="0")
 
         # 名稱 / 啟用
         row1 = QHBoxLayout(); row1.setSpacing(8)
@@ -6756,7 +6725,7 @@ class ValidationRulesDialog(QDialog):
         rlo.addWidget(self._stack, 1)
 
         # ── builder page ──
-        bpage = QWidget(); bpage.setStyleSheet("background:transparent;")
+        bpage = QWidget()
         blo = QVBoxLayout(bpage); blo.setContentsMargins(0, 0, 0, 0); blo.setSpacing(8)
         when_hdr = QHBoxLayout()
         when_hdr.addWidget(_cap("當（條件成立時檢查）"))
@@ -6771,7 +6740,7 @@ class ValidationRulesDialog(QDialog):
         hint_w = QLabel("（留空 = 每一列都檢查「則」）")
         hint_w.setStyleSheet(f"color:{_C['txt3']}; font-size:11px; background:transparent;")
         blo.addWidget(hint_w)
-        self._when_box = QWidget(); self._when_box.setStyleSheet("background:transparent;")
+        self._when_box = QWidget()
         self._when_lo = QVBoxLayout(self._when_box)
         self._when_lo.setContentsMargins(0, 0, 0, 0); self._when_lo.setSpacing(4)
         blo.addWidget(self._when_box)
@@ -6782,7 +6751,7 @@ class ValidationRulesDialog(QDialog):
         b_tadd.clicked.connect(lambda: self._add_cond(self._then_lo, {}))
         then_hdr.addWidget(b_tadd); then_hdr.addStretch(1)
         blo.addLayout(then_hdr)
-        self._then_box = QWidget(); self._then_box.setStyleSheet("background:transparent;")
+        self._then_box = QWidget()
         self._then_lo = QVBoxLayout(self._then_box)
         self._then_lo.setContentsMargins(0, 0, 0, 0); self._then_lo.setSpacing(4)
         blo.addWidget(self._then_box)
@@ -6790,7 +6759,7 @@ class ValidationRulesDialog(QDialog):
         self._stack.addWidget(bpage)
 
         # ── expr page ──
-        epage = QWidget(); epage.setStyleSheet("background:transparent;")
+        epage = QWidget()
         elo = QVBoxLayout(epage); elo.setContentsMargins(0, 0, 0, 0); elo.setSpacing(6)
         elo.addWidget(_cap("表達式（回傳 True＝通過，False＝違規）"))
         self.f_expr = QPlainTextEdit()
@@ -6819,7 +6788,7 @@ class ValidationRulesDialog(QDialog):
 
         # 測試列
         test_row = QHBoxLayout(); test_row.setSpacing(8)
-        b_test = _mk_btn("▶ 測試規則", "primary"); b_test.setFixedHeight(28)
+        b_test = _mk_btn("▶ 測試規則", "ghost"); b_test.setFixedHeight(28)
         b_test.clicked.connect(self._test_rule)
         self._test_lbl = QLabel("")
         self._test_lbl.setStyleSheet(f"color:{_C['txt2']}; font-size:12px; background:transparent;")
@@ -6837,8 +6806,8 @@ class ValidationRulesDialog(QDialog):
         outer.addWidget(tabs, 1)
 
         # ── bottom bar ──
-        bb = QWidget(); bb.setStyleSheet(
-            f"background:{_C['sidebar']}; border-top:1px solid {_C['border']};")
+        bb = QWidget(); bb.setObjectName("dlg-bar")
+        bb.setStyleSheet(f"QWidget#dlg-bar {{ background:{_C['sidebar']}; }}")
         bl = QHBoxLayout(bb); bl.setContentsMargins(16, 10, 16, 10)
         bl.addStretch(1)
         b_cancel = _mk_btn("取消"); b_cancel.setFixedHeight(32)
@@ -7264,31 +7233,31 @@ class App(QMainWindow):
 
     def _setup_content(self):
         central = QWidget()
-        central.setStyleSheet(f"background:{_C['bg']};")
+        central.setObjectName("app-central")    # 要帶選擇器：不然底色會蓋掉裡面所有按鈕、輸入框
+        central.setStyleSheet(f"QWidget#app-central {{ background:{_C['bg']}; }}")
         self.setCentralWidget(central)
         clo = QVBoxLayout(central)
         clo.setContentsMargins(0, 0, 0, 0)
         clo.setSpacing(0)
 
-        # ── Top bar ──
+        # ── Top bar ──（標誌、檔案分頁、常用動作併在同一列；少用的收進「更多」）
         topbar = QWidget()
         topbar.setObjectName("topbar")
-        topbar.setFixedHeight(54)
+        topbar.setFixedHeight(50)
         topbar.setStyleSheet(
-            f"QWidget#topbar {{ background:{_C['sidebar']}; border-bottom:1px solid {_C['border']}; }}"
+            f"QWidget#topbar {{ background:{_C['sidebar']}; }}"
         )
         tlo = QHBoxLayout(topbar)
-        tlo.setContentsMargins(16, 0, 16, 0)
-        tlo.setSpacing(10)
+        tlo.setContentsMargins(12, 0, 12, 0)
+        tlo.setSpacing(8)
 
         # Logo
         logo_box = QLabel("{ }")
-        logo_box.setFixedSize(34, 34)
+        logo_box.setFixedSize(28, 28)
         logo_box.setAlignment(Qt.AlignCenter)
         logo_box.setStyleSheet(
-            f"font-family:Consolas; font-size:14px; font-weight:bold; color:white; "
-            f"background:qlineargradient(x1:0,y1:0,x2:1,y2:1,"
-            f"stop:0 {_C['accent']},stop:1 #8B5CF6); border-radius:9px;"
+            f"font-size:12px; font-weight:bold; color:{_C_ON_ACCENT}; "
+            f"background:{_C['accent']}; border-radius:8px;"
         )
         tlo.addWidget(logo_box)
 
@@ -7298,28 +7267,27 @@ class App(QMainWindow):
         )
         tlo.addWidget(app_name)
 
-        app_sub = QLabel("Pro")
-        app_sub.setStyleSheet(
-            f"font-size:11px; color:{_C['txt2']}; background:transparent;"
-        )
-        tlo.addWidget(app_sub)
+        # 檔案分頁（一個開著的 JSON 一頁）；放不下時用左右箭頭捲動
+        self._file_bar = QTabBar()
+        self._file_bar.setObjectName("file-bar")
+        self._file_bar.setExpanding(False)
+        self._file_bar.setUsesScrollButtons(True)
+        self._file_bar.setTabsClosable(True)
+        self._file_bar.setMovable(False)   # keep index aligned with _docs
+        self._file_bar.setDrawBase(False)
+        self._file_bar.currentChanged.connect(self._switch_doc)
+        self._file_bar.tabCloseRequested.connect(self._close_doc)
+        self._file_bar.setContextMenuPolicy(Qt.CustomContextMenu)
+        self._file_bar.customContextMenuRequested.connect(self._file_bar_menu)
+        self._file_bar.setToolTip("拖到視窗外＝移到新視窗（可用 Windows 左右半邊排版）；右鍵有更多選項")
+        tlo.addWidget(self._file_bar)
+        add_btn = _mk_btn("＋", "ghost")
+        add_btn.setFixedSize(32, 32)
+        add_btn.setToolTip("開啟另一個 JSON（多開）")
+        add_btn.clicked.connect(self.load_file)
+        tlo.addWidget(add_btn)
+
         tlo.addStretch(1)
-
-        # Action buttons
-        for text, role, slot in [
-            ("📂  開啟",   "",        self.load_file),
-            ("+ 新建",    "",        self._new_file),
-            ("💾  儲存",  "success", self.save_file),
-            ("📤  匯出 Excel", "",  self._export_to_excel),
-        ]:
-            b = _mk_btn(text, role)
-            b.setFixedHeight(34)
-            b.clicked.connect(slot)
-            tlo.addWidget(b)
-
-        tlo.addSpacing(10)
-        tlo.addWidget(_vsep())
-        tlo.addSpacing(10)
 
         # Sync indicator
         self._sync_dot = QLabel("●")
@@ -7331,30 +7299,36 @@ class App(QMainWindow):
         )
         tlo.addWidget(self._sync_dot)
         tlo.addWidget(self._sync_lbl)
+        tlo.addSpacing(6)
 
-        tlo.addSpacing(14)
-
-        # Util buttons
         for text, slot, tip in [
-            ("🔍", self._show_search,      "全域搜尋（Ctrl+F）"),
-            ("📝", self._note_menu,        "筆記：新增／重新開啟已關閉"),
-            ("🩺", self.open_health_check, "資料健檢"),
-            ("✅", self.open_validation_rules, "驗證規則（自訂資料驗證）"),
-            ("⚙",  self.open_config,       "配置設定"),
-            ("🧩", self.open_plugins,      "擴充：已安裝的擴充與狀態"),
-            ("🕓", self._show_recent_menu, "最近開啟"),
+            ("搜尋",     self._show_search,          "全域搜尋（Ctrl+F）"),
+            ("健檢",     self.open_health_check,     "資料健檢"),
+            ("驗證規則", self.open_validation_rules, "驗證規則（自訂資料驗證）"),
         ]:
             b = _mk_btn(text, "ghost")
-            b.setFixedSize(36, 34)
+            b.setFixedHeight(32)
             b.setToolTip(tip)
             b.clicked.connect(slot)
             tlo.addWidget(b)
         self._split_btn = _mk_btn("", "ghost", icon="columns")
-        self._split_btn.setFixedSize(36, 34)
+        self._split_btn.setFixedSize(36, 32)
         self._split_btn.setCheckable(True)
         self._split_btn.setToolTip("分割視窗：左右各顯示一個 JSON（點檔案列＝放進作用中的那一邊）")
         self._split_btn.clicked.connect(lambda _=False: self.toggle_split())
         tlo.addWidget(self._split_btn)
+
+        self._more_menu = self._build_more_menu()
+        self._more_btn = _mk_btn("更多 ▾", "ghost")
+        self._more_btn.setFixedHeight(32)
+        self._more_btn.setMenu(self._more_menu)
+        tlo.addWidget(self._more_btn)
+
+        save_btn = _mk_btn("儲存", "primary")
+        save_btn.setFixedHeight(32)
+        save_btn.setToolTip("儲存（Ctrl+S）")
+        save_btn.clicked.connect(self.save_file)
+        tlo.addWidget(save_btn)
 
         clo.addWidget(topbar)
 
@@ -7368,35 +7342,16 @@ class App(QMainWindow):
         self._welcome.open_recent.connect(self._load_recent)
         self._stack.addWidget(self._welcome)
 
-        # documents page = file tab bar (one tab per open json) + a stack of the
-        # per-file table/note tab widgets
-        docs_page = QWidget(); docs_page.setStyleSheet("background:transparent;")
+        # documents page = a stack of the per-file table/note tab widgets
+        # （檔案分頁在頂列）
+        docs_page = QWidget()
         dpl = QVBoxLayout(docs_page); dpl.setContentsMargins(0, 0, 0, 0); dpl.setSpacing(0)
-        file_row = QWidget()
-        file_row.setStyleSheet(f"background:{_C['bg']}; border-bottom:1px solid {_C['border']};")
-        frl = QHBoxLayout(file_row); frl.setContentsMargins(6, 4, 6, 0); frl.setSpacing(6)
-        self._file_bar = QTabBar()
-        self._file_bar.setObjectName("file-bar")
-        self._file_bar.setExpanding(False)
-        self._file_bar.setTabsClosable(True)
-        self._file_bar.setMovable(False)   # keep index aligned with _docs
-        self._file_bar.setDrawBase(False)
-        self._file_bar.currentChanged.connect(self._switch_doc)
-        self._file_bar.tabCloseRequested.connect(self._close_doc)
-        self._file_bar.setContextMenuPolicy(Qt.CustomContextMenu)
-        self._file_bar.customContextMenuRequested.connect(self._file_bar_menu)
-        self._file_bar.setToolTip("拖到視窗外＝移到新視窗（可用 Windows 左右半邊排版）；右鍵有更多選項")
-        add_btn = _mk_btn("＋ 開檔", "ghost"); add_btn.setFixedHeight(26)
-        add_btn.setToolTip("開啟另一個 JSON（多開）")
-        add_btn.clicked.connect(self.load_file)
-        frl.addWidget(self._file_bar, 1); frl.addWidget(add_btn)
-        dpl.addWidget(file_row)
         # 分割視窗：兩個窗格（右邊預設隱藏）；沒在窗格顯示的分頁元件停在隱藏的 _park
         self._park = QStackedWidget(docs_page)
         self._park.hide()
         self._splitter = QSplitter(Qt.Horizontal)
         self._splitter.setChildrenCollapsible(False)
-        self._splitter.setHandleWidth(4)
+        self._splitter.setHandleWidth(10)
         self._panes = []
         for _ in range(2):
             frame = QFrame(); frame.setObjectName("doc-pane")
@@ -7423,9 +7378,8 @@ class App(QMainWindow):
         # ── Status strip ──
         status_bar = QWidget()
         status_bar.setFixedHeight(26)
-        status_bar.setStyleSheet(
-            f"background:{_C['sidebar']}; border-top:1px solid {_C['border']};"
-        )
+        status_bar.setObjectName("status-bar")
+        status_bar.setStyleSheet(f"QWidget#status-bar {{ background:{_C['sidebar']}; }}")
         slo = QHBoxLayout(status_bar)
         slo.setContentsMargins(14, 0, 14, 0)
         slo.setSpacing(0)
@@ -7441,6 +7395,21 @@ class App(QMainWindow):
         slo.addWidget(self._status_lbl, 1)
         slo.addWidget(self._path_lbl)
         clo.addWidget(status_bar)
+
+    def _build_more_menu(self) -> QMenu:
+        """頂列「更多」：少用的動作。用 lambda 接，觸發當下才找方法。"""
+        m = QMenu(self)
+        m.addAction("開啟…", lambda: self.load_file())
+        m.addAction("新建…", lambda: self._new_file())
+        recent = m.addMenu("最近開啟")
+        recent.aboutToShow.connect(lambda: self._fill_recent_menu(recent))
+        m.addSeparator()
+        m.addAction("匯出 Excel…", lambda: self._export_to_excel())
+        note = m.addMenu("筆記")
+        note.aboutToShow.connect(lambda: self._fill_note_menu(note))
+        m.addAction("配置設定", lambda: self.open_config())
+        m.addAction("擴充", lambda: self.open_plugins())
+        return m
 
     def _keep_thread(self, worker):
         """背景執行緒在「完成通知」發出後仍在收尾；若此時 Python 端已放掉參考，
@@ -7590,6 +7559,7 @@ class App(QMainWindow):
         tabw = QTabWidget()
         tabw.setObjectName("main-tabs")
         tabw.setDocumentMode(True)
+        tabw.tabBar().setDrawBase(False)
         tabw.currentChanged.connect(self._on_tab_changed)
         tabw.tabBar().setContextMenuPolicy(Qt.CustomContextMenu)
         tabw.tabBar().customContextMenuRequested.connect(self._note_tab_menu)
@@ -8316,22 +8286,22 @@ class App(QMainWindow):
 
     # ── Recent / search / config ──────────────────────────────────────────────
 
-    def _show_recent_menu(self):
+    def _fill_recent_menu(self, menu):
+        """「最近開啟」子選單：打開時才照目前的記錄填。"""
+        menu.clear()
         recent = self.manager._recent_files
         if not recent:
-            self.show_snackbar("沒有最近開啟的檔案"); return
-        menu = QMenu(self)
+            menu.addAction("沒有最近開啟的檔案").setEnabled(False); return
         for path in recent:
             fname = os.path.basename(path)
             menu.addAction(f"{fname}  —  {os.path.dirname(path)}",
-                           lambda p=path: self._load_recent(p))
+                           lambda _=False, p=path: self._load_recent(p))
         menu.addSeparator()
         menu.addAction("清除記錄", lambda: (
             self.manager._recent_files.clear(),
             self.manager.save_config(),
             self.show_snackbar("已清除最近記錄"),
         ))
-        menu.exec(self.mapToGlobal(self.rect().topLeft()))
 
     def _show_search(self):
         if not self.manager.json_path:
@@ -8484,11 +8454,11 @@ class App(QMainWindow):
             if isinstance(w, NotePage) and w._note_id == nid:
                 self._tab_widget.setCurrentIndex(i); return
 
-    def _note_menu(self):
-        """📝 top-bar button: add a note, or reopen a previously-closed one."""
+    def _fill_note_menu(self, m):
+        """「筆記」子選單：新增，或重新開啟已關閉的筆記。"""
+        m.clear()
         if not self.manager.json_path:
-            self.show_snackbar("尚未載入任何 JSON 檔案"); return
-        m = QMenu(self)
+            m.addAction("尚未載入任何 JSON 檔案").setEnabled(False); return
         m.addAction("新增筆記…", self._add_note)
         closed = [n for n in self._notes_cfg() if not n.get("open", True)]
         if closed:
@@ -8497,7 +8467,6 @@ class App(QMainWindow):
             for n in closed:
                 sub.addAction(n.get("name") or "筆記",
                               lambda _=False, nid=n["id"]: self._reopen_note(nid))
-        m.exec(QCursor.pos())
 
     def _add_note(self):
         if not self.manager.json_path:
@@ -8610,7 +8579,7 @@ class App(QMainWindow):
         win.setStyleSheet(APP_QSS)
         win.resize(660, 540)
         lo = QVBoxLayout(win); lo.setContentsMargins(0, 0, 0, 0); lo.setSpacing(0)
-        barw = QWidget(); barw.setStyleSheet("background:transparent;")
+        barw = QWidget()
         bl = QHBoxLayout(barw); bl.setContentsMargins(8, 6, 8, 0)
         dock = _mk_btn("⤡ 收回分頁", "ghost"); dock.setFixedHeight(26)
         dock.clicked.connect(lambda: self._dock_note(nid))
@@ -8713,14 +8682,13 @@ class App(QMainWindow):
             + ("&nbsp;&nbsp;——&nbsp;錯誤必須修正後才能儲存" if errs else ""))
         hdr.setStyleSheet(
             f"color:{_C['txt']}; font-size:13px; font-weight:600; "
-            f"background:{_C['sidebar']}; padding:12px 16px; "
-            f"border-bottom:1px solid {_C['border']};")
+            f"background:{_C['sidebar']}; padding:12px 16px;")
         outer.addWidget(hdr)
 
         lst = QListWidget()
         lst.setStyleSheet(
             f"QListWidget{{background:{_C['panel']}; border:none;}}"
-            f"QListWidget::item{{padding:8px 12px; border-bottom:1px solid {_C['border']};}}"
+            f"QListWidget::item{{padding:8px 12px;}}"
             f"QListWidget::item:hover{{background:{_C['card']};}}")
         for it in items:
             sev_dot = "🔴" if it["severity"] == "error" else "🟡"
@@ -8742,8 +8710,8 @@ class App(QMainWindow):
         lst.itemClicked.connect(_jump)
         outer.addWidget(lst, 1)
 
-        bb = QWidget(); bb.setStyleSheet(
-            f"background:{_C['sidebar']}; border-top:1px solid {_C['border']};")
+        bb = QWidget(); bb.setObjectName("dlg-bar")
+        bb.setStyleSheet(f"QWidget#dlg-bar {{ background:{_C['sidebar']}; }}")
         bl = QHBoxLayout(bb); bl.setContentsMargins(16, 10, 16, 10)
         bl.addStretch(1)
         result = {"save": False}
@@ -8780,13 +8748,13 @@ class App(QMainWindow):
         )
         hdr.setStyleSheet(
             f"color:{_C['green'] if not issues else _C['txt']}; font-size:13px; "
-            f"font-weight:600; background:{_C['sidebar']}; padding:12px 16px; "
-            f"border-bottom:1px solid {_C['border']};"
+            f"font-weight:600; background:{_C['sidebar']}; padding:12px 16px;"
         )
         outer.addWidget(hdr)
 
         scroll = QScrollArea(); scroll.setWidgetResizable(True)
-        content = QWidget(); content.setStyleSheet(f"background:{_C['panel']};")
+        content = QWidget(); content.setObjectName("health-body")
+        content.setStyleSheet(f"QWidget#health-body {{ background:{_C['panel']}; }}")
         vlo = QVBoxLayout(content)
         vlo.setContentsMargins(14, 12, 14, 12); vlo.setSpacing(8)
         if not issues:
@@ -8806,7 +8774,8 @@ class App(QMainWindow):
         scroll.setWidget(content)
         outer.addWidget(scroll, 1)
 
-        bb = QWidget(); bb.setStyleSheet(f"background:{_C['sidebar']}; border-top:1px solid {_C['border']};")
+        bb = QWidget(); bb.setObjectName("dlg-bar")
+        bb.setStyleSheet(f"QWidget#dlg-bar {{ background:{_C['sidebar']}; }}")
         bl = QHBoxLayout(bb); bl.setContentsMargins(16, 10, 16, 10); bl.addStretch(1)
         btn = _mk_btn("關閉", "primary"); btn.setFixedHeight(32); btn.clicked.connect(dlg.accept)
         bl.addWidget(btn)
@@ -8845,15 +8814,15 @@ class App(QMainWindow):
 
                 lw = QListWidget()
                 lw.setStyleSheet(
-                    f"background:{_C['input']}; border:1px solid {_C['border']}; "
-                    f"border-radius:5px; color:{_C['txt']};"
+                    f"QListWidget {{ background:{_C['input']}; border:1px solid {_C['border']}; "
+                    f"border-radius:5px; color:{_C['txt']}; }}"
                 )
                 lw.addItems([str(o) for o in opts_store[0]])
                 lw.setDragDropMode(QAbstractItemView.InternalMove)
                 lw.setSelectionMode(QAbstractItemView.SingleSelection)
                 ov.addWidget(lw, 1)
 
-                inp_row = QWidget(); inp_row.setStyleSheet("background:transparent;")
+                inp_row = QWidget()
                 il = QHBoxLayout(inp_row); il.setContentsMargins(0, 0, 0, 0); il.setSpacing(6)
                 inp = QLineEdit(); inp.setPlaceholderText("輸入新選項名稱")
                 add_btn = _mk_btn("+ 新增", "primary"); add_btn.setFixedHeight(30)
@@ -8950,7 +8919,7 @@ class App(QMainWindow):
                 _sug_options, _suggest_sources(cfg_cols.get(col, {})))
 
             def _labeled(label_text, *widgets, stretch_idx=None):
-                row = QWidget(); row.setStyleSheet("background:transparent;")
+                row = QWidget()
                 h = QHBoxLayout(row); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(6)
                 _l = QLabel(label_text); _l.setFixedWidth(60)
                 _l.setStyleSheet(f"color:{_C['txt3']}; font-size:11px; background:transparent;")
@@ -9053,7 +9022,8 @@ class App(QMainWindow):
         outer.setSpacing(0)
 
         scroll = QScrollArea(); scroll.setWidgetResizable(True)
-        content = QWidget(); content.setStyleSheet(f"background:{_C['panel']};")
+        content = QWidget(); content.setObjectName("cfg-body")
+        content.setStyleSheet(f"QWidget#cfg-body {{ background:{_C['panel']}; }}")
         vlo = QVBoxLayout(content)
         vlo.setContentsMargins(16, 16, 16, 16)
         vlo.setSpacing(12)
@@ -9062,15 +9032,10 @@ class App(QMainWindow):
 
         # ── Main table keys ───────────────────────────────────────────────────
         def _sec(text):
-            lbl = QLabel(text.upper())
-            lbl.setStyleSheet(
-                f"color:{_C['txt3']}; font-size:10px; font-weight:600; "
-                f"letter-spacing:1px; background:transparent;"
-            )
-            return lbl
+            return _sec_lbl(text, padding="0")
 
         def _form_row(label_text, widget):
-            w = QWidget(); w.setStyleSheet("background:transparent;")
+            w = QWidget()
             h = QHBoxLayout(w); h.setContentsMargins(0,0,0,0); h.setSpacing(10)
             lbl = QLabel(label_text)
             lbl.setFixedWidth(160)
@@ -9088,7 +9053,7 @@ class App(QMainWindow):
 
         # ── Browse helper (used by image folder + text-ref) ──────────────────
         def _browse_row(edit, is_folder=False):
-            row = QWidget(); row.setStyleSheet("background:transparent;")
+            row = QWidget()
             rl = QHBoxLayout(row); rl.setContentsMargins(0,0,0,0); rl.setSpacing(4)
             btn = QPushButton("…"); btn.setFixedWidth(32)
             btn.setStyleSheet(
@@ -9121,7 +9086,7 @@ class App(QMainWindow):
         vlo.addWidget(_form_row("Image 副檔名", img_ext_edit))
 
         # ── Image path segments builder (second row) ───────────────────────────
-        _img_segs_container = QWidget(); _img_segs_container.setStyleSheet("background:transparent;")
+        _img_segs_container = QWidget()
         _img_segs_lo = QVBoxLayout(_img_segs_container)
         _img_segs_lo.setContentsMargins(0, 0, 0, 0); _img_segs_lo.setSpacing(2)
         _img_segs_rows = []  # list of (type_cb, val_stack, col_combo, lit_edit, row_w)
@@ -9130,7 +9095,7 @@ class App(QMainWindow):
         _img_segs_lo.addLayout(_img_rows_lo)
 
         def _add_img_seg_row(seg_type="col", seg_value=""):
-            row_w = QWidget(); row_w.setStyleSheet("background:transparent;")
+            row_w = QWidget()
             rl = QHBoxLayout(row_w); rl.setContentsMargins(0, 0, 0, 0); rl.setSpacing(4)
             type_cb = _NoscrollCombo()
             type_cb.addItems(["欄位", "字串"])
@@ -9140,7 +9105,6 @@ class App(QMainWindow):
             lit_edit = QLineEdit()
             lit_edit.setPlaceholderText("字串值")
             val_stack = QStackedWidget()
-            val_stack.setStyleSheet("background:transparent;")
             val_stack.addWidget(col_combo)   # index 0
             val_stack.addWidget(lit_edit)    # index 1
             if seg_type == "lit":
@@ -9202,7 +9166,7 @@ class App(QMainWindow):
         vlo.addWidget(_trs_hint)
 
         sep1 = QFrame(); sep1.setFixedHeight(1)
-        sep1.setStyleSheet(f"background:{_C['border']}; border:none;")
+        sep1.setStyleSheet("background: transparent; border: none;")
         vlo.addWidget(sep1)
         vlo.addWidget(_sec("主表欄位類型"))
 
@@ -9219,7 +9183,7 @@ class App(QMainWindow):
 
         if sub_keys:
             sep2 = QFrame(); sep2.setFixedHeight(1)
-            sep2.setStyleSheet(f"background:{_C['border']}; border:none;")
+            sep2.setStyleSheet("background: transparent; border: none;")
             vlo.addSpacing(4); vlo.addWidget(sep2)
             vlo.addWidget(_sec("從表設定"))
 
@@ -9267,9 +9231,8 @@ class App(QMainWindow):
 
         # ── Buttons ───────────────────────────────────────────────────────────
         bb_w = QWidget()
-        bb_w.setStyleSheet(
-            f"background:{_C['sidebar']}; border-top:1px solid {_C['border']};"
-        )
+        bb_w.setObjectName("dlg-bar")
+        bb_w.setStyleSheet(f"QWidget#dlg-bar {{ background:{_C['sidebar']}; }}")
         bb_lo = QHBoxLayout(bb_w)
         bb_lo.setContentsMargins(16, 10, 16, 10)
         bb_lo.setSpacing(8)

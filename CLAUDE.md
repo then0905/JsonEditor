@@ -163,7 +163,7 @@
   `api.plugin_id` / `api.plugin_dir`。`TableEditor` 動作列迴圈後問 `get_host().actions_for(self)`；
   App 第一個視窗把 `host.dispatch_cell_changed` 掛到資料層 `hooks["cell_changed"]`。
 - 載入／when／按鈕執行／監聽出錯一律攔下（狀態列紅字、🧩 清單顯示「載入失敗：原因」），註冊到一半的按鈕不留。
-  模組名＝資料夾名，和已有模組同名會拒絕載入。頂列 🧩 `PluginsDialog`：清單、勾選啟用（改 plugin.json，重開生效）。
+  模組名＝資料夾名，和已有模組同名會拒絕載入。`更多 ▸ 擴充` 開 `PluginsDialog`：清單、勾選啟用（改 plugin.json，重開生效）。
 - 打包：`JsonEditor.bat` 不再 `--include-package=plugins`，改 `--include-module=html,…`（擴充會用、主程式沒用到的標準模組要明確帶），
   部署時主程式 `/MIR /XD plugins`、再把 `plugins/` 複製到 `%DEPLOY%\plugins`（不刪部署版裡自己放的擴充）。
   驗證打包版：`JsonEditor.exe --check-plugins out.json`（載入並 import 每個子模組，寫結果後結束）。
@@ -191,15 +191,28 @@
 ---
 
 ## UI 結構
-- `App(QMainWindow)`：頂列（🔍搜尋 / 🩺資料健檢 / ⚙配置 / 🕓最近）＋ 每個母表一個 `QTabWidget` 分頁。
+- `App(QMainWindow)`：頂列只有一列（高 50px）：標誌、檔案分頁 `_file_bar`、＋、同步狀態、搜尋、健檢、驗證規則、分割、`更多 ▾`、儲存。
+  少用的動作放 `更多`（`App._more_menu`，`_build_more_menu()` 建：開啟、新建、最近開啟、匯出 Excel、筆記、配置設定、擴充），新的少用動作加在這裡、不要往頂列塞按鈕。
+  下面每個母表一個 `QTabWidget` 分頁。
 - `TableEditor`：左＝分類清單（依 `classification_key`）、中＝項目清單、右＝欄位編輯器（上）＋子表 `QTabWidget`（下，含「跳到子表」下拉）。
 - 子表 model/view：`SubTableModel` / `QTableView`（`headerData` 回傳 `note` 當 ToolTip）。
 
 ### 樣式與按鈕慣例
-- 全域樣式 `APP_QSS`，配色字典 `_C`。按鈕用 `_mk_btn(text, role, icon=...)`；`role` ∈ `primary/success/danger/ghost`。
+- 全域樣式 `APP_QSS`，配色字典 `_C`（顏色一律取 `_C`，不要另寫色碼或 `QColor(0x.., ..)`）。
+- 底色三階：`bg`（視窗底）→ `panel`（分區面板）→ `card`（面板上的卡片）；`cardH` 給滑過／選取。
+- 主色只有一個 `accent`；放在主色底上的字用 `_C_ON_ACCENT`（深色，不用白字）。用 `selection-background-color: accent` 時要一起給 `selection-color`。
+- 按鈕用 `_mk_btn(text, role, icon=...)`。實心填色只有 `primary`，一個畫面一顆（主視窗是「儲存」）；其餘都是透明底＋細框：
+  - `success`：新增類動作（淡主色字）。
+  - `danger`：刪除類動作（紅字）。
+  - `ghost` 或不給：其他次要動作（灰字）。
+- 不畫分隔線：分區靠底色、圓角與間距；`_hsep()` / `_vsep()` 只是透明空隙，分割把手也是透明的。
+- 介面標籤用中文小字（例：分類、子表、JSON 預覽），不用英文大寫；ID 不用等寬字（等寬只給 JSON／程式碼區塊）。
+- 容器要上底色時，樣式一定帶選擇器（`QWidget#名稱 { ... }`），裸樣式會蓋掉裡面所有按鈕與輸入框。
+- 擴充按鈕不可自帶底色：一律 `ghost`，`api.add_action(color=)` 只影響圖示顏色。
 - 圖示用 `_ti_icon(name, color)`：把 Tabler 字型字符渲染成 `QIcon`（標籤仍用一般 CJK 字型）。新圖示要先在 `_TI_HEX` 補 codepoint。
-- 慣例配色：**綠＝新增、紅＝刪除、藍＝編輯/主要**；上下移/複製等次要動作用純圖示＋tooltip。
+- 上下移／複製等次要動作用純圖示＋tooltip。
 - 結構操作收進 `欄位 ▾`、`子表 ▾` 下拉，避免工具列無限變長。
+- 改外觀後用 `python tools/shot_ui.py <json> <輸出資料夾> [第幾筆]` 截圖比對（`--size`、`--split`、`--time` 見檔頭），測試是 `tests/test_theme_ui.py`。
 
 ---
 
