@@ -50,25 +50,26 @@ from validation import (new_rule as _v_new_rule, normalize_rule as _v_norm,
 # ═══════════════════════════════════════════════════════════════
 
 _C = {
-    "bg":      "#0F0F1A",
-    "sidebar": "#14141F",
-    "panel":   "#17172A",
-    "card":    "#1E1E32",
-    "cardH":   "#252540",
-    "input":   "#1C1C30",
-    "code":    "#12121F",
-    "border":  "#2A2A40",
-    "borderH": "#3A3A54",
-    "accent":  "#6366F1",
-    "txt":     "#F0F0F5",
-    "txt2":    "#8B8BA3",
-    "txt3":    "#5A5A72",
-    "txtAcc":  "#A5B4FC",
+    "bg":      "#16171B",
+    "sidebar": "#1B1C21",
+    "panel":   "#1D1E24",
+    "card":    "#24262D",
+    "cardH":   "#2A2C35",
+    "input":   "#16171B",
+    "code":    "#16171B",
+    "border":  "#30333B",
+    "borderH": "#3D414B",
+    "accent":  "#7C8CF8",
+    "txt":     "#E4E5E9",
+    "txt2":    "#8A8E99",
+    "txt3":    "#6F7380",
+    "txtAcc":  "#AEB8FB",
     "green":   "#10B981",
     "yellow":  "#EAB308",
     "red":     "#EF4444",
     "cyan":    "#0891B2",
 }
+_C_ON_ACCENT = "#14151A"   # 放在主色底上的字色
 
 _CAT = [
     {"color": "#F59E0B", "r": 245, "g": 158, "b": 11,  "text": "#FDE68A"},
@@ -195,7 +196,7 @@ QListWidget#cls-list::item {{
     margin: 1px 0;
 }}
 QListWidget#cls-list::item:selected {{
-    background: rgba(99,102,241,0.18);
+    background: rgba(124,140,248,0.18);
 }}
 QListWidget#cls-list::item:hover:!selected {{
     background: rgba(255,255,255,0.04);
@@ -370,14 +371,14 @@ QPushButton:hover {{
     border-color: {_C['borderH']};
     color: {_C['txt']};
 }}
-QPushButton:pressed {{ background: rgba(99,102,241,0.15); }}
+QPushButton:pressed {{ background: rgba(124,140,248,0.15); }}
 QPushButton[role="primary"] {{
     background: {_C['accent']};
     border-color: {_C['accent']};
     color: white;
     font-weight: 600;
 }}
-QPushButton[role="primary"]:hover {{ background: #5558E0; border-color: #5558E0; }}
+QPushButton[role="primary"]:hover {{ background: #8E9CFA; border-color: #8E9CFA; }}
 QPushButton[role="danger"] {{
     color: {_C['red']};
     border-color: rgba(239,68,68,0.35);
@@ -394,7 +395,7 @@ QPushButton[role="success"] {{
     color: white;
     font-weight: 600;
 }}
-QPushButton[role="success"]:hover {{ background: #0ea371; }}
+QPushButton[role="success"]:hover {{ background: {_C['green']}; }}
 QPushButton[role="ghost"] {{
     background: transparent;
     border: none;
@@ -412,7 +413,7 @@ QTableView {{
     background: {_C['panel']};
     gridline-color: {_C['border']};
     border: none; outline: none;
-    selection-background-color: rgba(99,102,241,0.2);
+    selection-background-color: rgba(124,140,248,0.2);
     color: {_C['txt']};
 }}
 QTableView::item:hover:!selected {{ background: rgba(255,255,255,0.04); }}
@@ -427,7 +428,7 @@ QHeaderView::section {{
     font-weight: 600;
 }}
 QHeaderView::section:hover {{ color: {_C['txt']}; }}
-QHeaderView::section:pressed {{ background: rgba(99,102,241,0.15); color: {_C['accent']}; }}
+QHeaderView::section:pressed {{ background: rgba(124,140,248,0.15); color: {_C['accent']}; }}
 
 /* ── Scrollbars ── */
 QScrollBar:vertical   {{ background: transparent; width: 8px; border: none; margin: 0; }}
@@ -446,7 +447,7 @@ QMenu {{
     padding: 4px;
 }}
 QMenu::item {{ padding: 6px 20px; border-radius: 5px; color: {_C['txt2']}; }}
-QMenu::item:selected {{ background: rgba(99,102,241,0.15); color: {_C['txt']}; }}
+QMenu::item:selected {{ background: rgba(124,140,248,0.15); color: {_C['txt']}; }}
 QMenu::separator {{ height: 1px; background: {_C['border']}; margin: 3px 8px; }}
 
 /* ── Dialogs ── */
@@ -511,7 +512,7 @@ def _ti_icon(name: str, color: str = None, px: int = 18) -> QIcon:
     _ti_cache[key] = ic
     return ic
 
-_ROLE_ICON_COLOR = {"success": "#10B981", "danger": "#EF4444", "primary": "white"}
+_ROLE_ICON_COLOR = {"success": "#10B981", "danger": "#EF4444", "primary": _C_ON_ACCENT}
 
 def _mk_btn(text: str, role: str = "", icon: str = None,
             icon_color: str = None) -> QPushButton:
@@ -1976,7 +1977,7 @@ class FieldEditorWidget(QWidget):
             base = (f"color: {_C['txt2']}; font-size: 11px; font-weight: 500; "
                     f"background: transparent;")
             flash = (f"color: {_C['accent']}; font-size: 11px; font-weight: 700; "
-                     f"background: rgba(99,102,241,0.20); border-radius: 3px;")
+                     f"background: rgba(124,140,248,0.20); border-radius: 3px;")
             lbl.setStyleSheet(flash)
             QTimer.singleShot(900, lambda l=lbl, b=base: l.setStyleSheet(b))
 
@@ -3850,7 +3851,7 @@ class TableEditor(QWidget):
         _col_btn.setFixedHeight(28)
         _col_menu = QMenu(_col_btn)
         _col_menu.addAction(_ti_icon("plus", "#10B981"), "新增欄位", self.add_master_column)
-        _col_menu.addAction(_ti_icon("pencil", "#A5B4FC"), "重新命名", self.rename_master_column)
+        _col_menu.addAction(_ti_icon("pencil", _C["txtAcc"]), "重新命名", self.rename_master_column)
         _col_menu.addAction(_ti_icon("trash", "#EF4444"), "刪除欄位", self.delete_master_column)
         _col_btn.setMenu(_col_menu)
         _ph_lo.addWidget(self._panel_hdr, 1)
@@ -3945,10 +3946,10 @@ class TableEditor(QWidget):
         _scol_btn = _mk_btn("欄位 ▾", "ghost", icon="columns"); _scol_btn.setFixedHeight(28)
         _scol_menu = QMenu(_scol_btn)
         _scol_menu.addAction(_ti_icon("plus", "#10B981"), "新增欄位", self.add_sub_column)
-        _scol_menu.addAction(_ti_icon("pencil", "#A5B4FC"), "重新命名", self.rename_sub_column)
+        _scol_menu.addAction(_ti_icon("pencil", _C["txtAcc"]), "重新命名", self.rename_sub_column)
         _scol_menu.addAction(_ti_icon("trash", "#EF4444"), "刪除欄位", self.delete_sub_column)
         _scol_menu.addSeparator()
-        _scol_menu.addAction(_ti_icon("columns", "#A5B4FC"), "照規律填值…", lambda: self.open_series_fill())
+        _scol_menu.addAction(_ti_icon("columns", _C["txtAcc"]), "照規律填值…", lambda: self.open_series_fill())
         _scol_btn.setMenu(_scol_menu)
         sh.addWidget(_scol_btn)
 
@@ -5621,9 +5622,8 @@ class WelcomeWidget(QWidget):
         logo.setAlignment(Qt.AlignCenter)
         logo.setFixedSize(60, 60)
         logo.setStyleSheet(
-            f"font-family:Consolas; font-size:22px; font-weight:bold; color:white; "
-            f"background:qlineargradient(x1:0,y1:0,x2:1,y2:1,"
-            f"stop:0 {_C['accent']},stop:1 #8B5CF6); border-radius:12px; border:none;"
+            f"font-family:Consolas; font-size:22px; font-weight:bold; color:{_C_ON_ACCENT}; "
+            f"background:{_C['accent']}; border-radius:12px; border:none;"
         )
         logo_wrap = QHBoxLayout()
         logo_wrap.addStretch()
@@ -7286,9 +7286,8 @@ class App(QMainWindow):
         logo_box.setFixedSize(34, 34)
         logo_box.setAlignment(Qt.AlignCenter)
         logo_box.setStyleSheet(
-            f"font-family:Consolas; font-size:14px; font-weight:bold; color:white; "
-            f"background:qlineargradient(x1:0,y1:0,x2:1,y2:1,"
-            f"stop:0 {_C['accent']},stop:1 #8B5CF6); border-radius:9px;"
+            f"font-family:Consolas; font-size:14px; font-weight:bold; color:{_C_ON_ACCENT}; "
+            f"background:{_C['accent']}; border-radius:9px;"
         )
         tlo.addWidget(logo_box)
 
