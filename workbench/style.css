@@ -60,3 +60,6 @@ canvas,svg{display:block}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#33363f;border-radius:5px;border:2px solid var(--panel)}
 button:disabled,input:disabled{opacity:.45;cursor:default}
 .top .pb{padding:7px 18px}
+.cell{width:72px;text-align:right;padding:3px 6px;background:transparent;border:1px solid transparent;border-bottom:1px dashed #454955;border-radius:6px}
+.cell:hover{border-color:#454955}
+.cell:focus{background:var(--bg);border:1px solid var(--accent)}

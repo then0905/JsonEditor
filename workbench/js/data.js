@@ -8,6 +8,7 @@
     mapTable: 'Assets/Resources/Maps/MapImageTable.asset',
     mapImages: 'Assets/Art/Maps',
     portalScriptMeta: 'Assets/script/Common/TeleportCommon.cs.meta',
+    model: 'Assets/script/CommonToolScript/GameDataModel.cs',
   };
   const TABLES = ['Area', 'Monster', 'NpcData', 'LvAndExp', 'DropItem', 'Item', 'Armor', 'Weapon', 'CardDraw', 'CardBonus', 'SkillData', 'GameSetting', 'Quest'];
   // 每張表：ID 欄、名稱欄（名稱欄的值是文字表的 key）
@@ -135,6 +136,7 @@
       try { for (const r of parseJson(text)) if (r && r.TextID !== undefined && r.TextContent !== undefined) raw.texts[String(r.TextID)] = oneLine(r.TextContent); }
       catch (e) { /* 文字表壞了只是顯示 ID，不擋其他功能 */ }
     }
+    step('讀欄位型別'); raw.model = parseModel(await fs.readText(PATHS.model));
     const meta = await fs.readText(PATHS.portalScriptMeta);
     const g = meta && /guid: ([0-9a-f]+)/.exec(meta);
     raw.portalGuid = g ? g[1] : null;
@@ -160,11 +162,30 @@
     return raw;
   }
 
+  /**
+   * 遊戲程式的資料類別（.cs 文字）→ { 類別名: { 欄位: 'int'|'float' } }，父類別的欄位也算進來。
+   * 改數值時靠這個知道哪些欄位是整數：整數欄寫了小數，遊戲讀檔會失敗。
+   */
+  function parseModel(text) {
+    const own = {}, parent = {};
+    let cur = null;
+    for (const line of String(text || '').split(/\r?\n/)) {
+      const c = /^\s*public\s+(?:partial\s+)?class\s+(\w+)(?:\s*:\s*([\w<>,\s]+))?/.exec(line);
+      if (c) { cur = c[1]; own[cur] = own[cur] || {}; const base = c[2] ? c[2].split(',')[0].trim() : ''; if (base && !/^I[A-Z]/.test(base)) parent[cur] = base; continue; }
+      const f = cur && /^\s*public\s+(int|long|short|byte|float|double|decimal)\s+(\w+)\s*(?:\{|;|=)/.exec(line);
+      if (f) own[cur][f[2]] = /^(float|double|decimal)$/.test(f[1]) ? 'float' : 'int';
+    }
+    const out = {};
+    const resolve = (name, depth) => (!own[name] || depth > 16 ? {} : Object.assign({}, resolve(parent[name], depth + 1), own[name]));
+    for (const name of Object.keys(own)) out[name] = resolve(name, 0);
+    return out;
+  }
+
   /** 改過之後：用新的檔案文字重組世界（其他沒動的表沿用） */
   function rebuild(raw, texts) {
     for (const [t, text] of Object.entries(texts)) raw.tables[t] = parseJson(text);
     return buildWorld(raw);
   }
 
-  WB.data = { PATHS, TABLES, parseJson, parseMapTable, buildWorld, loadRaw, rebuild };
+  WB.data = { PATHS, TABLES, parseJson, parseMapTable, parseModel, buildWorld, loadRaw, rebuild };
 })(typeof module !== 'undefined' ? (global.WB = global.WB || {}) : (window.WB = window.WB || {}));

@@ -5,7 +5,7 @@
   const COLORS = ['#7c8cf8', '#34d399', '#fbbf24', '#f472b6', '#38bdf8', '#fb923c', '#a78bfa', '#f87171', '#4ade80', '#facc15'];
   const STAT_COLOR = { accent: '#7c8cf8', good: '#5ec27a', warn: '#f5b84a', bad: '#f06b6b', blue: '#38bdf8' };
   let W = null, fsNow = null, rawNow = null, session = null, page = 'home', mapArea = null;
-  const state = { sel: null, addFor: null, msg: null, dropTab: 'monster', dropMonster: null, dropQuery: '', forgeId: null, forgeQuery: '', cardId: null, skillId: null, skillQuery: '', hidden: new Set(), layers: { spawn: true, npc: true, portal: true, zone: true, names: false } };
+  const state = { dropAdd: { item: '', p: '', lo: '', hi: '' }, sel: null, addFor: null, msg: null, dropTab: 'monster', dropMonster: null, dropQuery: '', forgeId: null, forgeQuery: '', cardId: null, skillId: null, skillQuery: '', hidden: new Set(), layers: { spawn: true, npc: true, portal: true, zone: true, names: false } };
 
   // ── 小工具 ──
   function h(tag, attrs, ...kids) {
@@ -64,20 +64,52 @@
     return [input, h('div', { class: 'list grow' }, shown.map((it) => h('button', { class: it.id === current ? 'on' : null, title: it.label, onclick: () => onPick(it.id) }, it.label)), shown.length === 0 ? h('div', { class: 'mut sm', style: 'padding:8px' }, '找不到') : null)];
   }
 
+  // ── 可以改的格子 ──
+  let keepScroll = false, focusNext = null;
+  /**
+   * 表格裡一格可以改的數字。steps／key／cls 見 edit.js 的 setValue。
+   * 不能改的情況（來源只能看、檔案被鎖、這一筆沒有這個欄位）就顯示成一般文字。
+   */
+  function cell(file, steps, key, cls, value, opt = {}) {
+    if (typeof value !== 'number' || !writable(file)) return opt.show !== undefined ? opt.show : (typeof value === 'number' ? fmt(value) + (opt.unit || '') : '—');
+    const k = file + '|' + JSON.stringify(steps) + '|' + key;
+    const input = h('input', { class: 'cell', type: 'text', inputmode: 'decimal', value: String(value), 'data-k': k, style: opt.width ? `width:${opt.width}px` : null,
+      onclick: (e) => e.stopPropagation(),
+      onchange: (e) => {
+        const t = e.target.value.trim(), v = Number(t);
+        if (t === '' || !Number.isFinite(v)) { state.msg = { text: `「${t}」不是數字，沒有改。`, bad: true }; keepScroll = true; focusNext = k; render(); return; }
+        commit(() => session.setValue(file, steps, key, v, cls), k);
+      },
+      onkeydown: (e) => {
+        if (e.key === 'Escape') { e.target.value = String(value); e.target.blur(); return; }
+        if (e.key !== 'Enter' && e.key !== 'Tab') return;
+        e.preventDefault();                                   // 自己管跳格：改完會重畫整頁，瀏覽器原本的下一格已經不在了
+        const all = [...document.querySelectorAll('[data-k]')], next = all[all.indexOf(e.target) + (e.shiftKey ? -1 : 1)];
+        focusNext = next ? next.dataset.k : null;
+        e.target.blur();                                      // 值有變 → 觸發 onchange → 重畫時跳到下一格
+        if (focusNext) { focusNext = null; if (next && next.isConnected) { next.focus(); next.select(); } }
+      } });
+    return opt.unit ? h('span', { style: 'white-space:nowrap' }, input, h('span', { class: 'mut' }, opt.unit)) : input;
+  }
+  const rowAt = (list, key, value) => (list || []).findIndex((r) => r && C.num(r[key], NaN) === value);
+
   // ── 外框 ──
   const PAGES = [['home', '總覽'], ['graph', '世界連接'], ['map', '地圖俯視'], [null, '數值'], ['growth', '成長曲線'], ['drop', '掉落總覽'], ['forge', '強化曲線'], ['card', '抽卡機率'], ['shape', '技能範圍']];
   const app = () => document.getElementById('app');
   function go(p, arg) { page = p; if (p === 'map' && arg) mapArea = arg; render(); }
 
   function render() {
-    const root = app(); root.replaceChildren();
+    const root = app();
+    const scrolls = keepScroll ? [...root.querySelectorAll('.scroll, .list')].map((e) => e.scrollTop) : [];
+    keepScroll = false;
+    root.replaceChildren();
     if (!W) { root.append(welcome()); return; }
     const warns = W.issues.filter((i) => i.warn).length, dirty = session.dirtyFiles();
     root.append(
       h('div', { class: 'nav' },
         h('div', { class: 'brand' }, h('div', { class: 'logo' }, 'H'), 'HLO 工作台'),
         PAGES.map(([id, name]) => (id === null ? h('div', { class: 'grp' }, name) : h('button', { class: page === id ? 'on' : null, onclick: () => go(id) }, name, id === 'home' && warns ? h('span', { class: 'badge' }, warns) : null))),
-        h('div', { class: 'foot' }, fsNow && fsNow.writeText ? '地圖上的點可以改，按存檔才寫入' : '這個來源只能看', h('br'), fsNow ? fsNow.name : '')),
+        h('div', { class: 'foot' }, fsNow && fsNow.writeText ? '地圖和數值表可以改，按存檔才寫入' : '這個來源只能看', h('br'), fsNow ? fsNow.name : '')),
       h('div', { class: 'main' },
         h('div', { class: 'top' }, h('h1', {}, PAGES.find((p) => p[0] === page)[1]), h('div', { class: 'sp' }),
           state.msg ? h('span', { class: state.msg.bad ? 'bad' : 'good', style: 'max-width:46%;font-size:12px' }, state.msg.text) : null,
@@ -87,10 +119,12 @@
         ({ home, graph, map, growth, drop, forge, card, shape })[page]()));
     if (page === 'map') mapMount();
     for (const on of root.querySelectorAll('.list button.on')) on.scrollIntoView({ block: 'nearest' });
+    root.querySelectorAll('.scroll, .list').forEach((e, i) => { if (scrolls[i]) e.scrollTop = scrolls[i]; });
+    if (focusNext) { const el = [...root.querySelectorAll('[data-k]')].find((e) => e.dataset.k === focusNext); focusNext = null; if (el) { el.focus(); el.select(); } }
   }
 
   const okToDrop = () => !session || session.dirtyFiles().length === 0 || window.confirm('有還沒存的改動，確定要丟掉嗎？');
-  function undo() { if (session.undo()) { W = WB.data.rebuild(rawNow, session.text); if (!selected()) state.sel = null; state.msg = null; render(); } }
+  function undo() { keepScroll = true; if (session.undo()) { W = WB.data.rebuild(rawNow, session.text); if (!selected()) state.sel = null; state.msg = null; render(); } }
   function revertAll() { if (!window.confirm('把還沒存的改動全部丟掉，回到上次存檔的樣子？')) return; session.revert(); W = WB.data.rebuild(rawNow, session.text); state.sel = null; state.msg = null; render(); }
   let saving = false;
   async function save() {
@@ -115,7 +149,7 @@
     const box = h('div', { class: 'welcome' }, h('div', { class: 'logo', style: 'width:56px;height:56px;font-size:26px;border-radius:14px;margin:0 auto' }, 'H'),
       h('h1', {}, 'HLO 工作台'),
       h('p', {}, '一個地方看完地圖怎麼連、怪生在哪、升級要打幾隻、掉落、強化、抽卡、技能範圍。'),
-      h('p', {}, '資料直接讀你電腦上的專案資料夾，不會上傳到任何地方。地圖上的點可以直接改，按存檔才會寫回專案。'),
+      h('p', {}, '資料直接讀你電腦上的專案資料夾，不會上傳到任何地方。地圖上的點和數值表可以直接改，按存檔才會寫回專案。'),
       WB.fs.canPick ? h('button', { class: 'pb', onclick: pick }, '選專案資料夾') : h('p', { class: 'warn', style: 'margin-top:16px' }, '這個瀏覽器不能選資料夾，請改用 Chrome 或 Edge。'),
       h('p', { class: 'sm', style: 'margin-top:14px' }, '請選 Unity 專案的根目錄（裡面有 Assets 的那一層）。'),
       status ? h('p', { class: status.startsWith('!') ? 'bad' : 'mut', style: 'margin-top:14px' }, status.replace(/^!/, '')) : null);
@@ -131,7 +165,7 @@
     fsNow = fs; W = null; session = null; state.sel = null; state.msg = null; status = '讀取中…'; render();
     try {
       const raw = await WB.data.loadRaw(fs, (s) => { status = s + '…'; const p = app().querySelector('.welcome p:last-child'); if (p) p.textContent = status; });
-      rawNow = raw; session = WB.edit.createSession(raw.source); W = WB.data.buildWorld(raw); status = '';
+      rawNow = raw; session = WB.edit.createSession(raw.source, raw.model); W = WB.data.buildWorld(raw); status = '';
       if (!mapArea || !W.area(mapArea)) mapArea = (W.areas.find((a) => a.image) || W.areas[0] || {}).id || null;
       const want = new URLSearchParams(location.search);
       if (want.get('page') && PAGES.some((p) => p[0] === want.get('page'))) page = want.get('page');
@@ -224,9 +258,10 @@
   let mapView = null;
   const writable = (file) => !!(fsNow && fsNow.writeText && session && session.canEdit(file));
   /** 做一個改動；成功就用新文字重組世界。失敗把原因顯示在上面，不動資料 */
-  function commit(fn) {
+  function commit(fn, cellKey) {
+    keepScroll = true;
     try { if (fn()) W = WB.data.rebuild(rawNow, session.text); state.msg = null; }
-    catch (e) { state.msg = { text: e.message, bad: true }; }
+    catch (e) { state.msg = { text: e.message, bad: true }; if (cellKey) focusNext = cellKey; }      // 被擋下來的那一格留著游標，免得沒注意到
     render();
   }
   function selected() {
@@ -391,7 +426,7 @@
 
   // ── 成長曲線 ──
   function growth() {
-    const rows = C.growth(W.table('LvAndExp'), W.table('Monster'));
+    const lvRaw = W.table('LvAndExp'), rows = C.growth(lvRaw, W.table('Monster'));
     const total = rows.length ? rows[rows.length - 1].total : 0;
     const byLv = new Map(); for (const m of W.table('Monster')) { const lv = Math.trunc(C.num(m.Lv)); if (!byLv.has(lv)) byLv.set(lv, []); byLv.get(lv).push(m); }
     const avg = (k) => [...byLv.entries()].sort((a, b) => a[0] - b[0]).map(([lv, ms]) => [lv, ms.reduce((s, m) => s + C.num(m[k]), 0) / ms.length]);
@@ -403,7 +438,7 @@
         h('div', { class: 'panel grow' }, h('h2', {}, '每一級升級要的經驗（對數刻度）'), legend(s1), lineChart(s1, { log: true })),
         h('div', { class: 'panel grow' }, h('h2', {}, '怪物強度（同等級取平均，對數刻度）'), legend(s2), lineChart(s2, { log: true }))),
       h('div', { class: 'panel scroll grow' }, table(['等級', '>升下一級要的經驗', '>練到這級累計', '同等級的怪要打幾隻（一個人打、沒有加成）'],
-        rows.map((r) => [r.lv, r.need ? fmt(r.need) : '滿級', fmt(r.total), !r.need ? '' : r.kills.length ? r.kills.map((k) => `${W.name(k.monster)} ×${k.kills === null ? '不給經驗' : fmt(k.kills)}`).join('　　') : h('span', { class: 'dim' }, '沒有同等級的怪')]), { wrap: 3 })));
+        rows.map((r) => { const i = rowAt(lvRaw, 'Lv', r.lv), exp = i >= 0 ? lvRaw[i].EXP : undefined; return [r.lv, cell('LvAndExp', [[i, 'Lv', i >= 0 ? lvRaw[i].Lv : r.lv]], 'EXP', 'LvAndExpDataModel', exp, { show: r.need ? fmt(r.need) : '滿級', width: 110 }), fmt(r.total), !r.need ? '' : r.kills.length ? r.kills.map((k) => `${W.name(k.monster)} ×${k.kills === null ? '不給經驗' : fmt(k.kills)}`).join('　　') : h('span', { class: 'dim' }, '沒有同等級的怪')]; }), { wrap: 3 })));
   }
 
   // ── 掉落總覽 ──
@@ -413,9 +448,25 @@
     let body;
     if (state.dropTab === 'monster') {
       const cur = tbl.find((m) => m.monster === state.dropMonster) || tbl[0];
+      const mi = cur ? tbl.indexOf(cur) : -1, rawM = mi >= 0 ? drops[mi] : null, M = rawM ? [mi, 'MonsterCodeID', rawM.MonsterCodeID] : null;
+      const list = rawM ? (rawM.DropItemList || []).map((d, i) => ({ d, i, calc: cur.rows[i] })).sort((x, y) => y.calc.chance - x.calc.chance) : [];
+      const can = writable('DropItem'), A = state.dropAdd;
+      const addInput = (key, placeholder, width, listId) => h('input', { placeholder, value: A[key], list: listId || null, style: `width:${width}px;padding:5px 8px`, oninput: (e) => { A[key] = e.target.value; } });
+      function addRow() {
+        const id = A.item.trim();
+        const nums = ['p', 'lo', 'hi'].map((k) => (A[k].trim() === '' ? NaN : Number(A[k])));
+        if (!id || !W.known.includes(id)) { state.msg = { text: '要掉的東西請從清單選（道具、武器或防具的 ID）。', bad: true }; keepScroll = true; render(); return; }
+        if (nums.some((n) => !Number.isFinite(n))) { state.msg = { text: '機率、最少、最多三格都要填數字。', bad: true }; keepScroll = true; render(); return; }
+        commit(() => { const ok = session.appendRow('DropItem', [M, 'DropItemList'], [['CodeID', rawM.MonsterCodeID], ['DropItemID', id], ['Probability', nums[0]], ['DropCountMin', nums[1]], ['DropCountMax', nums[2]]], 'DropItemDataList'); if (ok) state.dropAdd = { item: '', p: '', lo: '', hi: '' }; return ok; });
+      }
       body = [h('div', { class: 'panel col', style: 'width:260px' }, h('div', { class: 'list grow' }, tbl.map((m) => h('button', { class: cur && m.monster === cur.monster ? 'on' : null, onclick: () => { state.dropMonster = m.monster; render(); } }, W.name(m.monster))))),
-        h('div', { class: 'panel scroll grow' }, cur ? [h('h2', {}, W.label(cur.monster)), h('div', { class: 'mut', style: 'margin:-6px 0 10px' }, `${(W.area(cur.area) || {}).name || cur.area}　每次擊殺平均 ${fmt(cur.coin)} 金幣，掉落 ${cur.rows.length} 種`),
-          table(['掉什麼', '>機率', '>數量', '>每次擊殺平均'], [...cur.rows].sort((x, y) => y.chance - x.chance).map((r) => [W.label(r.item), pct(r.chance), r.low === r.high ? r.low : `${r.low}～${r.high}`, fmt(r.expected)]))] : h('div', { class: 'mut' }, '沒有掉落資料'))];
+        h('div', { class: 'panel scroll grow' }, cur ? [h('h2', {}, W.label(cur.monster)),
+          h('div', { class: 'mut', style: 'margin:-6px 0 10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, `${(W.area(cur.area) || {}).name || cur.area}　每次擊殺金幣`, cell('DropItem', [M], 'MinCoin', 'MonsterDropItemDataModel', rawM.MinCoin), '～', cell('DropItem', [M], 'MaxCoin', 'MonsterDropItemDataModel', rawM.MaxCoin), `（平均 ${fmt(cur.coin)}）　掉落 ${cur.rows.length} 種`),
+          table(['掉什麼', '>機率', '>最少', '>最多', '>每次擊殺平均', ''], list.map(({ d, i, calc }) => { const R = [M, 'DropItemList', [i, 'DropItemID', d.DropItemID]]; return [W.label(calc.item),
+            cell('DropItem', R, 'Probability', 'DropItemDataList', d.Probability, { unit: '%' }), cell('DropItem', R, 'DropCountMin', 'DropItemDataList', d.DropCountMin, { width: 52 }), cell('DropItem', R, 'DropCountMax', 'DropItemDataList', d.DropCountMax, { width: 52 }), fmt(calc.expected),
+            can ? h('button', { class: 'gb', title: '刪掉這一列', style: 'padding:0 8px', onclick: () => commit(() => session.removeRow('DropItem', [M, 'DropItemList'], [i, 'DropItemID', d.DropItemID])) }, '刪') : '']; })),
+          can ? h('div', { style: 'display:flex;gap:8px;align-items:center;margin-top:14px;flex-wrap:wrap' }, h('span', { class: 'mut' }, '加一種掉落：'), addInput('item', '搜尋道具、武器、防具…', 260, 'dropItems'), addInput('p', '機率 %', 80), addInput('lo', '最少', 60), addInput('hi', '最多', 60), h('button', { class: 'gb', onclick: addRow }, '加入'),
+            h('datalist', { id: 'dropItems' }, W.known.map((id) => h('option', { value: id }, W.name(id))))) : null] : h('div', { class: 'mut' }, '沒有掉落資料'))];
     } else if (state.dropTab === 'item') {
       const src = C.dropSources(drops), q = state.dropQuery.trim().toLowerCase();
       const items = [...src.keys()].map((id) => ({ id, label: W.label(id) })).filter((it) => !q || it.label.toLowerCase().includes(q));
@@ -435,6 +486,8 @@
     const cur = equips.find((e) => e.CodeID === state.forgeId) || equips[0];
     if (!cur) return h('div', { class: 'page' }, h('div', { class: 'panel grow mut' }, '沒有強化資料'));
     const fc = C.forgeCurve(cur);
+    const file = W.table('Weapon').some((e) => e.CodeID === cur.CodeID) ? 'Weapon' : 'Armor', ei = W.table(file).findIndex((e) => e.CodeID === cur.CodeID), rawF = cur.ForgeConfigList || [];
+    const fcell = (r, key, opt) => { const j = rowAt(rawF, 'ForgeLv', r.lv); return cell(file, [[ei, 'CodeID', cur.CodeID], 'ForgeConfigList', [j, 'ForgeLv', j >= 0 ? rawF[j].ForgeLv : r.lv]], key, 'ForgeData', j >= 0 ? rawF[j][key] : undefined, opt); };
     const s1 = [{ name: '一般強化石成功率', color: STAT_COLOR.good, points: fc.rows.map((r) => [r.lv, r.success]) }, { name: '高純度強化石成功率', color: STAT_COLOR.blue, points: fc.rows.map((r) => [r.lv, r.superior]) }, { name: '失敗後損毀率', color: STAT_COLOR.bad, points: fc.rows.map((r) => [r.lv, r.destroy]) }];
     const s2 = fc.stats.slice(0, 6).map((k, i) => ({ name: k, color: COLORS[i % COLORS.length], points: [[0, fc.base[k] || 0]].concat(fc.rows.map((r) => [r.lv, (fc.base[k] || 0) + r.bonus[k]])) }));
     return h('div', { class: 'page' },
@@ -445,7 +498,7 @@
           h('div', { class: 'panel grow' }, h('h2', {}, '成功率與損毀率'), legend(s1), lineChart(s1, { yMax: 100, yFmt: (v) => fmt(v) + '%', xTicks: fc.rows.map((r) => r.lv), height: 220 })),
           h('div', { class: 'panel grow' }, h('h2', {}, '強化後的屬性（裝備本身＋強化值）'), legend(s2), lineChart(s2, { xTicks: [0].concat(fc.rows.map((r) => r.lv)), yFmt: fmt, height: 220 }))),
         h('div', { class: 'panel scroll grow' }, table(['強化到', '>一般石成功率', '>高純度石成功率', '>失敗後損毀率', '>每按一次壞掉（一般）', '>每按一次壞掉（高純度）'].concat(fc.stats.map((k) => '>' + k)),
-          fc.rows.map((r) => ['+' + r.lv, pct(r.success), pct(r.superior), pct(r.destroy), pct(r.destroyPerTry), pct(r.destroyPerTrySuperior)].concat(fc.stats.map((k) => '+' + fmt(r.bonus[k]))))))));
+          fc.rows.map((r) => ['+' + r.lv, fcell(r, 'SuccessProbability', { unit: '%' }), fcell(r, 'SuperiorSuccessProbability', { unit: '%' }), fcell(r, 'DestroyedProbability', { unit: '%' }), pct(r.destroyPerTry), pct(r.destroyPerTrySuperior)].concat(fc.stats.map((k) => fcell(r, k, { width: 60 }))))))));
   }
   function refocus() { const el = document.activeElement, pos = el && el.selectionStart; render(); const inp = document.querySelector('.page .panel input'); if (inp) { inp.focus(); if (pos !== null && pos !== undefined) inp.setSelectionRange(pos, pos); } }
 
@@ -460,8 +513,8 @@
       h('div', { class: 'col', style: 'width:300px' },
         h('div', { class: 'panel', style: 'flex:none' }, h('h2', {}, '各等級合計機率'), lv.map(([l, c], i) => h('div', { style: 'margin-bottom:8px' }, h('div', { style: 'display:flex;justify-content:space-between' }, h('span', {}, `等級 ${l}`), h('span', {}, pct(c))), h('div', { style: 'height:6px;border-radius:3px;background:#2a2c35;margin-top:3px' }, h('div', { style: `height:6px;border-radius:3px;width:${Math.max(1, c)}%;background:${COLORS[i % COLORS.length]}` })))),
           h('div', { class: 'note', style: 'margin-top:10px' }, '這裡是沒有保底時每一抽的機率；保底沒有算進去。')),
-        h('div', { class: 'panel scroll grow' }, h('h2', {}, cur ? `升階要幾張：${W.name(cur.CardID)}` : '升階'), rn ? [table(['目前階級', '>升下一階要幾張'], rn.steps.map(([r, n]) => [r, n === 0 ? '滿階' : n])), h('div', { class: 'mut', style: 'margin-top:8px' }, `升到滿階總共要 ${fmt(rn.total)} 張`)] : h('div', { class: 'mut' }, '沒有升階資料'))),
-      h('div', { class: 'panel scroll grow' }, h('h2', {}, `卡池 ${odds.length} 張（點一張看升階需求）`), table(['卡片', '>等級', '>權重', '>每一抽機率'], [...odds].sort((a, b) => b.chance - a.chance).map((o) => [W.label(o.card), o.lv, fmt(o.weight), pct(o.chance)]), { onPick: (i) => { state.cardId = [...odds].sort((a, b) => b.chance - a.chance)[i].card; render(); } })));
+        h('div', { class: 'panel scroll grow' }, h('h2', {}, cur ? `升階要幾張：${W.name(cur.CardID)}` : '升階'), rn ? [table(['目前階級', '>升下一階要幾張'], rn.steps.map(([r, n]) => { const bi = bonus.indexOf(cur), rl = cur.JobRankDataList || [], j = rowAt(rl, 'RankLv', r); return [r, cell('CardBonus', [[bi, 'CardID', cur.CardID], 'JobRankDataList', [j, 'RankLv', j >= 0 ? rl[j].RankLv : r]], 'NeedCount', 'CardRankData', j >= 0 ? rl[j].NeedCount : undefined, { show: n === 0 ? '滿階' : n, width: 60 })]; })), h('div', { class: 'mut sm', style: 'margin-top:4px' }, '填 0＝這一階是滿階'), h('div', { class: 'mut', style: 'margin-top:8px' }, `升到滿階總共要 ${fmt(rn.total)} 張`)] : h('div', { class: 'mut' }, '沒有升階資料'))),
+      h('div', { class: 'panel scroll grow' }, h('h2', {}, `卡池 ${odds.length} 張（點一張看升階需求）`), table(['卡片', '>等級', '>權重', '>每一抽機率'], [...odds].sort((a, b) => b.chance - a.chance).map((o) => { const di = draw.findIndex((d) => String(d.CardID) === o.card); return [W.label(o.card), o.lv, cell('CardDraw', [[di, 'CardID', o.card]], 'Weight', 'CardDrawDataModel', di >= 0 ? draw[di].Weight : undefined, { width: 64 }), pct(o.chance)]; }), { onPick: (i) => { state.cardId = [...odds].sort((a, b) => b.chance - a.chance)[i].card; render(); } })));
   }
 
   // ── 技能範圍 ──

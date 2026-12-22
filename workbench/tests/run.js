@@ -109,6 +109,36 @@ const nodeFs = {
   threw = ''; try { WB.edit.createSession({ Monster: '[{"a":"\uFFFD"}]', NpcData: NPC, Area: AREA }).moveNpc(0, 'n1', 1, 1, 1); } catch (e) { threw = 'x'; } eq(threw, '', 'other files still editable');
   eq(WB.edit.createSession({ Monster: '[{"a":"\uFFFD"}]', NpcData: NPC, Area: AREA }).locked.Monster !== undefined, true, 'file with unreadable characters is locked');
 
+  // ── 數值表：改一格、加一列、刪一列；整數欄不准填小數 ──
+  const MODEL = 'public class Base\n{\n    public int DEF { get; set; }\n    public float Speed { get; set; }\n}\npublic class ForgeData : Base\n{\n    public int ForgeLv { get; set; }\n    public float SuccessProbability { get; set; }   // 成功率\n}\npublic class DropItemDataList\n{\n    public string DropItemID { get; set; }\n    public float Probability { get; set; }\n    public int DropCountMax { get; set; }\n}\n';
+  const model = WB.data.parseModel(MODEL);
+  eq([model.ForgeData.DEF, model.ForgeData.Speed, model.ForgeData.SuccessProbability, model.ForgeData.ForgeLv, model.DropItemDataList.Probability, model.DropItemDataList.DropItemID], ['int', 'float', 'float', 'int', 'float', undefined], 'field types from the game code (with inheritance)');
+  eq([J.formatExact(5, '5.0'), J.formatExact(5, '5'), J.formatExact(0.125, '5.0'), J.formatExact(4.65, '5'), J.formatExact(-0, '1.0')], ['5.0', '5', '0.125', '4.65', '0.0'], 'exact number format keeps the file style');
+  const DROP = '[\n  {\n    "MonsterCodeID": "m1",\n    "MinCoin": 5,\n    "MaxCoin": 10,\n    "DropItemList": [\n      {\n        "CodeID": "m1",\n        "DropItemID": "i1",\n        "Probability": 5.0,\n        "DropCountMin": 1,\n        "DropCountMax": 1\n      },\n      {\n        "CodeID": "m1",\n        "DropItemID": "i2",\n        "Probability": 0.5,\n        "DropCountMin": 2,\n        "DropCountMax": 3\n      }\n    ]\n  }\n]';
+  const LV = '[\n  {\n    "Lv": 1,\n    "EXP": 50\n  },\n  {\n    "Lv": 2,\n    "EXP": 125\n  }\n]';
+  const mk2 = () => WB.edit.createSession({ DropItem: DROP, LvAndExp: LV }, { DropItemDataList: { Probability: 'float', DropCountMin: 'int', DropCountMax: 'int' }, LvAndExpDataModel: { EXP: 'int' } });
+  const M1 = [0, 'MonsterCodeID', 'm1'];
+  s = mk2();
+  s.setValue('DropItem', [M1, 'DropItemList', [1, 'DropItemID', 'i2']], 'Probability', 12.5, 'DropItemDataList');
+  eq(s.text.DropItem, DROP.replace('"Probability": 0.5', '"Probability": 12.5'), 'set one cell');
+  s.setValue('DropItem', [M1, 'DropItemList', [1, 'DropItemID', 'i2']], 'Probability', 3, 'DropItemDataList');
+  eq(/"Probability": 3\.0,\n        "DropCountMin": 2/.test(s.text.DropItem), true, 'float column keeps .0');
+  threw = ''; try { s.setValue('DropItem', [M1, 'DropItemList', [0, 'DropItemID', 'i1']], 'DropCountMax', 2.5, 'DropItemDataList'); } catch (e) { threw = e.message; } eq(/整數/.test(threw), true, 'whole-number column refuses decimals');
+  threw = ''; try { s.setValue('DropItem', [M1], 'MinCoin', 7.5, 'NoSuchClass'); } catch (e) { threw = e.message; } eq(/整數/.test(threw), true, 'unknown type: a column written without a decimal point is treated as whole numbers');
+  threw = ''; try { s.setValue('LvAndExp', [[0, 'Lv', 1]], 'EXP', NaN, 'LvAndExpDataModel'); } catch (e) { threw = e.message; } eq(/數字/.test(threw), true, 'refuses not-a-number');
+  threw = ''; try { s.setValue('DropItem', [M1, 'DropItemList', [1, 'DropItemID', 'i1']], 'Probability', 1, 'DropItemDataList'); } catch (e) { threw = e.message; } eq(/對不上/.test(threw), true, 'refuses when the row is not the expected one');
+  threw = ''; try { s.setValue('LvAndExp', [[1, 'Lv', 2]], 'Nope', 1, 'LvAndExpDataModel'); } catch (e) { threw = e.message; } eq(/沒有.*欄位/.test(threw), true, 'a missing field is not created');
+  s.setValue('LvAndExp', [[1, 'Lv', 2]], 'EXP', 130, 'LvAndExpDataModel'); eq(s.text.LvAndExp, LV.replace('125', '130'), 'set exp');
+  eq(s.dirtyFiles().sort(), ['DropItem', 'LvAndExp'], 'dirty tables');
+  s = mk2();
+  s.appendRow('DropItem', [M1, 'DropItemList'], [['CodeID', 'm1'], ['DropItemID', 'i3'], ['Probability', 2], ['DropCountMin', 1], ['DropCountMax', 4]], 'DropItemDataList');
+  eq(JSON.parse(s.text.DropItem)[0].DropItemList[2], { CodeID: 'm1', DropItemID: 'i3', Probability: 2, DropCountMin: 1, DropCountMax: 4 }, 'append row values');
+  eq(/"DropItemID": "i3",\n        "Probability": 2\.0,\n        "DropCountMin": 1,/.test(s.text.DropItem), true, 'appended row follows the file style');
+  threw = ''; try { s.appendRow('DropItem', [M1, 'DropItemList'], [['CodeID', 'm1'], ['DropItemID', 'i4'], ['Probability', 2], ['DropCountMin', 1.5], ['DropCountMax', 4]], 'DropItemDataList'); } catch (e) { threw = e.message; } eq(/整數/.test(threw), true, 'append checks types too');
+  s.removeRow('DropItem', [M1, 'DropItemList'], [2, 'DropItemID', 'i3']); eq(s.text.DropItem === DROP, true, 'append then remove gives back the original');
+  s.removeRow('DropItem', [M1, 'DropItemList'], [0, 'DropItemID', 'i1']); eq(JSON.parse(s.text.DropItem)[0].DropItemList.map((r) => r.DropItemID), ['i2'], 'remove a row');
+  eq(Object.keys(mk2().locked).length > 0 && mk2().canEdit('LvAndExp') && !mk2().canEdit('Monster'), true, 'tables that were not loaded are locked, loaded ones are editable');
+
   // ── 真實專案：數字會隨資料變，所以只跟「直接數原始檔」對，不寫死 ──
   if (!fs.existsSync(ROOT)) { console.log('找不到專案資料夾，略過真實資料檢查：' + ROOT); }
   else {
@@ -132,7 +162,22 @@ const nodeFs = {
     for (const m of w.monsters) if (m.points.length) { const p = m.points[0]; real.moveSpawn(m.index, m.id, 0, p.x + 3, p.y, p.z - 2); real.moveSpawn(m.index, m.id, 0, p.x, p.y, p.z); }
     for (const n of w.npcs) { real.moveNpc(n.index, n.id, n.x + 1, n.y, n.z); real.moveNpc(n.index, n.id, n.x, n.y, n.z); }
     for (const a of w.areas) a.safeZones.forEach((z, zi) => { real.setSafeZone(a.index, a.id, zi, z.x + 5, z.z, z.radius * 2); real.setSafeZone(a.index, a.id, zi, z.x, z.z, z.radius); });
-    eq(WB.edit.FILES.map((f) => real.text[f] === before[f]), [true, true, true], 'real files: edit and edit back is byte-identical');
+    eq(WB.edit.FILES.filter((f) => real.text[f] !== before[f]), [], 'real files: edit and edit back is byte-identical');
+    // 型別是從遊戲程式讀的
+    const md = raw.model;
+    eq([md.ForgeData.SuccessProbability, md.ForgeData.DEF, md.ForgeData.Speed, md.LvAndExpDataModel.EXP, md.CardDrawDataModel.Weight, md.DropItemDataList.Probability, md.DropItemDataList.DropCountMin, md.CardRankData.NeedCount, md.MonsterDropItemDataModel.MinCoin],
+      ['float', 'int', 'float', 'int', 'float', 'float', 'int', 'int', 'int'], 'real field types');
+    // 數值表：把格子填回它原本的值，文字不能變（抽樣：前 4 隻怪的掉落、前 2 件防具武器的強化、全部卡片與等級）
+    const rt = WB.edit.createSession(raw.source, md), same = Object.assign({}, rt.text), TB = (n) => raw.tables[n];
+    TB('LvAndExp').forEach((r, i) => 'EXP' in r && rt.setValue('LvAndExp', [[i, 'Lv', r.Lv]], 'EXP', r.EXP, 'LvAndExpDataModel'));
+    TB('CardDraw').forEach((r, i) => rt.setValue('CardDraw', [[i, 'CardID', r.CardID]], 'Weight', r.Weight, 'CardDrawDataModel'));
+    TB('CardBonus').slice(0, 6).forEach((r, i) => (r.JobRankDataList || []).forEach((k, j) => rt.setValue('CardBonus', [[i, 'CardID', r.CardID], 'JobRankDataList', [j, 'RankLv', k.RankLv]], 'NeedCount', k.NeedCount, 'CardRankData')));
+    TB('DropItem').slice(0, 4).forEach((m, i) => { for (const k of ['MinCoin', 'MaxCoin']) rt.setValue('DropItem', [[i, 'MonsterCodeID', m.MonsterCodeID]], k, m[k], 'MonsterDropItemDataModel'); (m.DropItemList || []).forEach((d, j) => { for (const k of ['Probability', 'DropCountMin', 'DropCountMax']) rt.setValue('DropItem', [[i, 'MonsterCodeID', m.MonsterCodeID], 'DropItemList', [j, 'DropItemID', d.DropItemID]], k, d[k], 'DropItemDataList'); }); });
+    for (const f of ['Armor', 'Weapon']) TB(f).slice(0, 2).forEach((e, i) => (e.ForgeConfigList || []).forEach((r, j) => { for (const k of ['SuccessProbability', 'SuperiorSuccessProbability', 'DestroyedProbability', 'DEF', 'Speed']) if (k in r) rt.setValue(f, [[i, 'CodeID', e.CodeID], 'ForgeConfigList', [j, 'ForgeLv', r.ForgeLv]], k, r[k], 'ForgeData'); }));
+    eq([WB.edit.FILES.filter((f) => rt.text[f] !== same[f]), rt.canUndo()], [[], false], 'real tables: writing a cell back to its own value changes nothing');
+    const d0 = TB('DropItem')[0], r0 = d0.DropItemList[0];
+    rt.setValue('DropItem', [[0, 'MonsterCodeID', d0.MonsterCodeID], 'DropItemList', [0, 'DropItemID', r0.DropItemID]], 'Probability', r0.Probability + 1.25, 'DropItemDataList');
+    eq([rt.text.DropItem.length - same.DropItem.length <= 3, WB.data.rebuild(raw, rt.text).table('DropItem')[0].DropItemList[0].Probability], [true, r0.Probability + 1.25], 'real drop table: one cell changed'); rt.revert(); WB.data.rebuild(raw, rt.text);
     const w2 = WB.data.rebuild(raw, real.text); eq(w2.monsters.reduce((a, m) => a + m.points.length, 0), w.monsters.reduce((a, m) => a + m.points.length, 0), 'rebuild from text');
     const nd = c.neverDropped(w.table('DropItem'), w.catalog);
     console.log(`真實資料：地圖 ${w.areas.length}、傳送門 ${portals.length}、怪 ${w.monsters.length}、生怪點 ${w.monsters.reduce((a, m) => a + m.points.length, 0)}、NPC ${w.npcs.length}、沒有怪掉的道具 ${nd['道具'].length}、累計經驗 ${gr[gr.length - 1].total}、要注意 ${w.issues.filter((i) => i.warn).length} 件`);

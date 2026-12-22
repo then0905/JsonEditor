@@ -77,6 +77,13 @@
     if (t.indexOf('.') < 0 && oldText && oldText.indexOf('.') >= 0) t += '.0';
     return t;
   }
+  /** 數值表用：值照填的寫（不四捨五入）；原本帶小數點的欄位，整數也補「.0」 */
+  function formatExact(value, oldText) {
+    const v = value === 0 ? 0 : value;
+    let t = String(v);
+    if (/^-?\d+$/.test(t) && oldText && oldText.indexOf('.') >= 0) t += '.0';
+    return t;
+  }
   function setNumber(src, number, value) {
     if (!number || number.kind !== 'number') throw new Error('不是數字欄位');
     const t = formatNumber(value, number.text);
@@ -115,5 +122,5 @@
   }
   const quote = (s) => JSON.stringify(String(s));
 
-  WB.jsonText = { parse, field, formatNumber, setNumber, newLineOf, indentAt, appendObject, removeItem, quote };
+  WB.jsonText = { parse, field, formatNumber, formatExact, setNumber, newLineOf, indentAt, appendObject, removeItem, quote };
 })(typeof module !== 'undefined' ? (global.WB = global.WB || {}) : (window.WB = window.WB || {}));

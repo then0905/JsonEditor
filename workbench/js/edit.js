@@ -3,12 +3,15 @@
 (function (WB) {
   'use strict';
   const J = () => WB.jsonText;
-  const FILES = ['Monster', 'NpcData', 'Area'];
+  const FILES = ['Monster', 'NpcData', 'Area', 'LvAndExp', 'DropItem', 'Armor', 'Weapon', 'CardDraw', 'CardBonus'];
   const BACKUP_DIR = 'Library/WorkbenchBackup';
   const pathOf = (file) => `${WB.data.PATHS.json}/${file}.json`;
 
-  /** texts = { Monster, NpcData, Area }：剛從磁碟讀到的原文（開頭的 BOM 要留著） */
-  function createSession(texts) {
+  /**
+   * texts = { 表名: 剛從磁碟讀到的原文 }（開頭的 BOM 要留著）
+   * model = { 類別名: { 欄位: 'int'|'float' } }：遊戲程式裡的型別（data.parseModel 讀出來的）；沒有就看檔案原本的寫法
+   */
+  function createSession(texts, model) {
     const text = {}, savedText = {}, locked = {}, undoStack = [];
     for (const f of FILES) {
       const t = texts[f];
@@ -43,8 +46,48 @@
       if (!arr || arr.kind !== 'array') throw new Error('這隻怪沒有 MonsterSpawnPosList 欄位');
       return arr;
     }
+    /** 這一格該寫成什麼字。整數欄填小數會讓遊戲讀檔失敗，所以在這裡就擋掉 */
+    function numberText(cls, key, value, oldText) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`「${key}」要填數字`);
+      const known = model && model[cls] && model[cls][key];
+      const type = known || (oldText && oldText.indexOf('.') >= 0 ? 'float' : 'int');      // 查不到型別：原本沒寫小數點的欄位當整數（寧可擋錯也不寫壞）
+      if (type === 'int' && !Number.isInteger(value)) throw new Error(`「${key}」是整數欄位，不能填小數（${value}）`);
+      return J().formatExact(value, type === 'float' && !oldText ? '0.0' : oldText);
+    }
+    /** steps：一路往下找的路徑。[第幾筆, 識別欄, 識別值] 取陣列裡那一筆（識別值對不上就不改）；字串取物件裡的那個欄位 */
+    function locate(root, steps) {
+      let n = root;
+      for (const st of steps) {
+        if (typeof st === 'string') { n = J().field(n, st); if (!n) throw new Error('找不到欄位 ' + st); }
+        else n = row(n, st[0], st[1], st[2]);
+      }
+      return n;
+    }
     const session = {
       text, locked,
+      /** 改一格數字 */
+      setValue(file, steps, key, value, cls) {
+        const node = J().field(locate(open(file), steps), key);
+        if (!node) throw new Error(`這一筆沒有「${key}」欄位，這裡不能幫它加欄位`);
+        if (node.kind !== 'number') throw new Error(`「${key}」這一格原本不是數字，這裡不能改`);
+        const t = numberText(cls, key, value, node.text);
+        return apply(file, t === node.text ? text[file] : text[file].slice(0, node.start) + t + text[file].slice(node.end));
+      },
+      /** 在清單最後加一列。fields=[[欄位, 值]…]：字串原樣、數字照同一個清單裡已有那一列的寫法 */
+      appendRow(file, steps, fields, cls) {
+        const arr = locate(open(file), steps);
+        if (!arr || arr.kind !== 'array') throw new Error('這裡不是清單，不能加一列');
+        const sample = arr.items.length > 0 ? arr.items[arr.items.length - 1] : null;
+        const out = fields.map(([k, v]) => { const old = sample ? J().field(sample, k) : null; return [k, typeof v === 'string' ? J().quote(v) : numberText(cls, k, v, old && old.kind === 'number' ? old.text : null)]; });
+        return apply(file, J().appendObject(text[file], arr, out));
+      },
+      /** 刪掉清單裡的一列。which=[第幾筆, 識別欄, 識別值] */
+      removeRow(file, steps, which) {
+        const arr = locate(open(file), steps);
+        if (!arr || arr.kind !== 'array') throw new Error('這裡不是清單');
+        row(arr, which[0], which[1], which[2]);
+        return apply(file, J().removeItem(text[file], arr, which[0]));
+      },
       canEdit: (file) => !locked[file],
       canUndo: () => undoStack.length > 0,
       dirtyFiles: () => FILES.filter((f) => f in text && text[f] !== savedText[f]),
